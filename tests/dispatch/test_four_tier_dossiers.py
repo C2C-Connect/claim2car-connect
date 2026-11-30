@@ -98,6 +98,13 @@ class FourTierDossierTests(unittest.TestCase):
                 recipient_role="shop", recipient_tenant_id=self.tenant,
             )
 
+    def test_damage_assessment_report_requires_durable_capture_registry(self):
+        with self.assertRaisesRegex(DossierGenerationError, "DURABLE_DAMAGE_REPORT_API_REQUIRED"):
+            self.service.generate_damage_assessment_report(
+                consent=self.consent, binding=self.binding, assessment=None,
+                generated_by="forensic-report",
+            )
+
     def test_consent_withdrawal_blocks_generation_and_revokes_versions(self):
         doc = self.service.generate_vehicle_owner_pdf(
             consent=self.consent, binding=self.binding, generated_by="dossier"
