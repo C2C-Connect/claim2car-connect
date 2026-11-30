@@ -1,9 +1,11 @@
-"""POSIX original-byte storage component, not an upload or authorization API.
+"""POSIX immutable artifact storage, not an upload or authorization API.
 
-The root and its ancestors must be administrator-controlled persistent storage.
-Callers must authorize actor/session access and keep expected digests in a
-separate trusted journal. UUID namespacing alone is not tenant authorization.
-Requires local filesystem atomic hard links and fsync; no network-FS guarantee.
+The store holds original capture bytes and explicitly typed derived report
+carriers. The root and its ancestors must be administrator-controlled
+persistent storage. Callers must authorize actor/session access and keep
+expected digests in a separate trusted journal. UUID namespacing alone is not
+tenant authorization. Requires local filesystem atomic hard links and fsync;
+no network-FS guarantee.
 """
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -151,7 +153,7 @@ class OriginalByteStore:
             raise ArtifactStorageUnavailable('ARTIFACT_STORAGE_UNAVAILABLE') from None
 
     def delete(self, key):
-        """Idempotently remove one original object and persist the directory change."""
+        """Idempotently remove one typed artifact and persist the directory change."""
         if not isinstance(key, ArtifactKey):
             raise ValueError('INVALID_ARTIFACT_KEY')
         try:
