@@ -471,6 +471,11 @@ class CaptureEvidenceService:
                     "%s::uuid,%s::text,%s::text,%s::text)",
                     (actor.tenant_id, session_id, actor.actor_id, event_id),
                 ).fetchone()
+                conn.execute(
+                    "SELECT faos.enqueue_derived_artifact_deletions("
+                    "%s::uuid,%s::text,%s::text,%s::text)",
+                    (actor.tenant_id, session_id, actor.actor_id, event_id),
+                ).fetchone()
                 if _session.scope == "persistent-claim-case" and _session.claim_id:
                     conn.execute(
                         "SELECT faos.revoke_collision_vehicle_source(%s::uuid,%s::text,%s::text)",
@@ -485,13 +490,30 @@ class CaptureEvidenceService:
                         (actor.tenant_id, session_id, actor.actor_id),
                     )
         if accepted:
-            deleted = pending = 0
+            deleted = pending = derived_deleted = derived_pending = 0
         else:
-            deleted, pending = self._process_pending_original_deletions(authorization, session_id)
+            first_failure = None
+            try:
+                deleted, pending = self._process_pending_original_deletions(authorization, session_id)
+            except OriginalArtifactDeletionPending as error:
+                deleted, pending, first_failure = 0, 1, error
+            try:
+                derived_deleted, derived_pending = self._process_pending_derived_deletions(
+                    authorization, session_id,
+                )
+            except OriginalArtifactDeletionPending as error:
+                derived_deleted, derived_pending = 0, 1
+                if first_failure is None:
+                    first_failure = error
+            if first_failure is not None:
+                raise OriginalArtifactDeletionPending(first_failure) from None
         return {"session_id": session_id, "accepted": accepted, "replayed": replayed,
                 "deleted_original_artifacts": deleted,
                 "pending_original_artifacts": pending,
-                "original_artifact_deletion_status": "NOT_REQUESTED" if accepted else "COMPLETE"}
+                "original_artifact_deletion_status": "NOT_REQUESTED" if accepted else "COMPLETE",
+                "deleted_derived_artifacts": derived_deleted,
+                "pending_derived_artifacts": derived_pending,
+                "derived_artifact_deletion_status": "NOT_REQUESTED" if accepted else "COMPLETE"}
 
     def _process_pending_original_deletions(self, authorization, session_id):
         """Attempt queued original deletions outside the consent transaction.
@@ -546,6 +568,59 @@ class CaptureEvidenceService:
         if first_failure is not None or pending:
             raise OriginalArtifactDeletionPending(
                 first_failure or "ORIGINAL_ARTIFACT_DELETION_PENDING"
+            ) from None
+        return deleted, pending
+
+    def _process_pending_derived_artifact_deletions(self, authorization, session_id):
+        """Delete report PDF/JSON carriers from the durable consent outbox."""
+        with self.sessions._authorized(authorization) as (conn, actor):
+            if actor.actor_role != "owner":
+                raise CaptureAuthorizationError("OWNER_IDENTITY_REQUIRED")
+            jobs = conn.execute(
+                "SELECT artifact_id,artifact_kind,attempt_count "
+                "FROM faos.pending_derived_artifact_deletions(%s::uuid,%s::text,%s::text)",
+                (actor.tenant_id, session_id, actor.actor_id),
+            ).fetchall() or []
+
+        outcomes = []
+        deleted = 0
+        pending = 0
+        first_failure = None
+        for artifact_id, artifact_kind, _attempt_count in jobs:
+            try:
+                removed = self.byte_store.delete(ArtifactKey(
+                    actor.tenant_id, UUID(session_id), UUID(str(artifact_id)),
+                    artifact_kind=artifact_kind,
+                ))
+                outcome = "DELETED" if removed else "ALREADY_ABSENT"
+                error_code = None
+                deleted += int(bool(removed))
+            except Exception as error:
+                outcome = "FAILED"
+                error_code = (
+                    "ARTIFACT_STORAGE_UNAVAILABLE"
+                    if isinstance(error, ArtifactStorageUnavailable)
+                    else "DELETION_ATTEMPT_FAILED"
+                )
+                if first_failure is None:
+                    first_failure = error
+            outcomes.append((str(artifact_id), artifact_kind, outcome, error_code))
+
+        with self.sessions._authorized(authorization) as (conn, actor):
+            if actor.actor_role != "owner":
+                raise CaptureAuthorizationError("OWNER_IDENTITY_REQUIRED")
+            for artifact_id, artifact_kind, outcome, error_code in outcomes:
+                result = conn.execute(
+                    "SELECT faos.record_derived_artifact_deletion_attempt("
+                    "%s::uuid,%s::text,%s::uuid,%s::text,%s::text,%s::text,%s::text)",
+                    (actor.tenant_id, session_id, artifact_id, artifact_kind,
+                     actor.actor_id, outcome, error_code),
+                ).fetchone()
+                status = result[0] if result is not None else outcome
+                pending += int(status == "PENDING")
+        if first_failure is not None or pending:
+            raise OriginalArtifactDeletionPending(
+                first_failure or "DERIVED_ARTIFACT_DELETION_PENDING"
             ) from None
         return deleted, pending
 
