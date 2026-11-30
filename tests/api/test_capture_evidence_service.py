@@ -496,7 +496,7 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
             "operator-token", self.session_id, request_id=UUID(int=1201),
             vin="1HGCM82633A004352",
         )
-        original = b"\\x89PNG\\r\\n\\x1a\\nsynthetic-png-body"
+        original = b"\x89PNG\r\n\x1a\nsynthetic-png-body"
         result = self.service.register_artifact(
             "operator-token", self.session_id, request_id=UUID(int=1202),
             artifact_id=UUID(int=1203), slot="front",
