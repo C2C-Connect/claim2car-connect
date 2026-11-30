@@ -139,6 +139,7 @@ class EvidenceArtifactRequest(BaseModel):
     slot: StrictStr = Field(min_length=1, max_length=64)
     payload_base64: StrictStr = Field(min_length=4, max_length=((MAX_EVIDENCE_BYTES + 2) // 3) * 4)
     sha256: StrictStr = Field(min_length=64, max_length=64)
+    mime_type: StrictStr | None = Field(default=None, max_length=127)
     class Config:
         extra = 'forbid'
 
@@ -603,12 +604,15 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
             registered = invoke_evidence(
                 evidence.register_artifact, authorization, session_id, request_id=body.request_id,
                 artifact_id=body.artifact_id, slot=body.slot, payload_base64=body.payload_base64,
-                sha256_hex=body.sha256,
+                sha256_hex=body.sha256, mime_type=body.mime_type,
             )
             if not isinstance(registered, JSONResponse) or registered.status_code != 200:
                 return registered
             result = json.loads(registered.body)
-            localization = {"status": "NOT_APPLICABLE", "reason": "capture_slot_not_exterior", "image": {"sha256": body.sha256, "byte_length": result.get("byte_length", 0), "persisted": True}}
+            localization = {"status": "NOT_APPLICABLE", "reason": "capture_slot_not_exterior", "image": {
+                "sha256": body.sha256, "byte_length": result.get("byte_length", 0),
+                "mime_type": result.get("mime_type", "application/octet-stream"),
+                "mime_type_signature_verified": result.get("mime_type_signature_verified", False), "persisted": True}}
             protocol_version = next(
                 (version for version in (DEFAULT_CAPTURE_PROTOCOL, LEGACY_CAPTURE_PROTOCOL)
                  if body.slot in resolve_capture_protocol(version).slots and zone_for_slot(body.slot, version)),
@@ -621,7 +625,10 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
                     localization["image"]["persisted"] = True
                 except (binascii.Error, PhotoBaselineError) as error:
                     code = error.code if isinstance(error, PhotoBaselineError) else "INVALID_ARTIFACT_ENCODING"
-                    localization = {"status": "UNAVAILABLE", "code": code, "model_status": "BASELINE_NOT_AI", "image": {"sha256": body.sha256, "byte_length": result.get("byte_length", 0), "persisted": True}}
+                    localization = {"status": "UNAVAILABLE", "code": code, "model_status": "BASELINE_NOT_AI", "image": {
+                        "sha256": body.sha256, "byte_length": result.get("byte_length", 0),
+                        "mime_type": result.get("mime_type", "application/octet-stream"),
+                        "mime_type_signature_verified": result.get("mime_type_signature_verified", False), "persisted": True}}
             result["localization"] = localization
             return JSONResponse(jsonable_encoder(result), headers=dict(NO_STORE_HEADERS))
 

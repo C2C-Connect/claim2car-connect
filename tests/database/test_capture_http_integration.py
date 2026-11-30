@@ -226,22 +226,31 @@ class CaptureHttpIntegration(unittest.TestCase):
                     self.assertEqual(collision_view_with_vehicle.json()["vehicles"][0]["source_consent_status"], "ACTIVE")
 
                     originals = {}
-                    for slot in CANONICAL_SLOTS:
-                        raw = ("synthetic-http-original:" + slot).encode("ascii")
+                    first_mime_artifact_id = None
+                    for index, slot in enumerate(CANONICAL_SLOTS):
+                        raw = (b"\x89PNG\r\n\x1a\nsynthetic-png-body" if index == 0
+                               else ("synthetic-http-original:" + slot).encode("ascii"))
                         artifact_id = str(uuid.uuid4())
                         originals[artifact_id] = raw
+                        upload_body = {
+                            "request_id": str(uuid.uuid4()),
+                            "artifact_id": artifact_id,
+                            "slot": slot,
+                            "payload_base64": base64.b64encode(raw).decode("ascii"),
+                            "sha256": hashlib.sha256(raw).hexdigest(),
+                        }
+                        if index == 0:
+                            first_mime_artifact_id = artifact_id
+                            upload_body["mime_type"] = "image/png"
                         uploaded = client.post(
                             f"/v1/capture-sessions/{session_id}/artifacts",
                             headers=operator_headers,
-                            json={
-                                "request_id": str(uuid.uuid4()),
-                                "artifact_id": artifact_id,
-                                "slot": slot,
-                                "payload_base64": base64.b64encode(raw).decode("ascii"),
-                                "sha256": hashlib.sha256(raw).hexdigest(),
-                            },
+                            json=upload_body,
                         )
                         self.assertEqual(uploaded.status_code, 200, f"{slot}: {uploaded.text}")
+                        if index == 0:
+                            self.assertEqual(uploaded.json()["mime_type"], "image/png")
+                            self.assertTrue(uploaded.json()["mime_type_signature_verified"])
 
                     quality = client.post(
                         f"/v1/capture-sessions/{session_id}/quality",
@@ -392,6 +401,12 @@ with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
                     self.assertEqual(details.status_code, 200, details.text)
                     self.assertEqual(details.json()["manifest_digest"], manifest_digest)
                     self.assertEqual(len(details.json()["artifacts"]), len(CANONICAL_SLOTS))
+                    first_review_artifact = next(
+                        item for item in details.json()["artifacts"]
+                        if item["artifact_id"] == first_mime_artifact_id
+                    )
+                    self.assertEqual(first_review_artifact["mime_type"], "image/png")
+                    self.assertTrue(first_review_artifact["mime_type_signature_verified"])
                     persisted_root = self.db.f.seed.execute(
                         "SELECT seal_event_id FROM faos.manifest_roots "
                         "WHERE tenant_id=%s AND session_id=%s",

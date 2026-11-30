@@ -24,6 +24,7 @@ from app.artifact_storage import (
 from app.evidence_manifest import ManifestEntry, build_manifest
 from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL, require_implemented_protocol
 from app.vin_guard import validate_vin
+from app.media_metadata import resolve_media_type
 from database.readback import locked_verified_journal_in_transaction
 from database.capture_sessions import (
     CaptureAuthorizationError,
@@ -186,15 +187,24 @@ class CaptureEvidenceService:
             for kind, _event_actor, payload, _event_id in history:
                 if kind == "ARTIFACT_REGISTERED":
                     required = {"request_id", "artifact_id", "slot", "sha256", "byte_length", "recorded_by_role"}
-                    if type(payload) is not dict or set(payload) != required:
+                    current_required = required | {"mime_type", "mime_type_signature_verified"}
+                    if type(payload) is not dict or set(payload) not in (required, current_required):
                         raise CaptureSessionConflict("UNSUPPORTED_ARTIFACT_HISTORY")
+                    if set(payload) == required:
+                        payload = {**payload, "mime_type": "application/octet-stream", "mime_type_signature_verified": False}
                     if (payload.get("slot") not in slots or not isinstance(payload.get("artifact_id"), str)
                             or not isinstance(payload.get("sha256"), str) or not re.fullmatch(r"[0-9a-f]{64}", payload["sha256"])
-                            or type(payload.get("byte_length")) is not int or payload["byte_length"] <= 0):
+                            or type(payload.get("byte_length")) is not int or payload["byte_length"] <= 0
+                            or not isinstance(payload.get("mime_type"), str)
+                            or type(payload.get("mime_type_signature_verified")) is not bool
+                            or (payload["mime_type_signature_verified"] and payload["mime_type"] == "application/octet-stream")
+                            or (not payload["mime_type_signature_verified"] and payload["mime_type"] != "application/octet-stream")):
                         raise CaptureSessionConflict("UNSUPPORTED_ARTIFACT_HISTORY")
                     latest_artifacts[payload["slot"]] = {
                         "artifact_id": payload["artifact_id"], "slot": payload["slot"],
                         "sha256": payload["sha256"], "byte_length": payload["byte_length"],
+                        "mime_type": payload["mime_type"],
+                        "mime_type_signature_verified": payload["mime_type_signature_verified"],
                     }
                 elif kind == "QUALITY_RECORDED":
                     if (type(payload) is not dict or set(payload) != {"request_id", "results", "advisory_only"}
@@ -741,7 +751,7 @@ class CaptureEvidenceService:
         return {"session_id": session_id, "vin_hmac_sha256": vin_digest, "replayed": False}
 
     def register_artifact(self, authorization, session_id, *, request_id, artifact_id, slot,
-                          payload_base64, sha256_hex):
+                          payload_base64, sha256_hex, mime_type=None):
         session_id = self._session_id(session_id)
         request_id = self._request_id(request_id)
         artifact_id = self._request_id(artifact_id)
@@ -759,6 +769,7 @@ class CaptureEvidenceService:
             raise ValueError("INVALID_ARTIFACT_SIZE")
         if hashlib.sha256(raw).hexdigest() != sha256_hex:
             raise ValueError("ARTIFACT_HASH_MISMATCH")
+        detected_mime_type, mime_type_signature_verified = resolve_media_type(raw, mime_type)
         event_id = "artifact:" + request_id
         with self.sessions._authorized(authorization) as (conn, actor):
             if actor.actor_role not in ("operator", "supervisor"):
@@ -778,13 +789,21 @@ class CaptureEvidenceService:
                    for kind, *_ in history):
                 raise CaptureSessionConflict("CAPTURE_SET_ALREADY_QUALITY_CHECKED")
             payload = {"request_id": request_id, "artifact_id": artifact_id, "slot": slot,
-                       "sha256": sha256_hex, "byte_length": len(raw), "recorded_by_role": actor.actor_role}
+                       "sha256": sha256_hex, "byte_length": len(raw), "recorded_by_role": actor.actor_role,
+                       "mime_type": detected_mime_type, "mime_type_signature_verified": mime_type_signature_verified}
             for kind, _event_actor, old, old_id in history:
                 if old_id == event_id:
                     if kind == "ARTIFACT_REGISTERED" and old == payload:
                         self.byte_store.put(ArtifactKey(actor.tenant_id, UUID(session_id), UUID(artifact_id)),
                                             raw, expected_sha256=sha256_hex)
                         return {**payload, "replayed": True}
+                    legacy_fields = {"request_id", "artifact_id", "slot", "sha256", "byte_length", "recorded_by_role"}
+                    if (kind == "ARTIFACT_REGISTERED" and type(old) is dict and set(old) == legacy_fields
+                            and all(old.get(key) == payload[key] for key in legacy_fields)):
+                        self.byte_store.put(ArtifactKey(actor.tenant_id, UUID(session_id), UUID(artifact_id)),
+                                            raw, expected_sha256=sha256_hex)
+                        return {**old, "mime_type": "application/octet-stream",
+                                "mime_type_signature_verified": False, "replayed": True}
                     raise CaptureSessionConflict("IDEMPOTENCY_CONFLICT")
             if any(kind == "ARTIFACT_REGISTERED" and type(old) is dict
                    and old.get("artifact_id") == artifact_id for kind, _, old, _ in history):
@@ -798,16 +817,24 @@ class CaptureEvidenceService:
     @staticmethod
     def _artifact_set(history, protocol_version=DEFAULT_CAPTURE_PROTOCOL):
         slots = frozenset(require_implemented_protocol(protocol_version).slots)
+        legacy_fields = {"request_id", "artifact_id", "slot", "sha256", "byte_length", "recorded_by_role"}
+        current_fields = legacy_fields | {"mime_type", "mime_type_signature_verified"}
         latest = {}
         for kind, actor, payload, _event_id in history:
             if kind != "ARTIFACT_REGISTERED":
                 continue
-            if (type(payload) is not dict
-                    or set(payload) != {"request_id", "artifact_id", "slot", "sha256", "byte_length", "recorded_by_role"}
-                    or not isinstance(payload["slot"], str) or payload["slot"] not in slots
+            if type(payload) is not dict or set(payload) not in (legacy_fields, current_fields):
+                raise CaptureSessionConflict("UNSUPPORTED_ARTIFACT_HISTORY")
+            if set(payload) == legacy_fields:
+                payload = {**payload, "mime_type": "application/octet-stream", "mime_type_signature_verified": False}
+            if (not isinstance(payload["slot"], str) or payload["slot"] not in slots
                     or not isinstance(payload["sha256"], str) or re.fullmatch(r"[0-9a-f]{64}", payload["sha256"]) is None
                     or type(payload["byte_length"]) is not int or payload["byte_length"] <= 0
-                    or payload["recorded_by_role"] not in ("operator", "supervisor")):
+                    or payload["recorded_by_role"] not in ("operator", "supervisor")
+                    or not isinstance(payload["mime_type"], str)
+                    or type(payload["mime_type_signature_verified"]) is not bool
+                    or (payload["mime_type_signature_verified"] and payload["mime_type"] == "application/octet-stream")
+                    or (not payload["mime_type_signature_verified"] and payload["mime_type"] != "application/octet-stream")):
                 raise CaptureSessionConflict("UNSUPPORTED_ARTIFACT_HISTORY")
             try:
                 UUID(payload["artifact_id"])
@@ -844,6 +871,17 @@ class CaptureEvidenceService:
                 ) from error
             if len(original) != record["byte_length"]:
                 raise CaptureSessionConflict("EVIDENCE_BYTE_LENGTH_MISMATCH")
+            if record["mime_type_signature_verified"]:
+                try:
+                    detected_mime_type, verified = resolve_media_type(original, record["mime_type"])
+                except ValueError:
+                    raise _EvidenceArtifactIntegrityFailure(
+                        entry.artifact_id, entry.slot, entry.sha256_hex, "ARTIFACT_MIME_TYPE_MISMATCH"
+                    ) from None
+                if not verified or detected_mime_type != record["mime_type"]:
+                    raise _EvidenceArtifactIntegrityFailure(
+                        entry.artifact_id, entry.slot, entry.sha256_hex, "ARTIFACT_MIME_TYPE_MISMATCH"
+                    )
         return manifest
 
     def record_quality(self, authorization, session_id, *, request_id, results):
@@ -1055,6 +1093,8 @@ class CaptureEvidenceService:
                             "slot": entry.slot,
                             "sha256": entry.sha256_hex,
                             "byte_length": latest[entry.slot][1]["byte_length"],
+                            "mime_type": latest[entry.slot][1]["mime_type"],
+                            "mime_type_signature_verified": latest[entry.slot][1]["mime_type_signature_verified"],
                         }
                         for entry in manifest.entries
                     ],
@@ -1129,6 +1169,8 @@ class CaptureEvidenceService:
                             "slot": entry.slot,
                             "sha256": entry.sha256_hex,
                             "byte_length": latest[entry.slot][1]["byte_length"],
+                            "mime_type": latest[entry.slot][1]["mime_type"],
+                            "mime_type_signature_verified": latest[entry.slot][1]["mime_type_signature_verified"],
                         }
                         for entry in manifest.entries
                     ],
