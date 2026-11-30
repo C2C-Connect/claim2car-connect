@@ -103,6 +103,23 @@ class OriginalByteStoreTests(unittest.TestCase):
         self.assertEqual(list(self.path().parent.glob('*.pending')), [])
         self.assertTrue(self.put().created)
 
+    def test_derived_report_artifacts_use_separate_immutable_keys(self):
+        report_key = ArtifactKey(
+            self.key.tenant_id, self.key.session_id, UUID(int=4), artifact_kind="REPORT_PDF",
+        )
+        report = b"%PDF-1.7 synthetic report"
+        digest = sha256(report).hexdigest()
+        receipt = self.store.put(report_key, report, expected_sha256=digest)
+        self.assertTrue(receipt.created)
+        self.assertTrue(report_key.storage_key.endswith(".report-pdf"))
+        self.assertEqual(
+            self.store.get(report_key, expected_sha256=digest),
+            report,
+        )
+        self.assertFalse(self.path().exists())
+        self.assertTrue(self.store.delete(report_key))
+        self.assertFalse(self.store.delete(report_key))
+
     def test_symlink_directory_is_rejected(self):
         outside = tempfile.TemporaryDirectory()
         self.addCleanup(outside.cleanup)
