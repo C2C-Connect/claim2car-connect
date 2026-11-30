@@ -487,5 +487,41 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         self.assertEqual(len(details["artifacts"]), 16)
         self.assertEqual({item["slot"] for item in details["artifacts"]}, set(slots))
 
+    def test_server_detected_mime_is_bound_to_artifact_event_and_readiness(self):
+        self.service.record_consent(
+            "owner-token", self.session_id, request_id=UUID(int=1200),
+            accepted=True, scope="capture_review",
+        )
+        self.service.record_vehicle(
+            "operator-token", self.session_id, request_id=UUID(int=1201),
+            vin="1HGCM82633A004352",
+        )
+        original = b"\\x89PNG\\r\\n\\x1a\\nsynthetic-png-body"
+        result = self.service.register_artifact(
+            "operator-token", self.session_id, request_id=UUID(int=1202),
+            artifact_id=UUID(int=1203), slot="front",
+            payload_base64=base64.b64encode(original).decode("ascii"),
+            sha256_hex=hashlib.sha256(original).hexdigest(), mime_type="image/png",
+        )
+        self.assertEqual(result["mime_type"], "image/png")
+        self.assertTrue(result["mime_type_verified"])
+        event_payload = self.sessions.conn.appended[-1][2]
+        self.assertEqual(event_payload["mime_type"], "image/png")
+        self.assertTrue(event_payload["mime_type_verified"])
+        readiness = self.service.evidence_readiness("operator-token", self.session_id)
+        self.assertEqual(readiness["registered_artifacts"][0]["mime_type"], "image/png")
+        self.assertTrue(readiness["registered_artifacts"][0]["mime_type_verified"])
+
+    def test_client_mime_hint_cannot_override_original_byte_signature(self):
+        original = b"synthetic-original-image-bytes"
+        with self.assertRaisesRegex(ValueError, "ARTIFACT_MIME_TYPE_MISMATCH"):
+            self.service.register_artifact(
+                "operator-token", self.session_id, request_id=UUID(int=1210),
+                artifact_id=UUID(int=1211), slot="front",
+                payload_base64=base64.b64encode(original).decode("ascii"),
+                sha256_hex=hashlib.sha256(original).hexdigest(), mime_type="image/jpeg",
+            )
+        self.assertEqual(self.byte_store.originals, {})
+
 if __name__ == "__main__":
     unittest.main()
