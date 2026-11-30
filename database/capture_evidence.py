@@ -1625,7 +1625,11 @@ class CaptureEvidenceService:
                     or carrier.get("seal_event_id") != seal[3]
                     or carrier.get("capture_protocol_version") != session.capture_protocol_version
                     or carrier.get("report_revision") != metadata.get("report_revision")
-                    or carrier.get("reviewer_actor_id") != report[1]):
+                    or carrier.get("reviewer_actor_id") != report[1]
+                    or carrier.get("estimate_total_cents") != metadata.get("estimate_total_cents")
+                    or carrier.get("currency") != metadata.get("currency")
+                    or carrier.get("reviewer_disposition") != review[2].get("disposition")
+                    or carrier.get("reviewer_reason_code") != review[2].get("reason")):
                 raise CaptureSessionConflict("DAMAGE_REPORT_JSON_CONTEXT_MISMATCH")
             return {"metadata": dict(metadata), "pdf_bytes": pdf_data, "json_bytes": json_data}
 
