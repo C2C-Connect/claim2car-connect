@@ -6,6 +6,7 @@ hosting acceptance.
 """
 import base64
 import hashlib
+from io import BytesIO
 import json
 import os
 import subprocess
@@ -15,6 +16,8 @@ import time
 import unittest
 import uuid
 from pathlib import Path
+
+from PIL import Image
 from unittest.mock import patch
 
 from test_capture_sessions_integration import CaptureSessionIntegration
@@ -227,9 +230,11 @@ class CaptureHttpIntegration(unittest.TestCase):
 
                     originals = {}
                     first_mime_artifact_id = None
+                    png_buffer = BytesIO()
+                    Image.new("RGB", (64, 64), (128, 132, 136)).save(png_buffer, format="PNG")
+                    valid_png = png_buffer.getvalue()
                     for index, slot in enumerate(CANONICAL_SLOTS):
-                        raw = (b"\x89PNG\r\n\x1a\nsynthetic-png-body" if index == 0
-                               else ("synthetic-http-original:" + slot).encode("ascii"))
+                        raw = valid_png if index == 0 else ("synthetic-http-original:" + slot).encode("ascii")
                         artifact_id = str(uuid.uuid4())
                         originals[artifact_id] = raw
                         upload_body = {
