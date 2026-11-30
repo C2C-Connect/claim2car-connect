@@ -612,7 +612,7 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
             localization = {"status": "NOT_APPLICABLE", "reason": "capture_slot_not_exterior", "image": {
                 "sha256": body.sha256, "byte_length": result.get("byte_length", 0),
                 "mime_type": result.get("mime_type", "application/octet-stream"),
-                "mime_type_verified": result.get("mime_type_verified", False), "persisted": True}}
+                "mime_type_signature_verified": result.get("mime_type_signature_verified", False), "persisted": True}}
             protocol_version = next(
                 (version for version in (DEFAULT_CAPTURE_PROTOCOL, LEGACY_CAPTURE_PROTOCOL)
                  if body.slot in resolve_capture_protocol(version).slots and zone_for_slot(body.slot, version)),
@@ -628,7 +628,7 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
                     localization = {"status": "UNAVAILABLE", "code": code, "model_status": "BASELINE_NOT_AI", "image": {
                         "sha256": body.sha256, "byte_length": result.get("byte_length", 0),
                         "mime_type": result.get("mime_type", "application/octet-stream"),
-                        "mime_type_verified": result.get("mime_type_verified", False), "persisted": True}}
+                        "mime_type_signature_verified": result.get("mime_type_signature_verified", False), "persisted": True}}
             result["localization"] = localization
             return JSONResponse(jsonable_encoder(result), headers=dict(NO_STORE_HEADERS))
 
