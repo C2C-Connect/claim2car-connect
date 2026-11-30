@@ -49,28 +49,22 @@ BEGIN
  END IF;
 
  IF EXISTS (
-  SELECT 1 FROM faos.events e
-  CROSS JOIN LATERAL jsonb_array_elements_text(
-    CASE WHEN e.kind='DAMAGE_ASSESSMENT_REPORT_GENERATED' THEN
-      jsonb_build_array(e.payload_json::jsonb->>'report_artifact_id',
-                        e.payload_json::jsonb->>'report_json_artifact_id')
-    ELSE jsonb_build_array(e.payload_json::jsonb->>'artifact_id') END
-  ) AS ids(artifact_id)
+  SELECT 1
+  FROM faos.events e
+  CROSS JOIN LATERAL (
+    SELECT e.payload_json::jsonb->>'artifact_id' AS artifact_id
+    UNION ALL SELECT e.payload_json::jsonb->>'report_artifact_id'
+    UNION ALL SELECT e.payload_json::jsonb->>'report_json_artifact_id'
+  ) AS ids
   WHERE e.tenant_id=p_tenant AND e.session_id=p_session
-    AND e.kind IN ('ARTIFACT_REGISTERED','DAMAGE_ASSESSMENT_REPORT_GENERATED')
+    AND (
+      (e.kind='ARTIFACT_REGISTERED' AND ids.artifact_id=e.payload_json::jsonb->>'artifact_id')
+      OR (e.kind='DAMAGE_ASSESSMENT_REPORT_GENERATED'
+          AND ids.artifact_id IN (e.payload_json::jsonb->>'report_artifact_id',
+                                  e.payload_json::jsonb->>'report_json_artifact_id'))
+    )
     AND COALESCE(ids.artifact_id,'') !~
-      '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}
- LOOP
-  INSERT INTO faos.original_artifact_deletion_outbox(
-   tenant_id,session_id,artifact_id,withdrawal_event_id,requested_by
-  ) VALUES(p_tenant,p_session,artifact.artifact_id::uuid,p_withdrawal_event_id,p_owner)
-  ON CONFLICT(tenant_id,session_id,artifact_id) DO NOTHING;
-  GET DIAGNOSTICS inserted=ROW_COUNT;
-  total_inserted := total_inserted + inserted;
- END LOOP;
- RETURN total_inserted;
-END $$;
-
+      '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
  ) THEN
   RAISE EXCEPTION 'INVALID_REGISTERED_ARTIFACT_ID';
  END IF;
@@ -102,4 +96,3 @@ END $$;
  END LOOP;
  RETURN total_inserted;
 END $$;
-

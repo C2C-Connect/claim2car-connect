@@ -38,12 +38,13 @@ def validate_authority_migration_inventory(inventory):
     expect('0030_runtime_manifest_registration.sql' in names,'RUNTIME_MANIFEST_REGISTRATION_MIGRATION_REQUIRED')
     expect('0031_faos_v2_manifest_root_protocol.sql' in names,'FAOS_V2_MANIFEST_ROOT_PROTOCOL_MIGRATION_REQUIRED')
     expect('0032_original_artifact_deletion_outbox.sql' in names,'ORIGINAL_ARTIFACT_DELETION_OUTBOX_MIGRATION_REQUIRED')
+    expect('0033_damage_assessment_report_and_deletion.sql' in names,'DAMAGE_ASSESSMENT_REPORT_MIGRATION_REQUIRED')
     expect(names.index('0017_event_contract_parity.sql') < names.index('0018_capture_protocol_session_binding.sql') < names.index('0019_manifest_root_protocol_binding.sql') < names.index('0020_collision_lifecycle_record.sql') < names.index('0021_collision_claim_link.sql') < names.index('0022_collision_vehicle_capture_link.sql') < names.index('0023_consented_vehicle_profile.sql'),
            'AUTHORITY_MIGRATION_ORDER_INVALID')
     expect(names.index('0024_audited_capture_exceptions_pause_resume.sql') < names.index('0025_square_sandbox_payment_intents.sql') < names.index('0026_square_sandbox_webhook_reconciliation.sql') < names.index('0027_capture_protocol_16_v2.sql'),
            'AUTHORITY_MIGRATION_ORDER_INVALID')
-    expect(names.index('0027_capture_protocol_16_v2.sql') < names.index('0028_persistent_event_hash_chain.sql') < names.index('0029_manifest_root_chain_context_binding.sql') < names.index('0030_runtime_manifest_registration.sql') < names.index('0031_faos_v2_manifest_root_protocol.sql') < names.index('0032_original_artifact_deletion_outbox.sql'),'AUTHORITY_MIGRATION_ORDER_INVALID')
-    expect(names[-1]=='0032_original_artifact_deletion_outbox.sql','UNEXPECTED_AUTHORITY_MIGRATION_AFTER_0032')
+    expect(names.index('0027_capture_protocol_16_v2.sql') < names.index('0028_persistent_event_hash_chain.sql') < names.index('0029_manifest_root_chain_context_binding.sql') < names.index('0030_runtime_manifest_registration.sql') < names.index('0031_faos_v2_manifest_root_protocol.sql') < names.index('0032_original_artifact_deletion_outbox.sql') < names.index('0033_damage_assessment_report_and_deletion.sql'),'AUTHORITY_MIGRATION_ORDER_INVALID')
+    expect(names[-1]=='0033_damage_assessment_report_and_deletion.sql','UNEXPECTED_AUTHORITY_MIGRATION_AFTER_0033')
 
 def denied(conn,tenant,event):
     with tenant_transaction(conn,tenant):
