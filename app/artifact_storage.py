@@ -31,10 +31,23 @@ class ArtifactKey:
     tenant_id: UUID
     session_id: UUID
     artifact_id: UUID
+    artifact_kind: str = "ORIGINAL"
 
     def __post_init__(self):
         if any(not isinstance(v, UUID) for v in (self.tenant_id, self.session_id, self.artifact_id)):
             raise ValueError('UUID_ARTIFACT_KEY_REQUIRED')
+        if self.artifact_kind not in {"ORIGINAL", "REPORT_PDF", "REPORT_JSON"}:
+            raise ValueError('INVALID_ARTIFACT_KIND')
+
+    @property
+    def storage_name(self):
+        suffix = {"ORIGINAL": "original", "REPORT_PDF": "report-pdf", "REPORT_JSON": "report-json"}[self.artifact_kind]
+        return f"{self.artifact_id}.{suffix}"
+
+    @property
+    def storage_key(self):
+        """Stable logical key, independent of the host filesystem root."""
+        return f"{self.tenant_id}/{self.session_id}/{self.storage_name}"
 
 @dataclass(frozen=True)
 class ArtifactReceipt:
@@ -95,7 +108,7 @@ class OriginalByteStore:
             raise ValueError('INVALID_ARTIFACT_BYTES')
         if sha256(data).hexdigest() != expected_sha256:
             raise ArtifactIntegrityError('ARTIFACT_HASH_MISMATCH')
-        name = str(key.artifact_id) + '.original'
+        name = key.storage_name
         try:
             with self._directory(key, create=True) as directory:
                 pending = '.' + uuid4().hex + '.pending'
@@ -128,7 +141,7 @@ class OriginalByteStore:
         self._validate(key, expected_sha256)
         try:
             with self._directory(key, create=False) as directory:
-                return self._read(directory, str(key.artifact_id) + '.original', expected_sha256)
+                return self._read(directory, key.storage_name, expected_sha256)
         except FileNotFoundError:
             # A missing administrator-provisioned root is an outage, not a missing artifact.
             if not self.root.is_dir():
@@ -144,7 +157,7 @@ class OriginalByteStore:
         try:
             with self._directory(key, create=False) as directory:
                 try:
-                    os.unlink(str(key.artifact_id) + '.original', dir_fd=directory)
+                    os.unlink(key.storage_name, dir_fd=directory)
                 except FileNotFoundError:
                     return False
                 os.fsync(directory)
