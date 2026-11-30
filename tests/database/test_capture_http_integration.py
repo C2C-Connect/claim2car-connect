@@ -441,7 +441,7 @@ with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
                             "vehicle_location": "Front center",
                             "damage_type": "surface deformation candidate",
                             "observation": "Synthetic fixture region for report rendering.",
-                            "evidence_artifact_id": first_artifact_id,
+                            "evidence_artifact_id": first_mime_artifact_id,
                             "bbox_normalized": [0.2, 0.2, 0.7, 0.7],
                             "status": "CONFIRMED_BY_REVIEWER",
                             "limitations": "Synthetic image; no real damage conclusion.",
@@ -459,7 +459,7 @@ with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
                             "related_finding_id": "D-HTTP-001",
                         }],
                         "camera_angles": {
-                            first_artifact_id: {"yaw_degrees": 25, "pitch_degrees": -2, "roll_degrees": 0},
+                            first_mime_artifact_id: {"yaw_degrees": 25, "pitch_degrees": -2, "roll_degrees": 0},
                         },
                     }
                     report = restarted.post(
@@ -520,10 +520,10 @@ with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
                     })
                     self.assertEqual(carrier_finding["reviewer_attribution"]["actor_id"], "claim-reviewer-0")
                     self.assertTrue(carrier_finding["reviewer_attribution"]["reviewed_at"])
-                    self.assertEqual(carrier_finding["source_image"]["artifact_id"], first_artifact_id)
+                    self.assertEqual(carrier_finding["source_image"]["artifact_id"], first_mime_artifact_id)
                     self.assertEqual(
                         carrier_finding["source_image"]["storage_key"],
-                        f"{self.db.f.tenants[0]}/{session_id}/{first_artifact_id}.original",
+                        f"{self.db.f.tenants[0]}/{session_id}/{first_mime_artifact_id}.original",
                     )
                     self.assertEqual(carrier_finding["source_image"]["sha256"], hashlib.sha256(first_bytes).hexdigest())
                     self.assertIn(b"A bounding box is a suspect-region identifier only", report.content)
@@ -689,9 +689,9 @@ with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
                     self.assertEqual(profile_after_decode_withdrawal.json()["vehicles"][0]["vehicle_profile_status"], "REVOKED")
                     self.assertIsNone(profile_after_decode_withdrawal.json()["vehicles"][0]["vehicle_profile"])
 
-                    first_artifact_id, first_bytes = next(iter(originals.items()))
+                    first_mime_artifact_id, first_bytes = next(iter(originals.items()))
                     retrieved = restarted.get(
-                        f"/v1/review-sessions/{session_id}/artifacts/{first_artifact_id}",
+                        f"/v1/review-sessions/{session_id}/artifacts/{first_mime_artifact_id}",
                         headers={"Authorization": self.db.reviewer_auth()},
                     )
                     self.assertEqual(retrieved.status_code, 200, retrieved.text)
@@ -702,7 +702,7 @@ with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
                     key = ArtifactKey(
                         uuid.UUID(self.db.f.tenants[0]),
                         uuid.UUID(session_id),
-                        uuid.UUID(first_artifact_id),
+                        uuid.UUID(first_mime_artifact_id),
                     )
                     stored_path = storage_root / str(key.tenant_id) / str(key.session_id) / (str(key.artifact_id) + ".original")
                     stored_path.write_bytes(b"tampered synthetic bytes")
@@ -724,7 +724,7 @@ with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
                     self.assertEqual(len(integrity_audit), 1, "INTEGRITY_FAILURE_AUDIT_NOT_DURABLE")
                     audit_payload = json.loads(integrity_audit[0][1])
                     self.assertEqual(integrity_audit[0][0], "ARTIFACT_INTEGRITY_FAILURE_RECORDED")
-                    self.assertEqual(audit_payload["artifact_id"], first_artifact_id)
+                    self.assertEqual(audit_payload["artifact_id"], first_mime_artifact_id)
                     self.assertEqual(audit_payload["expected_sha256"], hashlib.sha256(first_bytes).hexdigest())
                     self.assertEqual(audit_payload["failure_code"], "ARTIFACT_HASH_MISMATCH")
                     self.assertTrue(audit_payload["idempotency_key"])
