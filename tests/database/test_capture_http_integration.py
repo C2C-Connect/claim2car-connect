@@ -737,8 +737,17 @@ with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
                         "AND kind='ARTIFACT_INTEGRITY_FAILURE_RECORDED'",
                         (self.db.f.tenants[0], session_id),
                     ).fetchall()
-                    self.assertEqual(len(integrity_audit), 1, "INTEGRITY_FAILURE_AUDIT_NOT_DURABLE")
-                    audit_payload = json.loads(integrity_audit[0][1])
+                    self.assertEqual(len(integrity_audit), 2, "INTEGRITY_FAILURE_AUDIT_NOT_DURABLE")
+                    audit_payloads = [json.loads(row[1]) for row in integrity_audit]
+                    self.assertEqual(
+                        {payload["artifact_id"] for payload in audit_payloads},
+                        {first_mime_artifact_id, report_artifact_id},
+                        "REPORT_AND_ORIGINAL_INTEGRITY_FAILURES_MUST_BOTH_BE_AUDITED",
+                    )
+                    audit_payload = next(
+                        payload for payload in audit_payloads
+                        if payload["artifact_id"] == first_mime_artifact_id
+                    )
                     self.assertEqual(integrity_audit[0][0], "ARTIFACT_INTEGRITY_FAILURE_RECORDED")
                     self.assertEqual(audit_payload["artifact_id"], first_mime_artifact_id)
                     self.assertEqual(audit_payload["expected_sha256"], hashlib.sha256(first_bytes).hexdigest())
