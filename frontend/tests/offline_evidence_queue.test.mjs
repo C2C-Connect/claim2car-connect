@@ -71,6 +71,7 @@ await test("canonical_queue_encrypts_originals_and_requires_same_token", async (
   const item = await queue.queueFile({ sessionId: "session-a", tenantId: "tenant-a", actorId: "actor-a", slot: "front", file: makeFile("original-image"), keyMaterial });
   assert.equal(item.uploaded, false);
   assert.equal(item.byteLength, 14);
+  assert.equal(item.mimeType, "image/jpeg");
   assert.equal(item.bytes instanceof Uint8Array, true);
   assert.equal(item.encryptionAlgorithm,"AES-GCM-HKDF-SHA256-v2");
   assert.notEqual(new TextDecoder().decode(item.bytes),"original-image");
