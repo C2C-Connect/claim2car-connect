@@ -228,7 +228,7 @@ class CaptureHttpIntegration(unittest.TestCase):
                     originals = {}
                     first_mime_artifact_id = None
                     for index, slot in enumerate(CANONICAL_SLOTS):
-                        raw = (b"\\x89PNG\\r\\n\\x1a\\nsynthetic-png-body" if index == 0
+                        raw = (b"\x89PNG\r\n\x1a\nsynthetic-png-body" if index == 0
                                else ("synthetic-http-original:" + slot).encode("ascii"))
                         artifact_id = str(uuid.uuid4())
                         originals[artifact_id] = raw
