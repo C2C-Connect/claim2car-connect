@@ -1327,6 +1327,11 @@ class CaptureEvidenceService:
             carrier = json.loads(report_json_bytes)
         except (ValueError, TypeError):
             raise ValueError("INVALID_DAMAGE_REPORT_JSON") from None
+        canonical_json = json.dumps(
+            carrier, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+        ).encode("utf-8")
+        if canonical_json != report_json_bytes:
+            raise ValueError("NONCANONICAL_DAMAGE_REPORT_JSON")
         if (type(carrier) is not dict
                 or carrier.get("schema_version") != "damage-assessment-carrier-v1"
                 or carrier.get("currency") != "USD"):
