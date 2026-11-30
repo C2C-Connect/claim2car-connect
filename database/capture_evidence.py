@@ -142,8 +142,15 @@ class CaptureEvidenceService:
 
     @staticmethod
     def _last_capture_event(history):
+        # Workflow/review events do not supersede the immutable capture seal.
+        # This keeps reviewer context resolvable after review, report creation,
+        # exception handling, and consented incident/vehicle sidecars.
         sidecar = {
             "VEHICLE_DECODE_CONSENT_RECORDED", "VEHICLE_PROFILE_DECODED",
+            "REVIEW_RECORDED", "DAMAGE_ASSESSMENT_REPORT_GENERATED",
+            "CAPTURE_EXCEPTION_RECORDED", "CAPTURE_EXCEPTION_RESOLVED",
+            "CAPTURE_SESSION_PAUSED", "CAPTURE_SESSION_RESUMED",
+            "INCIDENT_INTAKE_CONSENT_RECORDED", "INCIDENT_INTAKE_RECORDED",
             "ARTIFACT_INTEGRITY_FAILURE_RECORDED",
         }
         return next((item for item in reversed(history) if item[0] not in sidecar), None)
