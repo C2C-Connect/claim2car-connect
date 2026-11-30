@@ -51,7 +51,8 @@ def resolve_media_type(data: bytes, declared: str | None = None) -> tuple[str, b
     detected = detect_media_type(data)
     if declared is None:
         return detected, detected != "application/octet-stream"
-    if not isinstance(declared, str) or len(declared) > 127:
+    if (not isinstance(declared, str) or len(declared) > 127
+            or any(ord(character) < 32 or ord(character) == 127 for character in declared)):
         raise ValueError("INVALID_ARTIFACT_MIME_TYPE")
     if declared == "" or declared.strip().lower() == "application/octet-stream":
         return detected, detected != "application/octet-stream"
