@@ -1367,7 +1367,10 @@ class CaptureEvidenceService:
                         or carrier.get("capture_protocol_version") != session.capture_protocol_version
                         or carrier.get("manifest_digest") != manifest.digest()
                         or carrier.get("seal_event_id") != seal[3]
-                        or carrier.get("report_revision") != report_revision):
+                        or type(carrier.get("report_revision")) is not int
+                        or carrier.get("report_revision") != report_revision
+                        or type(carrier.get("estimate_total_cents")) is not int
+                        or carrier.get("estimate_total_cents") != estimate_total_cents):
                     raise CaptureSessionConflict("DAMAGE_REPORT_CAPTURE_CONTEXT_MISMATCH")
                 manifest_by_id = {entry.artifact_id: entry for entry in manifest.entries}
                 carrier_images = carrier.get("evidence_images")
@@ -1388,6 +1391,8 @@ class CaptureEvidenceService:
                             or image.get("storage_key") != expected_key
                             or image.get("slot_id") != artifact_ref.slot):
                         raise CaptureSessionConflict("DAMAGE_REPORT_SOURCE_IMAGE_BINDING_INVALID")
+                    if image_id in carrier_image_ids:
+                        raise CaptureSessionConflict("DAMAGE_REPORT_SOURCE_IMAGE_BINDING_INVALID")
                     carrier_image_ids.add(image_id)
                 review = next((item for item in reversed(history) if item[0] == "REVIEW_RECORDED" and item[1] == actor.actor_id and type(item[2]) is dict and item[2].get("manifest_digest") == manifest.digest()), None)
                 if review is None:
@@ -1404,15 +1409,6 @@ class CaptureEvidenceService:
                 )
                 if type(disclosures) is not list or required_disclosure not in disclosures:
                     raise CaptureSessionConflict("DAMAGE_REPORT_FINDING_SOURCE_OR_DISCLOSURE_INVALID")
-                review_time_row = conn.execute(
-                    "SELECT occurred_at FROM faos.events WHERE tenant_id=%s AND session_id=%s AND event_id=%s",
-                    (actor.tenant_id, session_id, review[3] if 'review' in locals() else ""),
-                ).fetchone() if False else None
-                review = next((item for item in reversed(history)
-                    if item[0] == "REVIEW_RECORDED" and item[1] == actor.actor_id
-                    and type(item[2]) is dict and item[2].get("manifest_digest") == manifest.digest()), None)
-                if review is None:
-                    raise CaptureSessionConflict("INDEPENDENT_REVIEW_REQUIRED_BEFORE_REPORT")
                 review_time_row = conn.execute(
                     "SELECT occurred_at FROM faos.events WHERE tenant_id=%s AND session_id=%s AND event_id=%s",
                     (actor.tenant_id, session_id, review[3]),
