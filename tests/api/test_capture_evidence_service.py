@@ -504,13 +504,13 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
             sha256_hex=hashlib.sha256(original).hexdigest(), mime_type="image/png",
         )
         self.assertEqual(result["mime_type"], "image/png")
-        self.assertTrue(result["mime_type_verified"])
+        self.assertTrue(result["mime_type_signature_verified"])
         event_payload = self.sessions.conn.appended[-1][2]
         self.assertEqual(event_payload["mime_type"], "image/png")
-        self.assertTrue(event_payload["mime_type_verified"])
+        self.assertTrue(event_payload["mime_type_signature_verified"])
         readiness = self.service.evidence_readiness("operator-token", self.session_id)
         self.assertEqual(readiness["registered_artifacts"][0]["mime_type"], "image/png")
-        self.assertTrue(readiness["registered_artifacts"][0]["mime_type_verified"])
+        self.assertTrue(readiness["registered_artifacts"][0]["mime_type_signature_verified"])
 
     def test_client_mime_hint_cannot_override_original_byte_signature(self):
         original = b"synthetic-original-image-bytes"
