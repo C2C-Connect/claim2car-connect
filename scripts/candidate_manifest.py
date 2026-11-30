@@ -97,3 +97,7 @@ REQUIRED += ['authority_migrations/0029_manifest_root_chain_context_binding.sql'
             'tests/api/test_capture_evidence_service.py','tests/database/test_capture_http_integration.py']
 
 REQUIRED += ['tests/database/test_manifest_binding_hash_unit.py']
+
+REQUIRED += ['frontend/app/damage_report_builder.mjs','frontend/tests/damage_report_builder.test.mjs']
+
+REQUIRED += ['frontend/app/styles.css','.github/workflows/frontend-guided-capture.yml']
