@@ -498,7 +498,7 @@ class CaptureEvidenceService:
             except OriginalArtifactDeletionPending as error:
                 deleted, pending, first_failure = 0, 1, error
             try:
-                derived_deleted, derived_pending = self._process_pending_derived_deletions(
+                derived_deleted, derived_pending = self._process_pending_derived_artifact_deletions(
                     authorization, session_id,
                 )
             except OriginalArtifactDeletionPending as error:
