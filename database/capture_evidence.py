@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 import binascii
 from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import hashlib
 import hmac
 import json
@@ -1326,7 +1327,9 @@ class CaptureEvidenceService:
             carrier = json.loads(report_json_bytes)
         except (ValueError, TypeError):
             raise ValueError("INVALID_DAMAGE_REPORT_JSON") from None
-        if type(carrier) is not dict or carrier.get("schema_version") != "damage-assessment-carrier-v1":
+        if (type(carrier) is not dict
+                or carrier.get("schema_version") != "damage-assessment-carrier-v1"
+                or carrier.get("currency") != "USD"):
             raise ValueError("INVALID_DAMAGE_REPORT_JSON_SCHEMA")
         if type(report_revision) is not int or report_revision < 1 or type(estimate_total_cents) is not int or estimate_total_cents < 0:
             raise ValueError("INVALID_DAMAGE_REPORT_REVISION_OR_ESTIMATE")
@@ -1336,8 +1339,10 @@ class CaptureEvidenceService:
             raise ValueError("INVALID_DAMAGE_REPORT_SCHEMA_VERSION")
         if not isinstance(finding_ids, (list, tuple)) or len(finding_ids) > 256:
             raise ValueError("INVALID_DAMAGE_REPORT_FINDINGS")
-        normalized_findings = [str(item) for item in finding_ids]
-        if any(not item or len(item) > 64 for item in normalized_findings) or len(set(normalized_findings)) != len(normalized_findings):
+        if any(not isinstance(item, str) for item in finding_ids):
+            raise ValueError("INVALID_DAMAGE_REPORT_FINDINGS")
+        normalized_findings = list(finding_ids)
+        if any(not item.strip() or len(item) > 64 for item in normalized_findings) or len(set(normalized_findings)) != len(normalized_findings):
             raise ValueError("INVALID_DAMAGE_REPORT_FINDINGS")
         artifact_id = request_id
         json_artifact_id = str(uuid5(UUID(request_id), "claim2car-damage-assessment-json-v1"))
@@ -1358,43 +1363,115 @@ class CaptureEvidenceService:
                 manifest = self._verified_manifest(actor, session_id, history, session.capture_protocol_version)
                 if seal[2].get("manifest_digest") != manifest.digest():
                     raise CaptureSessionConflict("SEALED_MANIFEST_MISMATCH")
-                if carrier.get("session_id") != session_id or carrier.get("capture_protocol_version") != session.capture_protocol_version:
+                if (carrier.get("session_id") != session_id
+                        or carrier.get("capture_protocol_version") != session.capture_protocol_version
+                        or carrier.get("manifest_digest") != manifest.digest()
+                        or carrier.get("seal_event_id") != seal[3]
+                        or carrier.get("report_revision") != report_revision):
                     raise CaptureSessionConflict("DAMAGE_REPORT_CAPTURE_CONTEXT_MISMATCH")
                 manifest_by_id = {entry.artifact_id: entry for entry in manifest.entries}
-                for image in carrier.get("evidence_images", []):
-                    artifact_ref = manifest_by_id.get(image.get("artifact_id"))
-                    expected_key = ArtifactKey(actor.tenant_id, UUID(session_id), UUID(image.get("artifact_id"))).storage_key
-                    if artifact_ref is None or image.get("sha256") != artifact_ref.sha256_hex or image.get("storage_key") != expected_key:
+                carrier_images = carrier.get("evidence_images")
+                if type(carrier_images) is not list:
+                    raise CaptureSessionConflict("DAMAGE_REPORT_SOURCE_IMAGE_BINDING_INVALID")
+                carrier_image_ids = set()
+                for image in carrier_images:
+                    if type(image) is not dict or not isinstance(image.get("artifact_id"), str):
                         raise CaptureSessionConflict("DAMAGE_REPORT_SOURCE_IMAGE_BINDING_INVALID")
+                    image_id = image["artifact_id"]
+                    try:
+                        UUID(image_id)
+                    except (ValueError, TypeError, AttributeError):
+                        raise CaptureSessionConflict("DAMAGE_REPORT_SOURCE_IMAGE_BINDING_INVALID") from None
+                    artifact_ref = manifest_by_id.get(image_id)
+                    expected_key = ArtifactKey(actor.tenant_id, UUID(session_id), UUID(image_id)).storage_key
+                    if (artifact_ref is None or image.get("sha256") != artifact_ref.sha256_hex
+                            or image.get("storage_key") != expected_key
+                            or image.get("slot_id") != artifact_ref.slot):
+                        raise CaptureSessionConflict("DAMAGE_REPORT_SOURCE_IMAGE_BINDING_INVALID")
+                    carrier_image_ids.add(image_id)
                 review = next((item for item in reversed(history) if item[0] == "REVIEW_RECORDED" and item[1] == actor.actor_id and type(item[2]) is dict and item[2].get("manifest_digest") == manifest.digest()), None)
                 if review is None:
                     raise CaptureSessionConflict("INDEPENDENT_REVIEW_REQUIRED_BEFORE_REPORT")
                 carrier_findings = carrier.get("findings")
-                if type(carrier_findings) is not list or {
-                    item.get("finding_id") for item in carrier_findings if isinstance(item, dict)
-                } != set(normalized_findings):
+                if (type(carrier_findings) is not list
+                        or any(type(item) is not dict for item in carrier_findings)
+                        or {item.get("finding_id") for item in carrier_findings} != set(normalized_findings)):
                     raise CaptureSessionConflict("DAMAGE_REPORT_FINDING_CARRIER_MISMATCH")
+                disclosures = carrier.get("disclosures")
+                required_disclosure = (
+                    "A bounding box is a suspect-region identifier only. It is not a measured dimension, "
+                    "calibrated geometry, or a structural-severity claim."
+                )
+                if type(disclosures) is not list or required_disclosure not in disclosures:
+                    raise CaptureSessionConflict("DAMAGE_REPORT_FINDING_SOURCE_OR_DISCLOSURE_INVALID")
+                review_time_row = conn.execute(
+                    "SELECT occurred_at FROM faos.events WHERE tenant_id=%s AND session_id=%s AND event_id=%s",
+                    (actor.tenant_id, session_id, review[3] if 'review' in locals() else ""),
+                ).fetchone() if False else None
+                review = next((item for item in reversed(history)
+                    if item[0] == "REVIEW_RECORDED" and item[1] == actor.actor_id
+                    and type(item[2]) is dict and item[2].get("manifest_digest") == manifest.digest()), None)
+                if review is None:
+                    raise CaptureSessionConflict("INDEPENDENT_REVIEW_REQUIRED_BEFORE_REPORT")
+                review_time_row = conn.execute(
+                    "SELECT occurred_at FROM faos.events WHERE tenant_id=%s AND session_id=%s AND event_id=%s",
+                    (actor.tenant_id, session_id, review[3]),
+                ).fetchone()
+                reviewed_at = (
+                    review_time_row[0].isoformat() if review_time_row and hasattr(review_time_row[0], "isoformat")
+                    else str(review_time_row[0]) if review_time_row else None
+                )
                 for finding in carrier_findings:
                     source = finding.get("source_image")
                     reviewer = finding.get("reviewer_attribution")
                     bbox = finding.get("bbox_normalized")
-                    if not isinstance(source, dict) or not isinstance(reviewer, dict) or not isinstance(bbox, dict):
+                    if (not isinstance(source, dict) or not isinstance(reviewer, dict) or not isinstance(bbox, dict)
+                            or not isinstance(source.get("artifact_id"), str)):
                         raise CaptureSessionConflict("DAMAGE_REPORT_FINDING_CARRIER_INVALID")
-                    source_id = source.get("artifact_id")
+                    source_id = source["artifact_id"]
+                    try:
+                        UUID(source_id)
+                    except (ValueError, TypeError, AttributeError):
+                        raise CaptureSessionConflict("DAMAGE_REPORT_FINDING_CARRIER_INVALID") from None
                     source_entry = manifest_by_id.get(source_id)
                     source_key = ArtifactKey(actor.tenant_id, UUID(session_id), UUID(source_id)).storage_key
-                    if (source_entry is None or source.get("sha256") != source_entry.sha256_hex
+                    if (source_entry is None or source_id not in carrier_image_ids
+                            or source.get("sha256") != source_entry.sha256_hex
                             or source.get("storage_key") != source_key
                             or finding.get("slot_id") != source_entry.slot
                             or reviewer.get("actor_id") != actor.actor_id
-                            or not reviewer.get("reviewed_at")
-                            or "A bounding box is a suspect-region identifier only. It is not a measured dimension, calibrated geometry, or a structural-severity claim."
-                               not in carrier.get("disclosures", [])):
+                            or reviewer.get("reviewed_at") != reviewed_at):
                         raise CaptureSessionConflict("DAMAGE_REPORT_FINDING_SOURCE_OR_DISCLOSURE_INVALID")
+                    if (set(bbox) != {"x_min", "y_min", "x_max", "y_max"}):
+                        raise CaptureSessionConflict("DAMAGE_REPORT_BOUNDING_BOX_INVALID")
                     x0, y0, x1, y1 = (bbox[key] for key in ("x_min", "y_min", "x_max", "y_max"))
                     if (any(isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 1
                             for value in (x0, y0, x1, y1)) or x1 <= x0 or y1 <= y0):
                         raise CaptureSessionConflict("DAMAGE_REPORT_BOUNDING_BOX_INVALID")
+                estimate_lines = carrier.get("estimate_lines")
+                if type(estimate_lines) is not list:
+                    raise CaptureSessionConflict("DAMAGE_REPORT_ESTIMATE_CARRIER_INVALID")
+                computed_estimate_total = 0
+                for line in estimate_lines:
+                    if type(line) is not dict:
+                        raise CaptureSessionConflict("DAMAGE_REPORT_ESTIMATE_CARRIER_INVALID")
+                    try:
+                        quantity = Decimal(str(line["quantity"]))
+                        unit_price = line["unit_price_cents"]
+                        amount = line["amount_cents"]
+                        if (not quantity.is_finite() or quantity <= 0
+                                or type(unit_price) is not int or unit_price < 0
+                                or type(amount) is not int or amount < 0):
+                            raise ValueError
+                        computed = int((quantity * unit_price).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+                    except (KeyError, InvalidOperation, TypeError, ValueError):
+                        raise CaptureSessionConflict("DAMAGE_REPORT_ESTIMATE_CARRIER_INVALID") from None
+                    if computed != amount:
+                        raise CaptureSessionConflict("DAMAGE_REPORT_ESTIMATE_CARRIER_INVALID")
+                    computed_estimate_total += amount
+                if (computed_estimate_total != estimate_total_cents
+                        or carrier.get("estimate_total_cents") != estimate_total_cents):
+                    raise CaptureSessionConflict("DAMAGE_REPORT_ESTIMATE_TOTAL_MISMATCH")
                 self._register_manifest_root(conn, actor, session_id, seal[3], seal[2]["request_id"], seal[2], seal_actor=seal[1])
                 prior_revisions = [item[2].get("report_revision", 0) for item in history if item[0] == "DAMAGE_ASSESSMENT_REPORT_GENERATED" and type(item[2]) is dict]
                 existing = next((item for item in history if item[3] == event_id), None)
