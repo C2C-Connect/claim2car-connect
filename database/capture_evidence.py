@@ -1569,14 +1569,20 @@ class CaptureEvidenceService:
             if report is None:
                 raise CaptureSessionNotFound("DAMAGE_REPORT_NOT_FOUND")
             metadata = report[2]
-            if metadata.get("manifest_digest") != manifest.digest() or metadata.get("seal_event_id") != seal[3] or metadata.get("capture_protocol_version") != session.capture_protocol_version:
+            pdf_key = ArtifactKey(
+                actor.tenant_id, UUID(session_id), UUID(report_artifact_id), artifact_kind="REPORT_PDF",
+            )
+            if (metadata.get("manifest_digest") != manifest.digest()
+                    or metadata.get("seal_event_id") != seal[3]
+                    or metadata.get("capture_protocol_version") != session.capture_protocol_version
+                    or metadata.get("report_storage_key") != pdf_key.storage_key):
                 raise CaptureSessionConflict("DAMAGE_REPORT_MANIFEST_MISMATCH")
             review = next((item for item in history if item[0] == "REVIEW_RECORDED" and item[3] == metadata.get("review_event_id") and item[1] == report[1] and type(item[2]) is dict and item[2].get("manifest_digest") == manifest.digest()), None)
             if review is None:
                 raise CaptureSessionConflict("DAMAGE_REPORT_REVIEW_BINDING_INVALID")
             try:
                 pdf_data = self.byte_store.get(
-                    ArtifactKey(actor.tenant_id, UUID(session_id), UUID(report_artifact_id), artifact_kind="REPORT_PDF"),
+                    pdf_key,
                     expected_sha256=metadata["report_sha256"],
                 )
             except ArtifactIntegrityError as error:
@@ -1588,9 +1594,14 @@ class CaptureEvidenceService:
                     report_artifact_id, "damage-assessment-pdf", metadata["report_sha256"], "ARTIFACT_MISSING"
                 ) from error
             json_artifact_id = metadata["report_json_artifact_id"]
+            json_key = ArtifactKey(
+                actor.tenant_id, UUID(session_id), UUID(json_artifact_id), artifact_kind="REPORT_JSON",
+            )
+            if metadata.get("report_json_storage_key") != json_key.storage_key:
+                raise CaptureSessionConflict("DAMAGE_REPORT_JSON_STORAGE_BINDING_INVALID")
             try:
                 json_data = self.byte_store.get(
-                    ArtifactKey(actor.tenant_id, UUID(session_id), UUID(json_artifact_id), artifact_kind="REPORT_JSON"),
+                    json_key,
                     expected_sha256=metadata["report_json_sha256"],
                 )
             except ArtifactIntegrityError as error:
@@ -1601,8 +1612,20 @@ class CaptureEvidenceService:
                 raise _EvidenceArtifactIntegrityFailure(
                     json_artifact_id, "damage-assessment-json", metadata["report_json_sha256"], "ARTIFACT_MISSING"
                 ) from error
-            carrier = json.loads(json_data)
-            if carrier.get("manifest_digest") != manifest.digest() or carrier.get("capture_protocol_version") != session.capture_protocol_version:
+            try:
+                carrier = json.loads(json_data)
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                raise _EvidenceArtifactIntegrityFailure(
+                    json_artifact_id, "damage-assessment-json", metadata["report_json_sha256"],
+                    "ARTIFACT_JSON_INVALID",
+                ) from None
+            if (type(carrier) is not dict
+                    or carrier.get("session_id") != session_id
+                    or carrier.get("manifest_digest") != manifest.digest()
+                    or carrier.get("seal_event_id") != seal[3]
+                    or carrier.get("capture_protocol_version") != session.capture_protocol_version
+                    or carrier.get("report_revision") != metadata.get("report_revision")
+                    or carrier.get("reviewer_actor_id") != report[1]):
                 raise CaptureSessionConflict("DAMAGE_REPORT_JSON_CONTEXT_MISMATCH")
             return {"metadata": dict(metadata), "pdf_bytes": pdf_data, "json_bytes": json_data}
 
