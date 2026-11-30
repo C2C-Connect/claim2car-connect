@@ -871,6 +871,17 @@ class CaptureEvidenceService:
                 ) from error
             if len(original) != record["byte_length"]:
                 raise CaptureSessionConflict("EVIDENCE_BYTE_LENGTH_MISMATCH")
+            if record["mime_type_verified"]:
+                try:
+                    detected_mime_type, verified = resolve_media_type(original, record["mime_type"])
+                except ValueError:
+                    raise _EvidenceArtifactIntegrityFailure(
+                        entry.artifact_id, entry.slot, entry.sha256_hex, "ARTIFACT_MIME_TYPE_MISMATCH"
+                    ) from None
+                if not verified or detected_mime_type != record["mime_type"]:
+                    raise _EvidenceArtifactIntegrityFailure(
+                        entry.artifact_id, entry.slot, entry.sha256_hex, "ARTIFACT_MIME_TYPE_MISMATCH"
+                    )
         return manifest
 
     def record_quality(self, authorization, session_id, *, request_id, results):
