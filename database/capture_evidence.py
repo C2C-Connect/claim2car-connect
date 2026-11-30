@@ -1121,9 +1121,25 @@ class CaptureEvidenceService:
             idempotency_key = (
                 "artifact-integrity-failure:" + failure.artifact_id + ":" + failure.expected_sha256[:16]
             )
+            # One durable integrity incident is keyed to the artifact and the
+            # expected digest. A later read can classify the same compromised
+            # bytes differently (for example, hash mismatch then missing); that
+            # must not create duplicate audit incidents for the same object.
+            existing = next((
+                item for item in history
+                if item[0] == "ARTIFACT_INTEGRITY_FAILURE_RECORDED"
+                and type(item[2]) is dict
+                and item[2].get("artifact_id") == failure.artifact_id
+                and item[2].get("expected_sha256") == failure.expected_sha256
+            ), None)
+            if existing is not None:
+                if (existing[2].get("idempotency_key") != idempotency_key
+                        or existing[2].get("slot") != failure.slot):
+                    raise CaptureSessionConflict("INTEGRITY_AUDIT_IDEMPOTENCY_CONFLICT")
+                return
             event_id = str(uuid5(
                 UUID(failure.artifact_id),
-                "integrity-failure:" + failure.failure_code + ":" + failure.expected_sha256,
+                "integrity-failure:" + failure.expected_sha256,
             ))
             payload = {
                 "idempotency_key": idempotency_key,
@@ -1132,9 +1148,9 @@ class CaptureEvidenceService:
                 "expected_sha256": failure.expected_sha256,
                 "failure_code": failure.failure_code,
             }
-            existing = next((item for item in history if item[3] == event_id), None)
-            if existing is not None:
-                if existing[0] != "ARTIFACT_INTEGRITY_FAILURE_RECORDED" or existing[2] != payload:
+            existing_id = next((item for item in history if item[3] == event_id), None)
+            if existing_id is not None:
+                if existing_id[0] != "ARTIFACT_INTEGRITY_FAILURE_RECORDED":
                     raise CaptureSessionConflict("INTEGRITY_AUDIT_IDEMPOTENCY_CONFLICT")
                 return
             self._append(
