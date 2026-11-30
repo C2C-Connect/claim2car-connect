@@ -411,6 +411,13 @@ with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
                     self.assertEqual(len(details.json()["artifacts"]), len(CANONICAL_SLOTS))
                     self.assertEqual(details.json()["review"]["actor_id"], "claim-reviewer-0")
                     first_artifact_id, first_bytes = next(iter(originals.items()))
+                    first_artifact_details = next(
+                        item for item in details.json()["artifacts"]
+                        if item["artifact_id"] == first_artifact_id
+                    )
+                    self.assertEqual(first_artifact_details["mime_type"], "image/jpeg")
+                    self.assertTrue(first_artifact_details["mime_type_signature_verified"])
+                    first_artifact_id, first_bytes = next(iter(originals.items()))
                     report_request_id = str(uuid.uuid4())
                     report_request = {
                         "request_id": report_request_id,
