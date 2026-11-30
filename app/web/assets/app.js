@@ -409,7 +409,8 @@ async function syncPendingUploads(sessionId) {
           artifact_id:record.artifactId,
           slot:record.slot,
           payload_base64:base64(record.bytes),
-          sha256:record.sha256
+          sha256:record.sha256,
+          mime_type:record.mimeType||"application/octet-stream"
         })
       });
       return {ok:true};
