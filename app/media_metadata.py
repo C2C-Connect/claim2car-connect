@@ -49,10 +49,12 @@ def resolve_media_type(data: bytes, declared: str | None = None) -> tuple[str, b
     must agree with the bytes or registration fails closed.
     """
     detected = detect_media_type(data)
-    if declared is None or declared == "" or declared.strip().lower() == "application/octet-stream":
+    if declared is None:
         return detected, detected != "application/octet-stream"
     if not isinstance(declared, str) or len(declared) > 127:
         raise ValueError("INVALID_ARTIFACT_MIME_TYPE")
+    if declared == "" or declared.strip().lower() == "application/octet-stream":
+        return detected, detected != "application/octet-stream"
     normalized = declared.split(";", 1)[0].strip().lower()
     normalized = _ALIASES.get(normalized, normalized)
     if not _MIME_TOKEN.fullmatch(normalized):
