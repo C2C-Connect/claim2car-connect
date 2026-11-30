@@ -250,7 +250,7 @@ class CaptureHttpIntegration(unittest.TestCase):
                         self.assertEqual(uploaded.status_code, 200, f"{slot}: {uploaded.text}")
                         if index == 0:
                             self.assertEqual(uploaded.json()["mime_type"], "image/png")
-                            self.assertTrue(uploaded.json()["mime_type_verified"])
+                            self.assertTrue(uploaded.json()["mime_type_signature_verified"])
 
                     quality = client.post(
                         f"/v1/capture-sessions/{session_id}/quality",
@@ -406,7 +406,7 @@ with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
                         if item["artifact_id"] == first_mime_artifact_id
                     )
                     self.assertEqual(first_review_artifact["mime_type"], "image/png")
-                    self.assertTrue(first_review_artifact["mime_type_verified"])
+                    self.assertTrue(first_review_artifact["mime_type_signature_verified"])
                     persisted_root = self.db.f.seed.execute(
                         "SELECT seal_event_id FROM faos.manifest_roots "
                         "WHERE tenant_id=%s AND session_id=%s",
