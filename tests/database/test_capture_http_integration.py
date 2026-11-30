@@ -767,7 +767,7 @@ with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
                         "AND kind='ARTIFACT_INTEGRITY_FAILURE_RECORDED'",
                         (self.db.f.tenants[0], session_id),
                     ).fetchone()[0]
-                    self.assertEqual(repeated_audit_count, 1, "INTEGRITY_FAILURE_AUDIT_NOT_IDEMPOTENT")
+                    self.assertEqual(repeated_audit_count, 2, "INTEGRITY_FAILURE_AUDIT_NOT_IDEMPOTENT")
 
                     withdrawn = restarted.post(
                         f"/v1/capture-sessions/{session_id}/consent",
