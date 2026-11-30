@@ -29,6 +29,7 @@ from database.readback import locked_verified_journal_in_transaction
 from database.capture_sessions import (
     CaptureAuthorizationError,
     CaptureSessionConflict,
+    CaptureSessionNotFound,
     CaptureSessionStore,
 )
 
