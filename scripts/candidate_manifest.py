@@ -97,3 +97,9 @@ REQUIRED += ['authority_migrations/0029_manifest_root_chain_context_binding.sql'
             'tests/api/test_capture_evidence_service.py','tests/database/test_capture_http_integration.py']
 
 REQUIRED += ['tests/database/test_manifest_binding_hash_unit.py']
+REQUIRED += [
+    'app/artifact_storage.py','tests/api/test_artifact_storage.py',
+    'app/media_metadata.py','tests/api/test_media_metadata.py',
+    'backend/app/reports/damage_assessment.py','tests/dispatch/test_damage_assessment_pdf.py',
+    'docs/forensics/DAMAGE_ASSESSMENT_REPORT_IMPLEMENTATION.md',
+]
