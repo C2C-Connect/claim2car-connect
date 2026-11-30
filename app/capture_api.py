@@ -21,7 +21,7 @@ from fastapi import Depends, Header, HTTPException, Query
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
-from pydantic import BaseModel, Field, StrictBool, StrictFloat, StrictInt, StrictStr
+from pydantic import BaseModel, Field, StrictBool, StrictFloat, StrictInt, StrictStr, field_validator
 from psycopg import ProgrammingError
 from psycopg.conninfo import conninfo_to_dict
 
@@ -217,6 +217,14 @@ class RepairEstimateLineRequest(BaseModel):
     category: Literal["PART", "BODY_LABOR", "PAINT_LABOR", "MATERIAL", "DIAGNOSTIC", "CALIBRATION", "SUBLET", "TAX", "OTHER"]
     description: StrictStr = Field(min_length=1, max_length=240)
     quantity: Decimal = Field(gt=0, le=100000)
+
+    @field_validator("quantity", mode="before")
+    @classmethod
+    def reject_boolean_quantity(cls, value):
+        if isinstance(value, bool):
+            raise ValueError("INVALID_ESTIMATE_QUANTITY")
+        return value
+
     unit: StrictStr = Field(min_length=1, max_length=24)
     unit_price_cents: StrictInt = Field(ge=0, le=1000000000)
     source_name: StrictStr = Field(min_length=1, max_length=120)
