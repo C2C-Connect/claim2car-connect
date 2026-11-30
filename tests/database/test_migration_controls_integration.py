@@ -431,6 +431,37 @@ class MigrationControlsIntegration(unittest.TestCase):
                 ).fetchall()
                 self.assertEqual({row[0] for row in kinds}, set(KINDS))
 
+    def test_derived_artifact_deletion_functions_are_writer_owned_and_app_executable(self):
+        names = [
+            "enqueue_derived_artifact_deletions",
+            "pending_derived_artifact_deletions",
+            "record_derived_artifact_deletion_attempt",
+        ]
+        rows = self.admin_db.execute(
+            """
+            SELECT p.proname,p.prosecdef,r.rolname,
+                   has_function_privilege('faos_app',p.oid,'EXECUTE'),
+                   EXISTS(
+                       SELECT 1 FROM aclexplode(
+                           COALESCE(p.proacl,acldefault('f',p.proowner))
+                       ) acl
+                       WHERE acl.grantee=0 AND acl.privilege_type='EXECUTE'
+                   )
+            FROM pg_proc p
+            JOIN pg_namespace n ON n.oid=p.pronamespace
+            JOIN pg_roles r ON r.oid=p.proowner
+            WHERE n.nspname='faos' AND p.proname=ANY(%s)
+            """,
+            (names,),
+        ).fetchall()
+        self.assertEqual({row[0] for row in rows}, set(names))
+        for name, security_definer, owner, app_execute, public_execute in rows:
+            with self.subTest(function=name):
+                self.assertTrue(security_definer, "DERIVED_OUTBOX_FUNCTION_NOT_SECURITY_DEFINER")
+                self.assertEqual(owner, "faos_writer", "DERIVED_OUTBOX_FUNCTION_WRONG_OWNER")
+                self.assertTrue(app_execute, "FAOS_APP_CANNOT_EXECUTE_DERIVED_OUTBOX_FUNCTION")
+                self.assertFalse(public_execute, "PUBLIC_CAN_EXECUTE_DERIVED_OUTBOX_FUNCTION")
+
     def test_parity_migration_preserves_existing_event_payload_bytes(self):
         plan = self.authority_plan()
         apply(self.conn, plan[:-5])
