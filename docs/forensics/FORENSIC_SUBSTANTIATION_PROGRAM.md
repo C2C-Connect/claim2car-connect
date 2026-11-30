@@ -34,6 +34,17 @@ Use [Execution Status](../EXECUTION_STATUS.md) and [Execution Handoff](../EXECUT
 Current main is `3ee88aa022efb12a2d428ab31f91721eb41bfbcc`. Exact-main post-merge M1 verification is not established by the available status query. PR #196 is a passing draft candidate for registered-original deletion only; M1 remains NOT ACCEPTED.
 
 # Claim2Car Forensic Substantiation Program
+
+## Current execution checkpoint — 2026-11-30
+
+Main is `c6c32e075feab0b6f776aab55bab861d1ce9b32e` after PR #200. Exact post-merge verification passed 13/13 workflow types, 1,083 full-suite tests (7 deselected), 420/420 counted database tests and DB-01–DB-14 14/14. PR #200 adds server-detected MIME provenance to append-only artifact events and rechecks signatures against preserved originals during seal and review.
+
+M1 remains **NOT ACCEPTED**. The database and component results do not establish physical-device/operator qualification, field accuracy, production deployment, backup/restore, key management, monitoring or legal hold.
+
+The active implementation branch is `feat/evidence-linked-damage-assessment-rebased`. It ports the evidence-linked damage-assessment report pipeline from stale PR #186, but corrects the deletion lifecycle: PDF/JSON report artifacts use typed immutable storage keys and a separate RLS-protected derived-artifact deletion outbox. Migration 0033 adds the report event and outbox; migration inventory and tenant-isolation diagnostics are being expanded to 33 migrations and 19 tenant-scoped tables / 380 assertions. This branch is not yet merged or verified.
+
+The next acceptance decision remains evidence-driven: demonstrate report generation, parent binding, retrieval after restart, consent withdrawal, and retry after an interrupted derived-artifact deletion on the exact PR head; then rerun all workflow types and DB-01–DB-14 on the post-merge main commit. No live participant data, production deployment, payments or dispatch are authorized.
+
 ## Historical implementation checkpoint — PR #182 merged (2026-11-23; superseded)
 
 PR #182 merged as `f0c6fbfc7d0278e77964a45004e0e42ede7a8146`; exact tested head `668785ea465b807932e63fdb6a555ed419099b6b`, **13/13 workflows green**. Full suite: 1,054 passed, 31 warnings, 219 subtests. Isolated synthetic PostgreSQL acceptance: 390 counted tests, DB-01–DB-14 14/14 PASS and database overall ACCEPTED. This is not forensic M1 acceptance or field qualification.
