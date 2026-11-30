@@ -1387,9 +1387,25 @@ class CaptureEvidenceService:
                         raise CaptureSessionConflict("DAMAGE_REPORT_SOURCE_IMAGE_BINDING_INVALID") from None
                     artifact_ref = manifest_by_id.get(image_id)
                     expected_key = ArtifactKey(actor.tenant_id, UUID(session_id), UUID(image_id)).storage_key
+                    artifact_event = next((
+                        item for item in history if item[0] == "ARTIFACT_REGISTERED"
+                        and type(item[2]) is dict and item[2].get("artifact_id") == image_id
+                    ), None)
+                    if artifact_event is None:
+                        raise CaptureSessionConflict("DAMAGE_REPORT_SOURCE_IMAGE_BINDING_INVALID")
+                    registered_time_row = conn.execute(
+                        "SELECT occurred_at FROM faos.events WHERE tenant_id=%s AND session_id=%s AND event_id=%s",
+                        (actor.tenant_id, session_id, artifact_event[3]),
+                    ).fetchone()
+                    registered_at = (
+                        registered_time_row[0].isoformat()
+                        if registered_time_row and hasattr(registered_time_row[0], "isoformat")
+                        else str(registered_time_row[0]) if registered_time_row else None
+                    )
                     if (artifact_ref is None or image.get("sha256") != artifact_ref.sha256_hex
                             or image.get("storage_key") != expected_key
-                            or image.get("slot_id") != artifact_ref.slot):
+                            or image.get("slot_id") != artifact_ref.slot
+                            or image.get("registered_at") != registered_at):
                         raise CaptureSessionConflict("DAMAGE_REPORT_SOURCE_IMAGE_BINDING_INVALID")
                     if image_id in carrier_image_ids:
                         raise CaptureSessionConflict("DAMAGE_REPORT_SOURCE_IMAGE_BINDING_INVALID")
