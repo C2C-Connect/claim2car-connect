@@ -98,6 +98,7 @@ REQUIRED += ['authority_migrations/0029_manifest_root_chain_context_binding.sql'
 
 REQUIRED += ['tests/database/test_manifest_binding_hash_unit.py']
 REQUIRED += [
+    'Dockerfile','Dockerfile.integrated','Dockerfile.restricted-staging',
     'app/artifact_storage.py','tests/api/test_artifact_storage.py',
     'app/media_metadata.py','tests/api/test_media_metadata.py',
     'backend/app/reports/damage_assessment.py','tests/dispatch/test_damage_assessment_pdf.py',
