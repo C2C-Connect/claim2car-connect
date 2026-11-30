@@ -394,6 +394,16 @@ with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
                     ClaimCaseStore(restarted_store),
                 )
                 with TestClient(create_capture_app(restarted_runtime, enable_evidence=True)) as restarted:
+                    reviewed = restarted.post(
+                        f"/v1/capture-sessions/{session_id}/review",
+                        headers={"Authorization": self.db.reviewer_auth()},
+                        json={
+                            "request_id": str(uuid.uuid4()),
+                            "disposition": "NOTE_ONLY",
+                            "reason": "Synthetic integration review; no physical damage conclusion.",
+                        },
+                    )
+                    self.assertEqual(reviewed.status_code, 200, reviewed.text)
                     details = restarted.get(
                         f"/v1/review-sessions/{session_id}",
                         headers={"Authorization": self.db.reviewer_auth()},
