@@ -1398,9 +1398,12 @@ class CaptureEvidenceService:
                 if review is None:
                     raise CaptureSessionConflict("INDEPENDENT_REVIEW_REQUIRED_BEFORE_REPORT")
                 carrier_findings = carrier.get("findings")
-                if (type(carrier_findings) is not list
-                        or any(type(item) is not dict for item in carrier_findings)
-                        or {item.get("finding_id") for item in carrier_findings} != set(normalized_findings)):
+                if (type(carrier_findings) is not list or len(carrier_findings) != len(normalized_findings)
+                        or any(type(item) is not dict or not isinstance(item.get("finding_id"), str)
+                               or item.get("status") not in (
+                                   "CONFIRMED_BY_REVIEWER", "PROVISIONAL", "INCONCLUSIVE", "REJECTED"
+                               ) for item in carrier_findings)
+                        or {item["finding_id"] for item in carrier_findings} != set(normalized_findings)):
                     raise CaptureSessionConflict("DAMAGE_REPORT_FINDING_CARRIER_MISMATCH")
                 disclosures = carrier.get("disclosures")
                 required_disclosure = (
@@ -1448,8 +1451,14 @@ class CaptureEvidenceService:
                 if type(estimate_lines) is not list:
                     raise CaptureSessionConflict("DAMAGE_REPORT_ESTIMATE_CARRIER_INVALID")
                 computed_estimate_total = 0
+                estimate_line_ids = set()
                 for line in estimate_lines:
-                    if type(line) is not dict:
+                    if type(line) is not dict or not isinstance(line.get("line_id"), str) or not line["line_id"].strip():
+                        raise CaptureSessionConflict("DAMAGE_REPORT_ESTIMATE_CARRIER_INVALID")
+                    if line["line_id"] in estimate_line_ids:
+                        raise CaptureSessionConflict("DAMAGE_REPORT_ESTIMATE_CARRIER_INVALID")
+                    estimate_line_ids.add(line["line_id"])
+                    if line.get("related_finding_id") is not None and line.get("related_finding_id") not in set(normalized_findings):
                         raise CaptureSessionConflict("DAMAGE_REPORT_ESTIMATE_CARRIER_INVALID")
                     try:
                         quantity = Decimal(str(line["quantity"]))
