@@ -51,7 +51,7 @@ from backend.app.reports.damage_assessment import (
     build_damage_assessment_carrier_payload,
 )
 
-NO_STORE_HEADERS = {'Cache-Control': 'no-store'}
+NO_STORE_HEADERS = {'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'}
 CONFIGURATION_SIZE_LIMIT = 65536
 MAX_CREDENTIALS = 128
 _vpic_client = VpicClient()
