@@ -1158,6 +1158,8 @@ class CaptureEvidenceService:
                             "slot": entry.slot,
                             "sha256": entry.sha256_hex,
                             "byte_length": latest[entry.slot][1]["byte_length"],
+                            "mime_type": latest[entry.slot][1]["mime_type"],
+                            "mime_type_verified": latest[entry.slot][1]["mime_type_verified"],
                         }
                         for entry in manifest.entries
                     ],
