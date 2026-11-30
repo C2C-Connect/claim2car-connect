@@ -441,6 +441,7 @@ with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
                         collision_evidence.json()["claims"][0]["evidence"]["manifest_digest"],
                         manifest_digest,
                     )
+                    first_bytes = originals[first_mime_artifact_id]
                     report_request_id = str(uuid.uuid4())
                     report_request = {
                         "request_id": report_request_id,
