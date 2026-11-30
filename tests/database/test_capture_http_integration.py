@@ -655,7 +655,11 @@ with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
                         "AND payload_json::jsonb->>'artifact_id'=%s",
                         (self.db.f.tenants[0], session_id, report_artifact_id),
                     ).fetchall()
-                    self.assertEqual(len(report_integrity_audit), 1, "DAMAGE_REPORT_TAMPER_AUDIT_NOT_DURABLE")
+                    self.assertEqual(
+                        len(report_integrity_audit), 1,
+                        "DAMAGE_REPORT_TAMPER_AUDIT_NOT_DURABLE: "
+                        + json.dumps([json.loads(row[0]) for row in report_integrity_audit], sort_keys=True),
+                    )
                     self.assertEqual(
                         json.loads(report_integrity_audit[0][0])["failure_code"], "ARTIFACT_HASH_MISMATCH",
                     )
