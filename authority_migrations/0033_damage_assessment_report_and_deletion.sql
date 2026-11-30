@@ -49,22 +49,21 @@ BEGIN
  END IF;
 
  IF EXISTS (
-  SELECT 1
-  FROM faos.events e
-  CROSS JOIN LATERAL (
-    SELECT e.payload_json::jsonb->>'artifact_id' AS artifact_id
-    UNION ALL SELECT e.payload_json::jsonb->>'report_artifact_id'
-    UNION ALL SELECT e.payload_json::jsonb->>'report_json_artifact_id'
-  ) AS ids
+  SELECT 1 FROM faos.events e
   WHERE e.tenant_id=p_tenant AND e.session_id=p_session
     AND (
-      (e.kind='ARTIFACT_REGISTERED' AND ids.artifact_id=e.payload_json::jsonb->>'artifact_id')
-      OR (e.kind='DAMAGE_ASSESSMENT_REPORT_GENERATED'
-          AND ids.artifact_id IN (e.payload_json::jsonb->>'report_artifact_id',
-                                  e.payload_json::jsonb->>'report_json_artifact_id'))
+      (e.kind='ARTIFACT_REGISTERED'
+       AND COALESCE(e.payload_json::jsonb->>'artifact_id','') !~
+         '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')
+      OR
+      (e.kind='DAMAGE_ASSESSMENT_REPORT_GENERATED'
+       AND (
+         COALESCE(e.payload_json::jsonb->>'report_artifact_id','') !~
+           '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+         OR COALESCE(e.payload_json::jsonb->>'report_json_artifact_id','') !~
+           '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+       ))
     )
-    AND COALESCE(ids.artifact_id,'') !~
-      '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
  ) THEN
   RAISE EXCEPTION 'INVALID_REGISTERED_ARTIFACT_ID';
  END IF;

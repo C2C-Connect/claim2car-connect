@@ -233,7 +233,7 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
                 '0031_faos_v2_manifest_root_protocol.sql',
                 '0032_original_artifact_deletion_outbox.sql',
                 '0033_damage_assessment_report_and_deletion.sql',
-                '0033_unreviewed.sql',
+                '0034_unreviewed.sql',
             ]))
 
 
