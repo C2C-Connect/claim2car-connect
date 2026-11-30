@@ -33,6 +33,10 @@ class MediaMetadataTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "ARTIFACT_MIME_TYPE_MISMATCH"):
             resolve_media_type(original, "image/jpeg")
 
+    def test_media_detection_requires_original_bytes(self):
+        with self.assertRaisesRegex(ValueError, "INVALID_ARTIFACT_BYTES"):
+            detect_media_type("not-bytes")
+
     def test_invalid_client_mime_is_rejected(self):
         for declared in (17, "image", "image/jpeg;\nheader=x", " "):
             with self.subTest(declared=declared):
