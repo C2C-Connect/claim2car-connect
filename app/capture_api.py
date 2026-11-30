@@ -21,7 +21,7 @@ from fastapi import Depends, Header, HTTPException, Query
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
-from pydantic import BaseModel, Field, StrictBool, StrictStr
+from pydantic import BaseModel, Field, StrictBool, StrictFloat, StrictInt, StrictStr
 from psycopg import ProgrammingError
 from psycopg.conninfo import conninfo_to_dict
 
@@ -197,7 +197,7 @@ class DamageFindingRequest(BaseModel):
     damage_type: StrictStr = Field(min_length=1, max_length=96)
     observation: StrictStr = Field(min_length=1, max_length=1200)
     evidence_artifact_id: UUID
-    bbox_normalized: tuple[float, float, float, float]
+    bbox_normalized: tuple[StrictInt | StrictFloat, StrictInt | StrictFloat, StrictInt | StrictFloat, StrictInt | StrictFloat]
     status: Literal["CONFIRMED_BY_REVIEWER", "PROVISIONAL", "INCONCLUSIVE", "REJECTED"] = "PROVISIONAL"
     limitations: StrictStr = Field(default="", max_length=1200)
     class Config:
@@ -205,9 +205,9 @@ class DamageFindingRequest(BaseModel):
 
 
 class CameraAngleRequest(BaseModel):
-    yaw_degrees: float | None = Field(default=None, ge=-360, le=360)
-    pitch_degrees: float | None = Field(default=None, ge=-360, le=360)
-    roll_degrees: float | None = Field(default=None, ge=-360, le=360)
+    yaw_degrees: StrictInt | StrictFloat | None = Field(default=None, ge=-360, le=360)
+    pitch_degrees: StrictInt | StrictFloat | None = Field(default=None, ge=-360, le=360)
+    roll_degrees: StrictInt | StrictFloat | None = Field(default=None, ge=-360, le=360)
     class Config:
         extra = "forbid"
 
@@ -218,7 +218,7 @@ class RepairEstimateLineRequest(BaseModel):
     description: StrictStr = Field(min_length=1, max_length=240)
     quantity: Decimal = Field(gt=0, le=100000)
     unit: StrictStr = Field(min_length=1, max_length=24)
-    unit_price_cents: int = Field(ge=0, le=1000000000)
+    unit_price_cents: StrictInt = Field(ge=0, le=1000000000)
     source_name: StrictStr = Field(min_length=1, max_length=120)
     source_reference: StrictStr = Field(min_length=1, max_length=160)
     effective_date: StrictStr = Field(min_length=10, max_length=10)
