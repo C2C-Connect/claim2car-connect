@@ -1436,6 +1436,11 @@ class CaptureEvidenceService:
                     review_time_row[0].isoformat() if review_time_row and hasattr(review_time_row[0], "isoformat")
                     else str(review_time_row[0]) if review_time_row else None
                 )
+                if (carrier.get("reviewer_actor_id") != actor.actor_id
+                        or carrier.get("reviewer_disposition") != review[2].get("disposition")
+                        or carrier.get("reviewer_reason_code") != review[2].get("reason")
+                        or carrier.get("reviewed_at") != reviewed_at):
+                    raise CaptureSessionConflict("DAMAGE_REPORT_REVIEW_BINDING_INVALID")
                 for finding in carrier_findings:
                     source = finding.get("source_image")
                     reviewer = finding.get("reviewer_attribution")
