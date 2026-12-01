@@ -158,40 +158,47 @@ class CaptureRouteTests(unittest.TestCase):
         self.collision_store.list_review_claims.assert_called_once_with('Bearer '+self.token,collision_id)
         service.return_value.get_review_details.assert_called_once_with('Bearer '+self.token,session_id)
 
-    def test_protocol_registry_is_authenticated_and_exposes_three_executable_versions(self):
+    def test_protocol_registry_is_authenticated_and_only_12_v1_is_enabled_for_new_sessions(self):
         with self.client() as client:
             registry = client.get('/v1/capture-protocols',headers=self.headers)
             unauthorized = client.get('/v1/capture-protocols')
         self.assertEqual(registry.status_code,200)
-        self.assertEqual(registry.json()['default_protocol_version'],DEFAULT_CAPTURE_PROTOCOL)
+        self.assertEqual(registry.json()['default_protocol_version'],'claims2car-12-v1')
         by_version = {item['version']:item for item in registry.json()['protocols']}
+        self.assertEqual(by_version['claims2car-12-v1']['status'],'implemented')
+        self.assertTrue(by_version['claims2car-12-v1']['capture_enabled'])
+        self.assertTrue(by_version['claims2car-12-v1']['selectable_for_new_sessions'])
+        self.assertEqual(len(by_version['claims2car-12-v1']['required_slots']),12)
         self.assertEqual(by_version['claims2car-16-v1']['status'],'implemented')
-        self.assertTrue(by_version['claims2car-16-v1']['capture_enabled'])
+        self.assertFalse(by_version['claims2car-16-v1']['capture_enabled'])
+        self.assertFalse(by_version['claims2car-16-v1']['selectable_for_new_sessions'])
         self.assertEqual(len(by_version['claims2car-16-v1']['required_slots']),16)
         self.assertEqual(by_version['claims2car-16-v1']['required_slots'][0],'00_front_exterior')
         self.assertEqual(by_version['claims2car-16-v1']['required_slots'][-1],'15_license_and_insurance_docs')
-        self.assertEqual(len(by_version['claims2car-16-v1']['slot_descriptions']),16)
         self.assertEqual(by_version['claims2car-16-v2']['status'],'implemented')
-        self.assertTrue(by_version['claims2car-16-v2']['capture_enabled'])
+        self.assertFalse(by_version['claims2car-16-v2']['capture_enabled'])
+        self.assertFalse(by_version['claims2car-16-v2']['selectable_for_new_sessions'])
         self.assertEqual(len(by_version['claims2car-16-v2']['required_slots']),16)
         self.assertEqual(by_version['claims2car-16-v2']['required_slots'][8],'08_front_left_structural')
         self.assertEqual(by_version['claims2car-16-v2']['required_slots'][13],'13_rear_cabin_restraints')
         self.assertEqual(by_version['claims2car-16-v2']['required_slots'][-1],'15_vehicle_identity_vin')
-        self.assertEqual(by_version['claims2car-12-v1']['status'],'implemented')
-        self.assertTrue(by_version['claims2car-12-v1']['capture_enabled'])
-        self.assertEqual(len(by_version['claims2car-12-v1']['required_slots']),12)
         self.assertEqual(unauthorized.status_code,401)
 
-    def test_claim_case_request_defaults_to_16_v1_and_allows_explicit_12_v1(self):
+    def test_claim_case_request_defaults_to_12_v1_and_rejects_unapproved_16_point_protocols(self):
         record = ClaimCase(str(UUID(int=13)),str(self.binding.tenant_id),'test-actor',
                            '2026-11-10T00:00:00+00:00','INTAKE_OPEN',True,str(UUID(int=14)))
         self.claim_store.create.return_value = record
         with self.client() as client:
-            client.post('/v1/claim-cases',json={'claim_id':record.claim_id,'request_id':str(UUID(int=15))},headers=self.headers)
-            client.post('/v1/claim-cases',json={'claim_id':record.claim_id,'request_id':str(UUID(int=16)),
-                        'capture_protocol_version':'claims2car-12-v1'},headers=self.headers)
-        self.assertEqual(self.claim_store.create.call_args_list[0].kwargs['capture_protocol_version'],DEFAULT_CAPTURE_PROTOCOL)
-        self.assertEqual(self.claim_store.create.call_args_list[1].kwargs['capture_protocol_version'],'claims2car-12-v1')
+            created = client.post('/v1/claim-cases',json={'claim_id':record.claim_id,'request_id':str(UUID(int=15))},headers=self.headers)
+            rejected_v1 = client.post('/v1/claim-cases',json={'claim_id':record.claim_id,'request_id':str(UUID(int=16)),
+                        'capture_protocol_version':'claims2car-16-v1'},headers=self.headers)
+            rejected_v2 = client.post('/v1/claim-cases',json={'claim_id':record.claim_id,'request_id':str(UUID(int=17)),
+                        'capture_protocol_version':'claims2car-16-v2'},headers=self.headers)
+        self.assertEqual(created.status_code,201)
+        self.assertEqual(rejected_v1.status_code,422)
+        self.assertEqual(rejected_v2.status_code,422)
+        self.assertEqual(self.claim_store.create.call_count,1)
+        self.assertEqual(self.claim_store.create.call_args.kwargs['capture_protocol_version'],'claims2car-12-v1')
     def test_claim_case_list_rejects_invalid_limit(self):
         with self.client() as client:
             response=client.get('/v1/claim-cases?limit=0',headers=self.headers)
