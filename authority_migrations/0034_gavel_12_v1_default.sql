@@ -26,6 +26,7 @@ BEGIN
     END IF;
     IF p_claim IS NULL OR p_request IS NULL OR p_session IS NULL OR p_actor IS NULL
        OR length(trim(p_actor)) NOT BETWEEN 1 AND 128
+       OR p_protocol_version IS NULL
        OR p_protocol_version NOT IN ('claims2car-12-v1','claims2car-16-v1','claims2car-16-v2') THEN
         RAISE EXCEPTION 'INVALID_CLAIM_CASE';
     END IF;
