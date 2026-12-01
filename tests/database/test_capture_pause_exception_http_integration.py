@@ -68,7 +68,7 @@ class CapturePauseExceptionHttpIntegration(unittest.TestCase):
                     artifact_id = str(uuid.uuid4())
                     blocked = client.post(f"/v1/capture-sessions/{session_id}/artifacts", headers=operator,
                         json={"request_id": str(uuid.uuid4()), "artifact_id": artifact_id,
-                              "slot": "00_front_exterior", "payload_base64": base64.b64encode(raw).decode(),
+                              "slot": "front", "payload_base64": base64.b64encode(raw).decode(),
                               "sha256": hashlib.sha256(raw).hexdigest()})
                     self.assertEqual(blocked.status_code, 409, blocked.text)
                     self.assertEqual(blocked.json()["detail"], "CAPTURE_SESSION_CONFLICT", "HTTP intentionally sanitizes internal capture conflict details")
