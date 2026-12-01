@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Synthetic historical 16-v1 staging harness; not the new Gavel capture default."""
+"""Synthetic Gavel 12-v1 staging acceptance; never use real participant evidence."""
 from __future__ import annotations
 import argparse
 import atexit
@@ -18,12 +18,9 @@ import uuid
 from pathlib import Path
 
 SLOTS = (
-    "00_front_exterior", "01_front_right_exterior", "02_right_side_exterior",
-    "03_rear_right_exterior", "04_rear_exterior", "05_rear_left_exterior",
-    "06_left_side_exterior", "07_front_left_exterior", "08_wheel_front_left",
-    "09_wheel_front_right", "10_wheel_rear_right", "11_wheel_rear_left",
-    "12_cabin_front_airbags", "13_instrument_cluster_odometer", "14_physical_vin",
-    "15_license_and_insurance_docs",
+    "vin_ocr", "doc_ocr", "front", "front_left", "driver_side", "rear_left",
+    "rear", "rear_right", "passenger_side", "front_right", "interior_front",
+    "undercarriage_engine",
 )
 TEST_VIN = "1HGCM82633A004352"
 CLEANUP_BASE = CLEANUP_SESSION = CLEANUP_OWNER = ""
@@ -217,7 +214,7 @@ def main():
     print(json.dumps({
         "status": "PASS",
         "synthetic_only": True,
-        "capture_protocol": "claims2car-16-v1",
+        "capture_protocol": "claims2car-12-v1",
         "slots_uploaded": len(SLOTS),
         "manifest_sha256": manifest_digest,
         "restart_verified": not args.skip_container_restart,
