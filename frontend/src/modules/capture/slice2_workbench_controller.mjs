@@ -4,21 +4,26 @@
  * Target Runtime: Node 22 CI & React/Capacitor on Apple iPad Pro 11-inch M5
  */
 
-export const DEFAULT_CAPTURE_PROTOCOL = "claims2car-16-v1";
+export const DEFAULT_CAPTURE_PROTOCOL = "claims2car-12-v1";
+export const LEGACY_CAPTURE_PROTOCOL = DEFAULT_CAPTURE_PROTOCOL;
+export const HISTORICAL_16_V1_CAPTURE_PROTOCOL = "claims2car-16-v1";
 export const FAOS_CAPTURE_PROTOCOL = "claims2car-16-v2";
-export const LEGACY_CAPTURE_PROTOCOL = "claims2car-12-v1";
 export const CAPTURE_PROTOCOL_SLOTS = Object.freeze({
   [DEFAULT_CAPTURE_PROTOCOL]: Object.freeze([
+    "vin_ocr", "doc_ocr", "front", "front_left", "driver_side", "rear_left",
+    "rear", "rear_right", "passenger_side", "front_right", "interior_front", "undercarriage_engine",
+  ]),
+  [HISTORICAL_16_V1_CAPTURE_PROTOCOL]: Object.freeze([
     "00_front_exterior", "01_front_right_exterior", "02_right_side_exterior", "03_rear_right_exterior",
     "04_rear_exterior", "05_rear_left_exterior", "06_left_side_exterior", "07_front_left_exterior",
     "08_wheel_front_left", "09_wheel_front_right", "10_wheel_rear_right", "11_wheel_rear_left",
     "12_cabin_front_airbags", "13_instrument_cluster_odometer", "14_physical_vin", "15_license_and_insurance_docs",
   ]),
-  [FAOS_CAPTURE_PROTOCOL]: Object.freeze(['00_front_exterior','01_front_right_exterior','02_right_side_exterior','03_rear_right_exterior','04_rear_exterior','05_rear_left_exterior','06_left_side_exterior','07_front_left_exterior','08_front_left_structural','09_front_right_structural','10_rear_right_structural','11_rear_left_structural','12_front_cabin_restraints','13_rear_cabin_restraints','14_instrument_cluster_telemetry','15_vehicle_identity_vin']),
-  [LEGACY_CAPTURE_PROTOCOL]: Object.freeze([
-    "front_center", "front_left", "left_side", "rear_left", "rear_center", "rear_right",
-    "right_side", "front_right", "vin_plate", "odometer_cluster",
-    "primary_impact_closeup", "undercarriage_or_wheel_well",
+  [FAOS_CAPTURE_PROTOCOL]: Object.freeze([
+    "00_front_exterior", "01_front_right_exterior", "02_right_side_exterior", "03_rear_right_exterior",
+    "04_rear_exterior", "05_rear_left_exterior", "06_left_side_exterior", "07_front_left_exterior",
+    "08_front_left_structural", "09_front_right_structural", "10_rear_right_structural", "11_rear_left_structural",
+    "12_front_cabin_restraints", "13_rear_cabin_restraints", "14_instrument_cluster_telemetry", "15_vehicle_identity_vin",
   ]),
 });
 export const CANONICAL_SLOTS = CAPTURE_PROTOCOL_SLOTS[DEFAULT_CAPTURE_PROTOCOL];
@@ -131,8 +136,8 @@ export class OperatorRoadsideController {
       slot, status: "captured", artifactId, sha256Hex: sha256Hex.toLowerCase(), byteLength,
       capturedAt: this.now(), supersededArtifactId: previous?.artifactId ?? null,
       deviceContext: {
-        hardwareModel: deviceContext.hardwareModel ?? "iPad_Pro_11_M5",
-        osVersion: deviceContext.osVersion ?? "iPadOS_19",
+        hardwareModel: deviceContext.hardwareModel ?? null,
+        osVersion: deviceContext.osVersion ?? null,
         ...deviceContext,
       },
     };
