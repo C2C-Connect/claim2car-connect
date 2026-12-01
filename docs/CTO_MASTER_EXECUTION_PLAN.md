@@ -1,10 +1,14 @@
 # Claim2Car Connect — CTO Master Execution Plan
 
-## Current execution checkpoint — 27 November 2026
+> **Owner decision override (2026-12-01):** The [Founder Decision Register](FOUNDER_DECISIONS_2026-12-01.md) supersedes conflicting commercial, device, and capture-protocol decisions in this plan. Historical $110 tow-operator and 16-v1-default statements below are not current instructions.
 
-Current main is `3ee88aa022efb12a2d428ab31f91721eb41bfbcc`. PR #185 is merged; post-merge exact-main M1 verification remains open. PR #196 is a draft candidate with all 13 workflow types passing and implements durable deletion receipts for registered originals only. M1 remains NOT ACCEPTED.
+## Current execution checkpoint — 1 December 2026
 
-The current ordered work is recorded in [Execution Status](EXECUTION_STATUS.md): exact-main M1 verification, full consent deletion lifecycle, storage/backup recovery, then device/workbench convergence. The execution program below is the long-range product plan, not a current implementation checkpoint.
+Current main is `5dae34e6ed82192b1ae99380b17e90797a12cec1`. PR #204 merged after all 21 PR-head checks passed; no separate post-merge check run was reported. M1 remains NOT ACCEPTED.
+
+The current founder decisions and execution order are recorded in [Founder Decision Register](FOUNDER_DECISIONS_2026-12-01.md) and [Execution Status](EXECUTION_STATUS.md). The frozen Gavel capture baseline is 12-v1, the current commercial model is dealer $375 / shop $275 / tow operation $100 split $50/$50 with Pay to Play charged at delivery, and the capture-device policy is company-issued 11-inch iPad Pro with LiDAR only. Current code has not yet converged on the 12-v1 default or slot parity.
+
+The execution program below remains the long-range product plan. Conflicting commercial, device, and protocol decisions in this historical plan are superseded by the 1 December Founder Decision Register.
 
 ---
 
@@ -38,13 +42,15 @@ The operating rhythm is: **implement → execute tests → inspect failures → 
 
 ## 3. Binding product and commercial rules
 
-- Dealer fee: flat **$375**, due on qualified-acquisition close.
-- Repair-shop fee: flat **$275**, triggered by recorded vehicle acceptance.
-- Shop acceptance authorizes tow dispatch/routing to that accepting shop; the tow operator is routed to deliver the vehicle there.
-- **No vehicle-owner cash incentive or consent payout of any amount.** Do not restore it from historical specifications, migrations, fixtures, APIs, reports, or copied prototypes.
-- The **$110 operator payout remains unresolved**. Its eligibility, trigger, payer/payee, split, ledger treatment, reversals, disputes, and settlement are not approved. No payout logic or active payout output until separately approved.
-- Do not infer payment collection/settlement semantics or dispatch gating on failed payment beyond the recorded decisions.
-- Live sends, payment collection, external dispatch, production publication, and real participant data use remain gated by the applicable legal, partner, security, and founder approvals.
+- Dealer fee: flat **$375 per accepted and delivered lead**.
+- Repair-shop fee: flat **$275 per accepted and delivered lead**.
+- Towing operation compensation: **$100 total per completed vehicle delivery**, split $50 to the tow-truck driver and $50 to the tow company.
+- Pay to Play: the tow company/operator keeps a payment method on file; it is charged when the vehicle is delivered to its destination. Provider confirmation and reconciliation must be recorded separately from an internal obligation.
+- **No accident-involved person compensation of any amount or kind.** No payment, gift card, referral reward, rebate, or other incentive for consent, capture, referral, or participation.
+- Company-issued 11-inch iPad Pro with LiDAR is the only approved capture-device class. BYOD is prohibited. Device metadata must be reported by the device/management layer, never invented as a fallback.
+- Frozen Gavel capture baseline: claims2car-12-v1. 16-point protocols are historical/non-default unless a separately approved version and qualification gate is completed.
+- Fee-based ranking remains disabled. Human review remains authoritative; no unvalidated physics/AI score can autonomously determine total loss, causation, structural safety, or fraud.
+- Live payment, external dispatch, public publication, and real participant data remain behind their actual legal, partner, security, privacy, and operational prerequisites.
 - Human review remains authoritative; synthetic benchmarks do not establish real-world model accuracy.
 
 ## 4. Evidence, security, and roadside-safety invariants
