@@ -39,7 +39,7 @@ The machine-readable contract and exact descriptions are authoritative. Cross-la
 - Preserve original bytes, session/protocol binding, actor/tenant attribution, timestamps, ordered manifest identity, and retry/conflict semantics. A replacement is explicit supersession, not silent mutation.
 - Roadside safety takes priority over completing the checklist. Pause, skip, or abort behavior must not delay emergency response, police, traffic control, stabilization, loading, or scene clearance.
 
-## 12-v1 baseline contract (current owner decision; code parity pending)
+## 12-v1 baseline contract (current owner decision; code parity implemented)
 
 The machine-readable contract in `contracts/shot-list.json` defines these 12 slots in exact order:
 
