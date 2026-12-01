@@ -279,13 +279,24 @@ class MigrationControlsIntegration(unittest.TestCase):
         with self.admin_db.transaction():
             self.admin_db.execute('SET LOCAL ROLE faos_writer')
             self.admin_db.execute("SELECT set_config('faos.tenant_id',%s,true)", (tenant,))
-            with self.assertRaises(psycopg.errors.RaiseException) as raised:
-                self.admin_db.execute(
-                    'INSERT INTO faos.sessions(tenant_id,session_id,capture_protocol_version) VALUES (%s,%s,%s)',
-                    (tenant, rejected_session, 'claims2car-16-v1'),
-                )
+            with self.admin_db.transaction():
+                with self.assertRaises(psycopg.errors.RaiseException) as raised:
+                    self.admin_db.execute(
+                        'INSERT INTO faos.sessions(tenant_id,session_id,capture_protocol_version) VALUES (%s,%s,%s)',
+                        (tenant, rejected_session, 'claims2car-16-v1'),
+                    )
             self.assertEqual(
                 raised.exception.diag.message_primary,
+                'CAPTURE_PROTOCOL_NOT_APPROVED_FOR_NEW_SESSIONS',
+            )
+            with self.admin_db.transaction():
+                with self.assertRaises(psycopg.errors.RaiseException) as raised_v2:
+                    self.admin_db.execute(
+                        'INSERT INTO faos.sessions(tenant_id,session_id,capture_protocol_version) VALUES (%s,%s,%s)',
+                        (tenant, rejected_session + '-v2', 'claims2car-16-v2'),
+                    )
+            self.assertEqual(
+                raised_v2.exception.diag.message_primary,
                 'CAPTURE_PROTOCOL_NOT_APPROVED_FOR_NEW_SESSIONS',
             )
             self.admin_db.execute(
