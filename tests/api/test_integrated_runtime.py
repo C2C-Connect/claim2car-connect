@@ -307,7 +307,7 @@ def test_integrated_runtime_mounts_vision_localization_only_internal():
                 buffer = io.BytesIO()
                 image.save(buffer, format="PNG")
                 raw = buffer.getvalue()
-                params = {"session_id": "capture-session-test", "slot": "00_front_exterior"}
+                params = {"session_id": "capture-session-test", "slot": "front_left"}
                 files = {"file": ("front.png", raw, "image/png")}
                 assert client.post("/api/v1/vision/localize", params=params, files=files).status_code == 404
                 denied = client.post("/internal/v1/vision/localize", params=params, files=files)
