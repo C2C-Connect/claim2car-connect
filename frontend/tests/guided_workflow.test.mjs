@@ -192,7 +192,7 @@ test('historical_16_v1_remains_readable_with_immutable_slots', () => {
 
 test('explicit_protocol_rejects_mismatched_slot_list', () => {
   assert.throws(() => createGuidedCapture({
-    shotList: SHOT_LIST, protocolVersion: DEFAULT_CAPTURE_PROTOCOL,
+    shotList: SHOT_LIST, protocolVersion: 'claims2car-16-v1',
     storage: makeStorage(), sessionId: 'mismatched-session'
   }), /INVALID_SHOT_LIST/);
 });
