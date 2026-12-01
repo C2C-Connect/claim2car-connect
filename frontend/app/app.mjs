@@ -4,7 +4,7 @@ import { analyzeImageFile, summarizeQualityReport } from "../src/modules/capture
 import { buildDamageAssessmentRequest } from "./damage_report_builder.mjs";
 const API = "/api";
 const MAX_BYTES = 25 * 1024 * 1024;
-const DEFAULT_CAPTURE_PROTOCOL = "claims2car-16-v1";
+const DEFAULT_CAPTURE_PROTOCOL = "claims2car-12-v1";
 const state = { token:null, role:null, actorId:null, tenantId:null, claimId:null, sessionId:null, captureProtocolVersion:DEFAULT_CAPTURE_PROTOCOL, captureProtocolSlots:{}, consentRecorded:false, vehicleRecorded:false, sealed:false, qualityRecorded:false, capturePaused:false, qualityResults:{}, activeExceptions:[], artifacts:new Map(), previews:new Map(), slotRefs:new Map(), queueLastError:null, pendingQueueCount:0, queueStatusUnavailable:false, queueScopeVerified:false };
 
 let offlineEvidenceQueue = null;
@@ -24,9 +24,9 @@ async function loadCaptureProtocols(token){
   state.captureProtocolSlots={};
   const select=byId("capture-protocol-version");select.replaceChildren();
   for(const protocol of registry.protocols){
-    if(!protocol.capture_enabled)continue;
     state.captureProtocolSlots[protocol.version]=protocol.required_slots.map(slot=>[slot,protocol.slot_descriptions?.[slot]||slot.replaceAll("_"," ")]);
-    const option=document.createElement("option");option.value=protocol.version;option.textContent=protocol.version+" · "+protocol.required_slots.length+" slots";select.append(option);
+    const option=document.createElement("option");option.value=protocol.version;option.disabled=!protocol.capture_enabled;
+    option.textContent=protocol.version+(protocol.capture_enabled?" · "+protocol.required_slots.length+" slots":" · historical only");select.append(option);
   }
   state.captureProtocolVersion=registry.default_protocol_version;select.value=registry.default_protocol_version;
 }
