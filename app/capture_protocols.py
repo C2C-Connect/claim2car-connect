@@ -3,14 +3,25 @@ from dataclasses import dataclass
 import json
 from pathlib import Path
 
-DEFAULT_CAPTURE_PROTOCOL = "claims2car-16-v1"
+DEFAULT_CAPTURE_PROTOCOL = "claims2car-12-v1"
+LEGACY_CAPTURE_PROTOCOL = DEFAULT_CAPTURE_PROTOCOL  # compatibility alias for existing callers
+HISTORICAL_CAPTURE_PROTOCOL_16_V1 = "claims2car-16-v1"
 FAOS_CAPTURE_PROTOCOL = "claims2car-16-v2"
-LEGACY_CAPTURE_PROTOCOL = "claims2car-12-v1"
-SUPPORTED_PROTOCOL_IDS = frozenset({DEFAULT_CAPTURE_PROTOCOL, FAOS_CAPTURE_PROTOCOL, LEGACY_CAPTURE_PROTOCOL})
+SUPPORTED_PROTOCOL_IDS = frozenset({
+    DEFAULT_CAPTURE_PROTOCOL,
+    HISTORICAL_CAPTURE_PROTOCOL_16_V1,
+    FAOS_CAPTURE_PROTOCOL,
+})
+NEW_SESSION_PROTOCOL_IDS = frozenset({DEFAULT_CAPTURE_PROTOCOL})
 ROOT = Path(__file__).resolve().parents[1]
 
 CANONICAL_PROTOCOL_SLOTS = {
     DEFAULT_CAPTURE_PROTOCOL: (
+        "vin_ocr", "doc_ocr", "front", "front_left", "driver_side", "rear_left",
+        "rear", "rear_right", "passenger_side", "front_right", "interior_front",
+        "undercarriage_engine",
+    ),
+    HISTORICAL_CAPTURE_PROTOCOL_16_V1: (
         "00_front_exterior", "01_front_right_exterior", "02_right_side_exterior", "03_rear_right_exterior",
         "04_rear_exterior", "05_rear_left_exterior", "06_left_side_exterior", "07_front_left_exterior",
         "08_wheel_front_left", "09_wheel_front_right", "10_wheel_rear_right", "11_wheel_rear_left",
@@ -24,11 +35,8 @@ CANONICAL_PROTOCOL_SLOTS = {
         "12_front_cabin_restraints", "13_rear_cabin_restraints",
         "14_instrument_cluster_telemetry", "15_vehicle_identity_vin",
     ),
-    LEGACY_CAPTURE_PROTOCOL: (
-        "vin_ocr", "doc_ocr", "front", "front_left", "driver_side", "rear_left",
-        "rear", "rear_right", "passenger_side", "front_right", "interior_front", "undercarriage_engine",
-    ),
 }
+
 
 @dataclass(frozen=True)
 class CaptureProtocol:
@@ -42,6 +50,17 @@ def validate_protocol_version(version):
     if not isinstance(version, str) or version not in SUPPORTED_PROTOCOL_IDS:
         raise ValueError("UNSUPPORTED_CAPTURE_PROTOCOL")
     return version
+
+
+def validate_new_session_protocol(version):
+    validate_protocol_version(version)
+    if version not in NEW_SESSION_PROTOCOL_IDS:
+        raise ValueError("CAPTURE_PROTOCOL_NOT_APPROVED_FOR_NEW_SESSIONS")
+    return version
+
+
+def is_new_session_protocol(version):
+    return isinstance(version, str) and version in NEW_SESSION_PROTOCOL_IDS
 
 
 def _load(path, version, expected_count, required_keys):
@@ -72,15 +91,13 @@ def _load(path, version, expected_count, required_keys):
 def resolve_capture_protocol(version=DEFAULT_CAPTURE_PROTOCOL):
     validate_protocol_version(version)
     if version == DEFAULT_CAPTURE_PROTOCOL:
+        return _load(ROOT / "contracts" / "shot-list.json", version, 12,
+                     {"schema_version", "shot_list_version", "required_angles"})
+    if version == HISTORICAL_CAPTURE_PROTOCOL_16_V1:
         return _load(ROOT / "contracts" / "shot-list-16-v1.json", version, 16,
                      {"schema_version", "shot_list_version", "required_angles", "descriptions"})
-    if version == FAOS_CAPTURE_PROTOCOL:
-        return _load(ROOT / "contracts" / "shot-list-16-v2.json", version, 16,
-                     {"schema_version", "shot_list_version", "required_angles", "descriptions"})
-    legacy = _load(ROOT / "contracts" / "shot-list.json", version, 12,
-                   {"schema_version", "shot_list_version", "required_angles"})
-    return CaptureProtocol(legacy.version, legacy.status, legacy.slots,
-                           {slot: slot.replace("_", " ").title() for slot in legacy.slots})
+    return _load(ROOT / "contracts" / "shot-list-16-v2.json", version, 16,
+                 {"schema_version", "shot_list_version", "required_angles", "descriptions"})
 
 
 def require_implemented_protocol(version=DEFAULT_CAPTURE_PROTOCOL):
@@ -88,14 +105,16 @@ def require_implemented_protocol(version=DEFAULT_CAPTURE_PROTOCOL):
 
 
 def protocol_registry():
-    versions = (DEFAULT_CAPTURE_PROTOCOL, FAOS_CAPTURE_PROTOCOL, LEGACY_CAPTURE_PROTOCOL)
+    versions = (DEFAULT_CAPTURE_PROTOCOL, HISTORICAL_CAPTURE_PROTOCOL_16_V1, FAOS_CAPTURE_PROTOCOL)
     protocols = []
     for version in versions:
         protocol = resolve_capture_protocol(version)
+        selectable = is_new_session_protocol(version)
         protocols.append({
             "version": version,
             "status": protocol.status,
-            "capture_enabled": True,
+            "selectable_for_new_sessions": selectable,
+            "capture_enabled": selectable,
             "slot_count": len(protocol.slots),
             "required_slots": list(protocol.slots),
             "slot_descriptions": protocol.descriptions,
