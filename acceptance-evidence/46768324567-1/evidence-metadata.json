@@ -1,0 +1,17 @@
+{
+  "candidate_commit": "8823e7196574857e86259b44d2c08e91f43ae28d",
+  "tested_checkout_commit": "8823e7196574857e86259b44d2c08e91f43ae28d",
+  "base_commit": null,
+  "run_id": "46768324567",
+  "run_attempt": "1",
+  "event": "push",
+  "ref": "refs/heads/main",
+  "classification": "executable-db-01-through-db-14-gate-results",
+  "gate_passes_awarded": 14,
+  "criteria_passes": 14,
+  "overall_acceptance": "ACCEPTED",
+  "component_phase": "legacy primary through0007; isolated full-authority migration and integration databases",
+  "diagnostic_phase": "primary after full default migration plan through0029",
+  "diagnostic_report_present": true,
+  "counted_test_report_count": 1
+}
