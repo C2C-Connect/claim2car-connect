@@ -132,7 +132,6 @@ class MigrationControlsIntegration(unittest.TestCase):
             try:
                 self.assertEqual(fixture.register(),'REGISTERED')
                 self.assertEqual(run_migrations(),(
-                    '0032_original_artifact_deletion_outbox.sql',
                     '0033_damage_assessment_report_and_deletion.sql',
                     '0034_gavel_12_v1_default.sql',
                 ))
@@ -254,7 +253,7 @@ class MigrationControlsIntegration(unittest.TestCase):
                     "UPDATE faos.sessions SET capture_protocol_version='claims2car-16-v2' WHERE tenant_id=%s AND session_id=%s",
                     (tenant,legacy_session))
             self.assertEqual(raised.exception.diag.message_primary,'CAPTURE_PROTOCOL_VERSION_IMMUTABLE')
-            apply(self.conn,plan[protocol_index + 1:])
+            apply(self.conn,plan)
             post_decision_session = 'post-decision-' + uuid.uuid4().hex
             admin.execute('INSERT INTO faos.sessions(tenant_id,session_id) VALUES (%s,%s)',
                           (tenant,post_decision_session))
