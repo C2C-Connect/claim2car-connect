@@ -18,7 +18,7 @@ from backend.app.anchor.ledger import PartnerAcceptanceRecord
 from app.artifact_storage import ArtifactKey, ArtifactNotFound, OriginalByteStore
 from database.capture_evidence import CaptureEvidenceService
 from app.evidence_manifest import CANONICAL_SLOTS, LEGACY_CANONICAL_SLOTS
-from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL, FAOS_CAPTURE_PROTOCOL, LEGACY_CAPTURE_PROTOCOL, resolve_capture_protocol
+from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL, HISTORICAL_16_V1_CAPTURE_PROTOCOL, FAOS_CAPTURE_PROTOCOL, LEGACY_CAPTURE_PROTOCOL, resolve_capture_protocol
 
 class CaptureSessionIntegration(unittest.TestCase):
     def setUp(self):
@@ -413,11 +413,13 @@ class CaptureSessionIntegration(unittest.TestCase):
         with self.assertRaisesRegex(CaptureStorageUnavailable,'^CAPTURE_STORAGE_UNAVAILABLE$'):
             store.create(self.auth(),self.key)
 
-    def test_protocol_registry_exposes_v1_v2_and_legacy_protocols_as_executable(self):
+    def test_protocol_registry_exposes_frozen_default_and_historical_versions(self):
         default = resolve_capture_protocol(DEFAULT_CAPTURE_PROTOCOL)
+        historical = resolve_capture_protocol(HISTORICAL_16_V1_CAPTURE_PROTOCOL)
         legacy = resolve_capture_protocol(LEGACY_CAPTURE_PROTOCOL)
-        self.assertEqual((default.status, len(default.slots)), ("implemented", 16))
+        self.assertEqual((default.status, len(default.slots)), ("implemented", 12))
         self.assertEqual((legacy.status, len(legacy.slots)), ("implemented", 12))
+        self.assertEqual((historical.status, len(historical.slots)), ("implemented", 16))
         faos=resolve_capture_protocol(FAOS_CAPTURE_PROTOCOL)
         self.assertEqual((faos.status,len(faos.slots)),("implemented",16))
         self.assertEqual(faos.slots[8],"08_front_left_structural")
@@ -433,7 +435,7 @@ class CaptureSessionIntegration(unittest.TestCase):
         created = self.store.create(self.auth(), self.key, protocol_version=DEFAULT_CAPTURE_PROTOCOL)
         self.assertEqual(created.capture_protocol_version, DEFAULT_CAPTURE_PROTOCOL)
         with self.assertRaisesRegex(CaptureSessionConflict, "CAPTURE_PROTOCOL_VERSION_MISMATCH"):
-            self.store.create(self.auth(), self.key, protocol_version=LEGACY_CAPTURE_PROTOCOL)
+            self.store.create(self.auth(), self.key, protocol_version=HISTORICAL_16_V1_CAPTURE_PROTOCOL)
         self.assertEqual(self.store.get(self.auth(), self.key).capture_protocol_version, DEFAULT_CAPTURE_PROTOCOL)
         self.assertEqual(self.f.seed.execute(
             "SELECT capture_protocol_version FROM faos.sessions WHERE tenant_id=%s AND session_id=%s",
