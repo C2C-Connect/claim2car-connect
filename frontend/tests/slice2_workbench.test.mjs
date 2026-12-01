@@ -5,6 +5,8 @@ import {
   LEGACY_CANONICAL_SLOTS,
   FAOS_CAPTURE_PROTOCOL,
   LEGACY_CAPTURE_PROTOCOL,
+  HISTORICAL_CAPTURE_PROTOCOL_16_V1,
+  HISTORICAL_16_V1_SLOTS,
   OperatorRoadsideController,
   ReviewerWorkbenchController,
 } from "../src/modules/capture/slice2_workbench_controller.mjs";
@@ -20,14 +22,14 @@ operator.recordConsent({ ownerActorId: "owner-a", accepted: true });
 operator.recordVehicleIdentification({ vin: "1HGCM82633A004352" });
 operator.pauseForRoadsideSafety("police_control");
 assert.equal(operator.state, "paused_unsafe");
-operator.skipUnsafeSlot("left_side", "traffic_side_hazard");
-assert.equal(operator.slots.get("left_side").status, "skipped_unsafe");
+operator.skipUnsafeSlot("driver_side", "traffic_side_hazard");
+assert.equal(operator.slots.get("driver_side").status, "skipped_unsafe");
 operator.resumeFromSafetyPause();
-operator.captureSlot({ slot: "front_center", artifactId: "a1", sha256Hex: "A".repeat(64), byteLength: 1024 });
-operator.captureSlot({ slot: "front_center", artifactId: "a2", sha256Hex: "b".repeat(64), byteLength: 2048 });
+operator.captureSlot({ slot: "front", artifactId: "a1", sha256Hex: "A".repeat(64), byteLength: 1024 });
+operator.captureSlot({ slot: "front", artifactId: "a2", sha256Hex: "b".repeat(64), byteLength: 2048 });
 assert.equal(operator.supersededArtifacts[0].artifactId, "a1");
 const restored = OperatorRoadsideController.restoreFromDraftSnapshot(operator.exportDraftSnapshot(), now);
-assert.equal(restored.slots.get("front_center").artifactId, "a2");
+assert.equal(restored.slots.get("front").artifactId, "a2");
 assert.equal(restored.auditLog.find((e) => e.kind === "VEHICLE_IDENTIFIED").payload.vin, undefined);
 
 const reviewer = new ReviewerWorkbenchController({ reviewerId: "reviewer-a", tenantId: "tenant-a", now });
@@ -53,7 +55,7 @@ assert.ok(browserWorkbenchSource.includes("/v1/capture-protocols"), "workbench m
 assert.ok(browserWorkbenchSource.includes("captureSlots()"), "workbench must render slots from the selected protocol");
 assert.ok(browserWorkbenchSource.includes("capture-protocol-version"), "workbench must allow protocol selection for new cases");
 assert.ok(browserWorkbenchSource.includes("/v1/claim-cases"), "workbench must create a persistent claim-case record");
-assert.ok(browserWorkbenchSource.includes("capture_protocol_version:byId(\"capture-protocol-version\").value||DEFAULT_CAPTURE_PROTOCOL"), "new cases must bind selected protocol with 16-v1 default");
+assert.ok(browserWorkbenchSource.includes("capture_protocol_version:byId(\"capture-protocol-version\").value||DEFAULT_CAPTURE_PROTOCOL"), "new cases must bind selected protocol with 12-v1 default");
 assert.ok(!browserWorkbenchSource.includes('api("/v1/capture-sessions",state.token'), "workbench must not create unlinked controlled-test sessions");
 assert.ok(browserWorkbenchSource.includes("/v1/claim-cases?limit=50"), "operator workbench must load persistent case history");
 assert.ok(browserWorkbenchSource.includes("/evidence-readiness"), "resuming a case must use server-authoritative readiness");
@@ -68,7 +70,36 @@ assert.ok(readFileSync(new URL("../app/index.html", import.meta.url), "utf8").in
 
 console.log(JSON.stringify({ suite: "slice2-workbench", assertions: 12, status: "passed" }));
 
-const faosV2Operator=new OperatorRoadsideController({sessionId:"faos-v2",tenantId:"tenant-a",operatorId:"operator-a",protocolVersion:FAOS_CAPTURE_PROTOCOL,now});
+
+const metadataOperator = new OperatorRoadsideController({
+  sessionId: "metadata-session", tenantId: "tenant-a", operatorId: "operator-a", now,
+});
+metadataOperator.presentDisclosure("disclosure-v1");
+metadataOperator.recordConsent({ ownerActorId: "owner-a", accepted: true });
+metadataOperator.recordVehicleIdentification({ vin: "1HGCM82633A004352" });
+metadataOperator.captureSlot({
+  slot: "front", artifactId: "metadata-artifact", sha256Hex: "c".repeat(64),
+  byteLength: 128, deviceContext: { hardwareModel: "reported-iPad-model", osVersion: "reported-iPadOS", source: "mdm" },
+});
+assert.deepEqual(metadataOperator.slots.get("front").deviceContext, {
+  hardwareModel: "reported-iPad-model", osVersion: "reported-iPadOS", source: "mdm",
+});
+const noMetadataOperator = new OperatorRoadsideController({
+  sessionId: "no-metadata-session", tenantId: "tenant-a", operatorId: "operator-a", now,
+});
+noMetadataOperator.presentDisclosure("disclosure-v1");
+noMetadataOperator.recordConsent({ ownerActorId: "owner-a", accepted: true });
+noMetadataOperator.recordVehicleIdentification({ vin: "1HGCM82633A004352" });
+noMetadataOperator.captureSlot({ slot: "front", artifactId: "no-metadata-artifact", sha256Hex: "d".repeat(64), byteLength: 128 });
+assert.deepEqual(noMetadataOperator.slots.get("front").deviceContext, {});
+assert.equal(noMetadataOperator.slots.get("front").deviceContext.hardwareModel, undefined);
+
+const historicalOperator = new OperatorRoadsideController({
+  sessionId: "historical-16-session", tenantId: "tenant-a", operatorId: "operator-a",
+  protocolVersion: HISTORICAL_CAPTURE_PROTOCOL_16_V1, now,
+});
+assert.equal(historicalOperator.canonicalSlots.length, 16);
+\nconst faosV2Operator=new OperatorRoadsideController({sessionId:"faos-v2",tenantId:"tenant-a",operatorId:"operator-a",protocolVersion:FAOS_CAPTURE_PROTOCOL,now});
 assert.equal(faosV2Operator.canonicalSlots.length,16);
 assert.equal(faosV2Operator.canonicalSlots[8],"08_front_left_structural");
 assert.equal(faosV2Operator.canonicalSlots[13],"13_rear_cabin_restraints");
