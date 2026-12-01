@@ -78,7 +78,7 @@ class MigrationControlsIntegration(unittest.TestCase):
 
     def test_default_entry_point_clean_full_initialization_and_rerun(self):
         plan = self.authority_plan()
-        self.assertEqual(plan[-1].name,'0033_damage_assessment_report_and_deletion.sql')
+        self.assertEqual(plan[-1].name,'0034_gavel_12_v1_default.sql')
         with patch.dict(os.environ,{'MIGRATION_DATABASE_URL':self.url}):
             self.assertEqual(run_migrations(),tuple(item.name for item in plan))
             root_constraint = self.conn.execute("SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid='faos.manifest_roots'::regclass AND conname='manifest_roots_shot_list_version_check'").fetchone()[0]
@@ -247,12 +247,20 @@ class MigrationControlsIntegration(unittest.TestCase):
             new_version = admin.execute(
                 'SELECT capture_protocol_version FROM faos.sessions WHERE tenant_id=%s AND session_id=%s',
                 (tenant,new_session)).fetchone()[0]
-            self.assertEqual(new_version,'claims2car-16-v1')
+            self.assertEqual(new_version,'claims2car-16-v1')  # migration 0018 historical default before owner correction
             with self.assertRaises(psycopg.errors.RaiseException) as raised:
                 admin.execute(
                     "UPDATE faos.sessions SET capture_protocol_version='claims2car-16-v2' WHERE tenant_id=%s AND session_id=%s",
                     (tenant,legacy_session))
             self.assertEqual(raised.exception.diag.message_primary,'CAPTURE_PROTOCOL_VERSION_IMMUTABLE')
+            apply(self.conn,plan[protocol_index + 1:])
+            post_decision_session = 'post-decision-' + uuid.uuid4().hex
+            admin.execute('INSERT INTO faos.sessions(tenant_id,session_id) VALUES (%s,%s)',
+                          (tenant,post_decision_session))
+            post_decision_version = admin.execute(
+                'SELECT capture_protocol_version FROM faos.sessions WHERE tenant_id=%s AND session_id=%s',
+                (tenant,post_decision_session)).fetchone()[0]
+            self.assertEqual(post_decision_version,'claims2car-12-v1')
 
     def test_manifest_root_protocol_binding_accepts_16_and_rejects_mismatch(self):
         plan = self.authority_plan()
