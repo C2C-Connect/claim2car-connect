@@ -8,12 +8,14 @@ import tempfile
 import unittest
 from unittest.mock import patch
 import uuid
+import psycopg
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
 from app.identity import ActorBinding, AuthenticationError, Credential, CredentialResolver
 from database.capture_sessions import CaptureAuthorizationError, CaptureSessionConflict, CaptureSessionNotFound, CaptureSessionStore, CaptureStorageUnavailable
 from database.claim_cases import ClaimCaseConflict, ClaimCaseNotFound, ClaimCaseStore
 from database.financial_ledger import PersistentFinancialLedger
+from database.journal import tenant_transaction
 from backend.app.anchor.ledger import PartnerAcceptanceRecord
 from app.artifact_storage import ArtifactKey, ArtifactNotFound, OriginalByteStore
 from database.capture_evidence import CaptureEvidenceService
@@ -546,9 +548,16 @@ class CaptureSessionIntegration(unittest.TestCase):
 
 
     def test_faos_16_v2_is_not_enabled_for_new_gavel_claim_cases(self):
-        with self.assertRaisesRegex(Exception, "CAPTURE_PROTOCOL_NOT_APPROVED_FOR_NEW_GAVEL_SESSION"):
-            self.claim_cases.create(self.auth(),claim_id=str(uuid.uuid4()),request_id=str(uuid.uuid4()),
-                                    capture_protocol_version=FAOS_CAPTURE_PROTOCOL)
+        tenant = self.f.tenants[0]
+        with tenant_transaction(self.f.seed, tenant):
+            with self.assertRaises(psycopg.errors.RaiseException) as raised:
+                self.f.seed.execute(
+                    "SELECT faos.create_claim_case(%s::uuid,%s::uuid,%s::uuid,%s::text,%s::text,%s::text)",
+                    (tenant, str(uuid.uuid4()), str(uuid.uuid4()), "capture-actor-0",
+                     "historical-protocol-attempt-" + uuid.uuid4().hex, FAOS_CAPTURE_PROTOCOL),
+                )
+        self.assertEqual(raised.exception.diag.message_primary,
+                         "CAPTURE_PROTOCOL_NOT_APPROVED_FOR_NEW_GAVEL_SESSION")
 
 
     def test_capture_readiness_fails_closed_when_persisted_event_hash_is_tampered(self):
