@@ -78,6 +78,6 @@ Work follows the founder-supplied Master Pilot Execution Plan v1.1 and the five-
 
 Any conflict is resolved in favor of the higher document.
 
-## 7. Change Control
+## 8. Change Control
 
 Material changes to scope, commercial rules, or integrity guarantees require an explicit owner decision recorded in this file and in `SPEC_DECISIONS.md`. Day-to-day implementation decisions do not.
