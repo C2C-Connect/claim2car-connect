@@ -39,7 +39,11 @@ See [Founder Decision Register](FOUNDER_DECISIONS_2026-12-01.md). Binding decisi
 | [#204 — Fix reviewer report estimate price parsing](https://github.com/C2C-Connect/claim2car-connect/pull/204) | Merged | 21/21 PR-head checks passed. |
 | [#203 — Reviewer damage assessment workbench](https://github.com/C2C-Connect/claim2car-connect/pull/203) | Merged | Present on main. |
 | [#202 — Durable evidence-linked damage assessment reports](https://github.com/C2C-Connect/claim2car-connect/pull/202) | Open | Review against current main for duplicate/stale content before deciding whether to close or salvage. Do not merge blindly. |
-| #195, #196, #187, #194, #188 | Historical/open state must be rechecked | Prior README snapshots are stale; inspect live PR state before acting. |
+| [#195 — Evidence Measurement and Substantiation Contract](https://github.com/C2C-Connect/claim2car-connect/pull/195) | Open; based on older main | Contract candidate; refresh its base and review against current owner decisions before reuse. |
+| [#196 — Durable consent deletion](https://github.com/C2C-Connect/claim2car-connect/pull/196) | Merged | Main contains the original-artifact deletion outbox/receipt work; full consent, derivative, backup, offline-device, and recovery acceptance remains open. |
+| [#187 — M1 acceptance registry](https://github.com/C2C-Connect/claim2car-connect/pull/187) | Merged | Registry is now part of main; its older 16-point capture requirement is superseded by the current 12-v1 owner decision. |
+| [#194 — Engineering audit](https://github.com/C2C-Connect/claim2car-connect/pull/194) | Open | Source audit proposal; refresh against current main before relying on its checkpoint. |
+| [#188 — OCI persistent staging proposal](https://github.com/C2C-Connect/claim2car-connect/pull/188) | Open | Infrastructure proposal only; does not establish a staging deployment. |
 
 ## Release and acceptance truth
 
