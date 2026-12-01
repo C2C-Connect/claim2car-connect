@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Synthetic live-staging acceptance: 16-slot capture, restart, reviewer retrieval, integrity, withdrawal."""
+"""Synthetic historical 16-v1 staging harness; not the new Gavel capture default."""
 from __future__ import annotations
 import argparse
 import atexit
