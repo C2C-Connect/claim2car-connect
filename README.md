@@ -46,7 +46,7 @@ Older dated checkpoints and “next task” statements below are historical unle
 
 # Claim2Car Connect / FAOS — San Antonio pilot
 
-## Current status and next work — 27 November 2026
+## Historical status and next work — 27 November 2026 (superseded)
 
 The live repository state, M1 disposition and next verified actions are in the [execution status](docs/EXECUTION_STATUS.md) and [execution handoff](docs/EXECUTION_HANDOFF.md). The refreshed source/status review is the [27 November audit checkpoint](docs/audits/SYSTEM_WIDE_ENGINEERING_AUDIT_2026-11-27.md). M1 remains not accepted; exact-main verification is the next technical priority.
 
