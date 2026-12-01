@@ -95,12 +95,12 @@ class CapturePauseExceptionHttpIntegration(unittest.TestCase):
                     self.assertEqual([item["slot"] for item in readiness.json()["active_capture_exceptions"]],
                                      ["front_right"])
                     retry_without_artifact = client.post(f"/v1/capture-sessions/{session_id}/exceptions/resolve", headers=operator,
-                        json={"request_id": str(uuid.uuid4()), "slot": "01_front_right_exterior",
+                        json={"request_id": str(uuid.uuid4()), "slot": "front_right",
                               "resolution_code": "CAPTURED_AFTER_RETRY", "explanation": "synthetic retry without artifact"})
                     self.assertEqual(retry_without_artifact.status_code, 409, retry_without_artifact.text)
 
                     resolved = client.post(f"/v1/capture-sessions/{session_id}/exceptions/resolve", headers=operator,
-                        json={"request_id": str(uuid.uuid4()), "slot": "01_front_right_exterior",
+                        json={"request_id": str(uuid.uuid4()), "slot": "front_right",
                               "resolution_code": "NO_LONGER_APPLICABLE", "explanation": "synthetic exception resolved"})
                     self.assertEqual(resolved.status_code, 200, resolved.text)
                     readiness = client.get(f"/v1/capture-sessions/{session_id}/evidence-readiness", headers=operator)
