@@ -194,6 +194,13 @@ class CaptureRouteTests(unittest.TestCase):
                         'capture_protocol_version':'claims2car-12-v1'},headers=self.headers)
         self.assertEqual(self.claim_store.create.call_args_list[0].kwargs['capture_protocol_version'],DEFAULT_CAPTURE_PROTOCOL)
         self.assertEqual(self.claim_store.create.call_args_list[1].kwargs['capture_protocol_version'],DEFAULT_CAPTURE_PROTOCOL)
+        with self.client() as client:
+            rejected = client.post('/v1/claim-cases',json={
+                'claim_id':record.claim_id,'request_id':str(UUID(int=17)),
+                'capture_protocol_version':'claims2car-16-v1',
+            },headers=self.headers)
+        self.assertEqual(rejected.status_code,422)
+        self.assertEqual(rejected.json()['detail'],'CAPTURE_PROTOCOL_NOT_APPROVED_FOR_NEW_GAVEL_SESSION')
         self.assertEqual(self.claim_store.create.call_args_list[1].kwargs['capture_protocol_version'],'claims2car-12-v1')
     def test_claim_case_list_rejects_invalid_limit(self):
         with self.client() as client:
