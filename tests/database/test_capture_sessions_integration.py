@@ -458,7 +458,7 @@ class CaptureSessionIntegration(unittest.TestCase):
                 request_id=uuid.uuid4(), artifact_id=uuid.uuid4(), slot=LEGACY_CANONICAL_SLOTS[0],
                 payload_base64=base64.b64encode(raw).decode("ascii"),
                 sha256_hex=hashlib.sha256(raw).hexdigest())
-            self.assertEqual(registered.slot, LEGACY_CANONICAL_SLOTS[0])
+            self.assertEqual(registered["slot"], LEGACY_CANONICAL_SLOTS[0])
 
     def test_financial_ledger_persists_retries_reversals_and_verified_export(self):
         self.store.create(self.auth(),self.key)
