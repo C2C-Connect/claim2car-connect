@@ -5,8 +5,8 @@
 The current requirement-to-evidence status is recorded in the [Acceptance & Release Gate Matrix](acceptance/ACCEPTANCE_MATRIX.md); it does not replace the decisions and release controls in this register.
 
 **Status:** Active  
-**Effective:** 2026-11-06 (aligned to Master Pilot Execution Plan v1.3)  
-**Supersedes:** All prior pilot, M0/M1, review-posture, and Full Build Directive (2026-11-02) governance documents
+**Effective:** 2026-12-01 (current founder decisions; see the binding Founder Decision Register)  
+**Supersedes:** Conflicting prior pilot, commercial, device, and capture-protocol decisions, including Master Pilot Execution Plan v1.3 values
 
 ## 1. Canonical Repository and Scope
 
