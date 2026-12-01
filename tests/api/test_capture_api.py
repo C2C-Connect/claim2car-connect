@@ -227,6 +227,19 @@ class CaptureRouteTests(unittest.TestCase):
         self.store.create.assert_called_once_with('Bearer '+self.token,self.session.session_id,
                                                    protocol_version=DEFAULT_CAPTURE_PROTOCOL)
 
+    def test_capture_session_creation_rejects_historical_16_point_protocols(self):
+        with self.client() as client:
+            rejected_v1 = client.post('/v1/capture-sessions',
+                json={'session_id':self.session.session_id,'capture_protocol_version':'claims2car-16-v1'},
+                headers=self.headers)
+            rejected_v2 = client.post('/v1/capture-sessions',
+                json={'session_id':self.session.session_id,'capture_protocol_version':'claims2car-16-v2'},
+                headers=self.headers)
+        self.assertEqual(rejected_v1.status_code,422)
+        self.assertEqual(rejected_v2.status_code,422)
+        self.assertEqual(rejected_v1.json(),{'detail':'CAPTURE_PROTOCOL_NOT_APPROVED_FOR_NEW_SESSIONS'})
+        self.store.create.assert_not_called()
+
     def test_idempotent_retry_returns_200(self):
         self.store.create.return_value=replace(self.session,created=False)
         with self.client() as client:
