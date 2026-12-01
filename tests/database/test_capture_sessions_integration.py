@@ -430,7 +430,7 @@ class CaptureSessionIntegration(unittest.TestCase):
                                 capture_protocol_version=DEFAULT_CAPTURE_PROTOCOL)
         with self.assertRaisesRegex(ClaimCaseConflict, "CAPTURE_PROTOCOL_VERSION_MISMATCH"):
             self.claim_cases.create(self.auth(), claim_id=claim_id, request_id=request_id,
-                                    capture_protocol_version=LEGACY_CAPTURE_PROTOCOL)
+                                    capture_protocol_version=HISTORICAL_16_V1_CAPTURE_PROTOCOL)
     def test_capture_protocol_is_immutable_and_retry_must_match(self):
         created = self.store.create(self.auth(), self.key, protocol_version=DEFAULT_CAPTURE_PROTOCOL)
         self.assertEqual(created.capture_protocol_version, DEFAULT_CAPTURE_PROTOCOL)
@@ -441,7 +441,7 @@ class CaptureSessionIntegration(unittest.TestCase):
             "SELECT capture_protocol_version FROM faos.sessions WHERE tenant_id=%s AND session_id=%s",
             (self.f.tenants[0], self.key)).fetchone()[0], DEFAULT_CAPTURE_PROTOCOL)
 
-    def test_default_16_protocol_rejects_legacy_12_slot_identifiers(self):
+    def test_frozen_12_v1_default_accepts_canonical_slot_identifiers(self):
         claim = self.claim_cases.create(self.auth(), claim_id=str(uuid.uuid4()), request_id=str(uuid.uuid4()))
         with tempfile.TemporaryDirectory() as root:
             service = CaptureEvidenceService(self.store, OriginalByteStore(root), 'P'*43)
@@ -453,12 +453,12 @@ class CaptureSessionIntegration(unittest.TestCase):
             self.assertEqual(readiness["capture_protocol_version"], DEFAULT_CAPTURE_PROTOCOL)
             self.assertEqual(readiness["capture_protocol_status"], "implemented")
             self.assertTrue(readiness["capture_allowed"])
-            raw = b"must-not-be-registered"
-            with self.assertRaisesRegex(ValueError, "INVALID_CAPTURE_SLOT"):
-                service.register_artifact(self.auth(), claim.capture_session_id,
-                    request_id=uuid.uuid4(), artifact_id=uuid.uuid4(), slot=LEGACY_CANONICAL_SLOTS[0],
-                    payload_base64=base64.b64encode(raw).decode("ascii"),
-                    sha256_hex=hashlib.sha256(raw).hexdigest())
+            raw = b"synthetic-canonical-12-v1-artifact"
+            registered = service.register_artifact(self.auth(), claim.capture_session_id,
+                request_id=uuid.uuid4(), artifact_id=uuid.uuid4(), slot=LEGACY_CANONICAL_SLOTS[0],
+                payload_base64=base64.b64encode(raw).decode("ascii"),
+                sha256_hex=hashlib.sha256(raw).hexdigest())
+            self.assertEqual(registered.slot, LEGACY_CANONICAL_SLOTS[0])
 
     def test_financial_ledger_persists_retries_reversals_and_verified_export(self):
         self.store.create(self.auth(),self.key)
@@ -545,14 +545,10 @@ class CaptureSessionIntegration(unittest.TestCase):
                 (self.f.tenants[0],claim_id)).fetchone())
 
 
-    def test_faos_16_v2_claim_case_protocol_is_persisted_immutably(self):
-        claim_id,request_id=str(uuid.uuid4()),str(uuid.uuid4())
-        case=self.claim_cases.create(self.auth(),claim_id=claim_id,request_id=request_id,capture_protocol_version=FAOS_CAPTURE_PROTOCOL)
-        self.assertEqual(self.store.get(self.auth(),case.capture_session_id).capture_protocol_version,FAOS_CAPTURE_PROTOCOL)
-        retry=self.claim_cases.create(self.auth(),claim_id=claim_id,request_id=request_id,capture_protocol_version=FAOS_CAPTURE_PROTOCOL)
-        self.assertFalse(retry.created)
-        with self.assertRaisesRegex(ClaimCaseConflict,"CAPTURE_PROTOCOL_VERSION_MISMATCH"):
-            self.claim_cases.create(self.auth(),claim_id=claim_id,request_id=request_id,capture_protocol_version=DEFAULT_CAPTURE_PROTOCOL)
+    def test_faos_16_v2_is_not_enabled_for_new_gavel_claim_cases(self):
+        with self.assertRaisesRegex(Exception, "CAPTURE_PROTOCOL_NOT_APPROVED_FOR_NEW_GAVEL_SESSION"):
+            self.claim_cases.create(self.auth(),claim_id=str(uuid.uuid4()),request_id=str(uuid.uuid4()),
+                                    capture_protocol_version=FAOS_CAPTURE_PROTOCOL)
 
 
     def test_capture_readiness_fails_closed_when_persisted_event_hash_is_tampered(self):
