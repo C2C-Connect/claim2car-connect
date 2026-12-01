@@ -64,8 +64,8 @@
         <h4>Persistent claim-case register</h4>
         <p class="muted">Create and reopen tenant-scoped claim-case records. The register stores case identity, creator/owner binding, and capture-session association. Optional structured incident details are separately consent-gated; claimant and policy details are not collected by this v1 intake.</p>
         <label for="capture-protocol-version">Capture protocol for new sessions</label>
-        <select id="capture-protocol-version"><option value="claims2car-16-v1" selected>claims2car-16-v1 · default</option><option value="claims2car-12-v1">claims2car-12-v1 · legacy alternative</option></select>
-        <p id="capture-protocol-help" class="fine">16-v1 remains the default. The selectable FAOS 16-v2 contract defines eight exterior views, four structural corners, front/rear cabin views, and instrument telemetry/VIN identity frames. V2 is controlled-test only; supplemental documents are not mandatory capture slots. 12-v1 remains a legacy alternative.</p>
+        <select id="capture-protocol-version"><option value="claims2car-12-v1" selected>claims2car-12-v1 · Gavel baseline</option></select>
+        <p id="capture-protocol-help" class="fine">New Gavel sessions use the frozen 12-v1 contract. Historical 16-v1 and 16-v2 sessions remain readable but are not selectable for new sessions.</p><p class="fine">Field capture requires a company-issued 11-inch iPad Pro with LiDAR. BYOD is not permitted. LiDAR-derived measurements are not used for M1 damage decisions.</p>
         <div class="actions"><button id="create-claim-case" class="primary">Create claim record</button><span id="claim-case-created" class="fine"></span></div>
         <div id="claim-cases" class="owned-sessions" aria-live="polite"></div>
         <div class="rule"></div>
