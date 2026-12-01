@@ -64,4 +64,4 @@ See [Founder Decision Register](FOUNDER_DECISIONS_2026-12-01.md). Binding decisi
 - [Current execution handoff](EXECUTION_HANDOFF.md)
 - [Project governance](GOVERNANCE.md)
 - [M1 acceptance matrix](acceptance/ACCEPTANCE_MATRIX.md)
-- [Master Pilot Execution Plan v1.1] (founder-supplied in the active project instructions)
+- Founder-supplied Master Pilot Execution Plan v1.1 (active project instruction)
