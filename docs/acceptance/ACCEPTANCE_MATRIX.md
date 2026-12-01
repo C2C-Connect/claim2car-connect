@@ -1,6 +1,8 @@
-# Current governing calibration — 27 November 2026
+> **Founder decision override (2026-12-01):** For current Gavel work, the frozen capture baseline is claims2car-12-v1; company-issued 11-inch iPad Pro with LiDAR is the only approved capture-device class; BYOD is prohibited. Current commercial terms are dealer $375 and repair shop $275 per accepted/delivered lead, plus $100 towing-operation compensation split $50/$50 with Pay to Play charged at vehicle delivery. Accident-involved person compensation is prohibited. This owner decision supersedes conflicting historical protocol, device, and commercial wording in this acceptance document. The current code is not yet aligned to 12-v1; see [Founder Decision Register](../FOUNDER_DECISIONS_2026-12-01.md) and [Execution Status](../EXECUTION_STATUS.md).
 
-> **Authority notice:** This is the current project calibration. Older dated checkpoints and “next task” statements below this notice are retained as history only. They are not active instructions where they conflict with this notice, the Foundational Vision & Technical White Paper, the M1 acceptance matrix and draft registry in PR #187, or a newer exact-head verified checkpoint.
+# Historical governing calibration — 27 November 2026 (superseded)
+
+> **Historical authority notice:** This 27 November calibration and its status statements are retained for audit history only. They are superseded by the 1 December 2026 Founder Decision Register and current execution status.
 
 - **Canonical product repository:** `C2C-Connect/claim2car-connect`; `main` is the only active product line. Historical/prototype repositories and branches are reference material, not alternate sources of truth.
 - **Product:** a controlled evidence acquisition and substantiation platform for the accident-response ecosystem. Its differentiator is traceability from original observation through measurement and inference to an authorized decision.
@@ -27,7 +29,7 @@
 
 ---
 
-## Current acceptance checkpoint — 27 November 2026
+## Historical acceptance checkpoint — 27 November 2026 (superseded)
 
 - **Main:** `3ee88aa022efb12a2d428ab31f91721eb41bfbcc`; PR #185 is merged, but exact-main post-merge workflow evidence is not established by the available status query.
 - **PR #195:** open/draft; exact-head workflow checks passed. Its contract is not sensor, metrology or model validation.
