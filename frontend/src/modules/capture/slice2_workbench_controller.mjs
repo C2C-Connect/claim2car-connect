@@ -1,7 +1,7 @@
 /**
  * Slice 2 Operator & Reviewer Workbench Controller
  * Tasks: S2-2A-03, S2-2B-01..18 (Operator), S2-2C-01..14 (Reviewer)
- * Target Runtime: Node 22 CI & React/Capacitor on Apple iPad Pro 11-inch M5
+ * Target Runtime: Node 22 CI & React/Capacitor on company-issued 11-inch iPad Pro with LiDAR
  */
 
 export const DEFAULT_CAPTURE_PROTOCOL = "claims2car-12-v1";
