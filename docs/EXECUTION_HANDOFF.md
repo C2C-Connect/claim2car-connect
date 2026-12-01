@@ -11,7 +11,7 @@
 - **Latest code repair:** PR #206 merged the 12-v1 convergence and safe-default change. All 17 PR-head checks passed; full suite 1,098 passed/7 deselected; DB authority 420/420 counted tests and 14/14 gates. PR #204 estimate parsing fix also remains merged with 21/21 checks passed.
 - **Release truth:** M1 remains NOT ACCEPTED. No physical-device field qualification or persistent integrated staging deployment is established. Do not use real participant evidence or activate live payment/dispatch until their release prerequisites are satisfied.
 
-The separate post-merge exact-main workflow for e7cf343a77a749fec57bdca8357181fd6b25a158 was still running when this checkpoint was written. M1 remains NOT ACCEPTED; synthetic CI is not field qualification.
+The separate post-merge exact-main workflow for e7cf343a77a749fec57bdca8357181fd6b25a158 had 18/19 checks passed with no failures; IndexedDB browser verification remained pending. M1 remains NOT ACCEPTED; synthetic CI is not field qualification.
 
 Older dated checkpoints and “next task” statements below are historical unless reaffirmed by this current checkpoint or the Founder Decision Register.
 
