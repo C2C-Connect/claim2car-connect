@@ -1,0 +1,15 @@
+{
+  "candidate_commit": "5dae34e6ed82192b1ae99380b17e90797a12cec1",
+  "run_id": "46767342652",
+  "run_attempt": "1",
+  "classification": "health-only-api-foundation-not-business-acceptance",
+  "event": "push",
+  "verification_job_result": "success",
+  "reports_present": [
+    "unit-tests.json",
+    "unmigrated.json",
+    "legacy.json",
+    "authority.json",
+    "unavailable.json"
+  ]
+}
