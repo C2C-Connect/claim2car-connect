@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from uuid import UUID, uuid4
 
 from database.capture_sessions import CaptureAuthorizationError, CaptureSessionStore
-from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL, validate_protocol_version
+from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL, validate_new_session_protocol
 
 
 class ClaimCaseNotFound(LookupError):
@@ -58,7 +58,7 @@ class ClaimCaseStore:
     def create(self, authorization, *, claim_id, request_id, capture_protocol_version=DEFAULT_CAPTURE_PROTOCOL):
         claim_id = self._identifier(claim_id, "INVALID_CLAIM_CASE_ID")
         request_id = self._identifier(request_id, "INVALID_CLAIM_CASE_REQUEST_ID")
-        capture_protocol_version = validate_protocol_version(capture_protocol_version)
+        capture_protocol_version = validate_new_session_protocol(capture_protocol_version)
         session_id = str(uuid4())
         with self.sessions._authorized(authorization) as (conn, actor):
             self._require_operator(actor)
