@@ -81,7 +81,7 @@ This does not establish persistent deployment or field acceptance. Real-particip
 7. Conflicting retries, supersession, consent withdrawal, and recovery remain explicit and auditable.
 
 
-## FAOS 16-v2 additive protocol
+## Historical FAOS 16-v2 additive protocol (not current Gavel default)
 
 The owner-supplied FAOS target is now represented by a separate `claims2car-16-v2` contract. It is implemented and selectable for controlled capture, but **does not replace the default 16-v1** until the corresponding disclosure, rollout, and field qualification are reviewed. The immutable 16-v1 and 12-v1 slot IDs remain supported.
 
