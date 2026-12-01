@@ -91,7 +91,7 @@ export function buildDamageAssessmentRequest(input) {
     if (!Number.isFinite(quantityNumber) || quantityNumber <= 0 || quantityNumber > 100000) throw new Error("INVALID_ESTIMATE_QUANTITY");
     const unit = requiredText(estimate.unit, "estimate_unit", 24);
     const unitPriceText = requiredText(estimate.unitPriceDollars, "estimate_unit_price", 32);
-    const priceParts = /^(\\d+)(?:\\.(\\d{1,2}))?$/.exec(unitPriceText);
+    const priceParts = /^(\d+)(?:\.(\d{1,2}))?$/.exec(unitPriceText);
     if (!priceParts) throw new Error("INVALID_ESTIMATE_UNIT_PRICE");
     const unitPriceCents = Number(priceParts[1]) * 100 + Number((priceParts[2] || "").padEnd(2, "0"));
     if (!Number.isSafeInteger(unitPriceCents) || unitPriceCents > 1000000000) throw new Error("INVALID_ESTIMATE_UNIT_PRICE");
