@@ -83,7 +83,7 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
                 '0021_collision_claim_link.sql',
             ]))
 
-    def test_db01_accepts_the_33_migration_synthetic_environment(self):
+    def test_db01_accepts_the_34_migration_synthetic_environment(self):
         names = [f'{number:04d}_' + suffix for number, suffix in enumerate((
             'tenant_registry.sql', 'event_journal.sql', 'completion_lock.sql',
             'manifest_roots.sql', 'completion_receipts.sql',
@@ -96,6 +96,7 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
             'capture_protocol_session_binding.sql', 'manifest_root_protocol_binding.sql', 'collision_lifecycle_record.sql', 'collision_claim_link.sql', 'collision_vehicle_capture_link.sql', 'consented_vehicle_profile.sql', 'audited_capture_exceptions_pause_resume.sql', 'square_sandbox_payment_intents.sql', 'square_sandbox_webhook_reconciliation.sql', 'capture_protocol_16_v2.sql', 'persistent_event_hash_chain.sql', 'manifest_root_chain_context_binding.sql', 'runtime_manifest_registration.sql', 'faos_v2_manifest_root_protocol.sql',
             'original_artifact_deletion_outbox.sql',
             'damage_assessment_report_and_deletion.sql',
+            'gavel_12_v1_default.sql',
         ), start=1)]
         selectors = (
             'test_candidate_manifest.CandidateManifestTests.test_unchanged_candidate_compares',
