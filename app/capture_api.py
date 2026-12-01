@@ -41,7 +41,7 @@ from app.artifact_storage import (
 from database.capture_evidence import (
     CaptureEvidenceService, MAX_EVIDENCE_BYTES, OriginalArtifactDeletionPending,
 )
-from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL, FAOS_CAPTURE_PROTOCOL, LEGACY_CAPTURE_PROTOCOL, resolve_capture_protocol
+from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL, HISTORICAL_16_V1_CAPTURE_PROTOCOL, FAOS_CAPTURE_PROTOCOL, resolve_capture_protocol
 from app.damage_localization import zone_for_slot
 from app.vision.photo_baseline import PhotoBaselineError, analyze_photo_bytes
 from app.vehicle_intelligence.vpic import VpicClient
@@ -409,13 +409,13 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
     @api.get('/v1/capture-protocols')
     def capture_protocol_registry(authorization: str = Depends(authorize)):
         protocols = []
-        for version in (DEFAULT_CAPTURE_PROTOCOL, FAOS_CAPTURE_PROTOCOL, LEGACY_CAPTURE_PROTOCOL):
+        for version in (DEFAULT_CAPTURE_PROTOCOL, HISTORICAL_16_V1_CAPTURE_PROTOCOL, FAOS_CAPTURE_PROTOCOL):
             definition = resolve_capture_protocol(version)
             protocols.append({
                 "version": definition.version,
                 "status": definition.status,
-                "selectable_for_new_sessions": True,
-                "capture_enabled": definition.status == "implemented",
+                "selectable_for_new_sessions": version == DEFAULT_CAPTURE_PROTOCOL,
+                "capture_enabled": version == DEFAULT_CAPTURE_PROTOCOL,
                 "required_slots": list(definition.slots),
                 "slot_descriptions": definition.descriptions,
             })
@@ -501,6 +501,8 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
 
     @api.post('/v1/claim-cases')
     def create_claim_case(body: ClaimCaseRequest, authorization: str = Depends(authorize)):
+        if body.capture_protocol_version != DEFAULT_CAPTURE_PROTOCOL:
+            _fail(422, 'CAPTURE_PROTOCOL_NOT_APPROVED_FOR_NEW_GAVEL_SESSION')
         if claim_cases is None:
             _fail(503, 'CLAIM_CASE_STORAGE_UNAVAILABLE')
         return invoke_claim(claim_cases.create, authorization,
