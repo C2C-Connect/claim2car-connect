@@ -24,12 +24,12 @@
     </nav>
     </section>
     <section class="product-highlights" aria-label="Claim2Car workflow">
-      <article class="highlight-card"><span class="highlight-icon">01</span><h2>Capture</h2><p>Guided 16-view vehicle documentation with required-slot tracking and resume.</p></article>
+      <article class="highlight-card"><span class="highlight-icon">01</span><h2>Capture</h2><p>Guided 12-slot vehicle documentation with required-slot tracking and resume.</p></article>
       <article class="highlight-card"><span class="highlight-icon">02</span><h2>Preserve</h2><p>Original image bytes, integrity verification, and evidence provenance.</p></article>
       <article class="highlight-card"><span class="highlight-icon">03</span><h2>Review</h2><p>Human review of sealed evidence with attributable decisions and uncertainty.</p></article>
     </section>
     <section class="workspace-entry" aria-label="Open Claim2Car tools">
-      <div><p class="eyebrow">START WORKING</p><h2>Your workspace is one secure connection away</h2><p class="muted">Sign in with a provisioned operator, owner, or reviewer credential. Your permissions come from the server—not from a role selector.</p><ul class="workspace-steps"><li><strong>1. Connect</strong><span>Authenticate with your assigned access token.</span></li><li><strong>2. Capture</strong><span>Start or resume a claim record and complete the guided 16-view protocol.</span></li><li><strong>3. Review</strong><span>Seal evidence and route it to independent human review.</span></li></ul></div>
+      <div><p class="eyebrow">START WORKING</p><h2>Your workspace is one secure connection away</h2><p class="muted">Sign in with a provisioned operator, owner, or reviewer credential. Your permissions come from the server—not from a role selector.</p><ul class="workspace-steps"><li><strong>1. Connect</strong><span>Authenticate with your assigned access token.</span></li><li><strong>2. Capture</strong><span>Start or resume a claim record and complete the frozen 12-v1 capture protocol.</span></li><li><strong>3. Review</strong><span>Seal evidence and route it to independent human review.</span></li></ul></div>
     </section>
     <section id="sign-in" class="panel">
       <h2>Open your secure workspace</h2>
@@ -64,8 +64,8 @@
         <h4>Persistent claim-case register</h4>
         <p class="muted">Create and reopen tenant-scoped claim-case records. The register stores case identity, creator/owner binding, and capture-session association. Optional structured incident details are separately consent-gated; claimant and policy details are not collected by this v1 intake.</p>
         <label for="capture-protocol-version">Capture protocol for new sessions</label>
-        <select id="capture-protocol-version"><option value="claims2car-16-v1" selected>claims2car-16-v1 · default</option><option value="claims2car-12-v1">claims2car-12-v1 · legacy alternative</option></select>
-        <p id="capture-protocol-help" class="fine">16-v1 remains the default. The selectable FAOS 16-v2 contract defines eight exterior views, four structural corners, front/rear cabin views, and instrument telemetry/VIN identity frames. V2 is controlled-test only; supplemental documents are not mandatory capture slots. 12-v1 remains a legacy alternative.</p>
+        <select id="capture-protocol-version"><option value="claims2car-12-v1" selected>claims2car-12-v1 · frozen Gavel baseline</option></select>
+        <p id="capture-protocol-help" class="fine">Frozen claims2car-12-v1 is the only protocol enabled for new Gavel sessions. Historical 16-v1 and 16-v2 sessions remain readable under their original immutable contracts.</p>
         <div class="actions"><button id="create-claim-case" class="primary">Create claim record</button><span id="claim-case-created" class="fine"></span></div>
         <div id="claim-cases" class="owned-sessions" aria-live="polite"></div>
         <div class="rule"></div>
