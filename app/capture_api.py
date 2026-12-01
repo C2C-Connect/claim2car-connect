@@ -41,7 +41,7 @@ from app.artifact_storage import (
 from database.capture_evidence import (
     CaptureEvidenceService, MAX_EVIDENCE_BYTES, OriginalArtifactDeletionPending,
 )
-from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL, FAOS_CAPTURE_PROTOCOL, HISTORICAL_CAPTURE_PROTOCOL_16_V1, is_new_session_protocol, resolve_capture_protocol
+from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL, FAOS_CAPTURE_PROTOCOL, HISTORICAL_CAPTURE_PROTOCOL_16_V1, is_new_session_protocol, resolve_capture_protocol, validate_new_session_protocol
 from app.damage_localization import zone_for_slot
 from app.vision.photo_baseline import PhotoBaselineError, analyze_photo_bytes
 from app.vehicle_intelligence.vpic import VpicClient
@@ -503,9 +503,13 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
     def create_claim_case(body: ClaimCaseRequest, authorization: str = Depends(authorize)):
         if claim_cases is None:
             _fail(503, 'CLAIM_CASE_STORAGE_UNAVAILABLE')
+        try:
+            protocol_version = validate_new_session_protocol(body.capture_protocol_version)
+        except ValueError:
+            _fail(422, 'CAPTURE_PROTOCOL_NOT_APPROVED_FOR_NEW_SESSIONS')
         return invoke_claim(claim_cases.create, authorization,
                             claim_id=str(body.claim_id), request_id=str(body.request_id),
-                            capture_protocol_version=body.capture_protocol_version)
+                            capture_protocol_version=protocol_version)
 
     @api.get('/v1/claim-cases')
     def list_claim_cases(limit: int = Query(default=50, ge=1, le=100),
@@ -535,8 +539,12 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
 
     @api.post('/v1/capture-sessions')
     def create_session(body: SessionRequest, authorization: str = Depends(authorize)):
+        try:
+            protocol_version = validate_new_session_protocol(body.capture_protocol_version)
+        except ValueError:
+            _fail(422, 'CAPTURE_PROTOCOL_NOT_APPROVED_FOR_NEW_SESSIONS')
         return invoke(runtime.store.create, authorization, body.session_id, creating=True,
-                      protocol_version=body.capture_protocol_version)
+                      protocol_version=protocol_version)
 
     @api.get('/v1/capture-sessions')
     def list_sessions(limit: int = Query(default=100, ge=1, le=100), authorization: str = Depends(authorize)):
