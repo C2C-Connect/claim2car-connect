@@ -2,7 +2,7 @@
 // with an injected localStorage-shaped storage; no images, no network, no
 // vehicle decoding. Mirrors backend capture_workflow semantics.
 import assert from 'node:assert/strict';
-import { createGuidedCapture, resumeGuidedCapture, DISCLOSURE_VERSION, WORKFLOW_STORAGE_KEY, DEFAULT_CAPTURE_PROTOCOL, FAOS_CAPTURE_PROTOCOL, LEGACY_CAPTURE_PROTOCOL, CAPTURE_PROTOCOL_SLOTS } from '../src/modules/capture/guided_workflow.mjs';
+import { createGuidedCapture, resumeGuidedCapture, DISCLOSURE_VERSION, WORKFLOW_STORAGE_KEY, DEFAULT_CAPTURE_PROTOCOL, FAOS_CAPTURE_PROTOCOL, HISTORICAL_CAPTURE_PROTOCOL_16_V1, LEGACY_CAPTURE_PROTOCOL, CAPTURE_PROTOCOL_SLOTS } from '../src/modules/capture/guided_workflow.mjs';
 import { validateVin } from '../src/modules/capture/vin.mjs';
 
 const SHOT_LIST = ['vin_ocr','doc_ocr','front','front_left','driver_side','rear_left','rear','rear_right','passenger_side','front_right','interior_front','undercarriage_engine'];
@@ -170,18 +170,28 @@ test('storage_key_is_stable', () => {
 });
 
 
-test('new_guided_capture_defaults_to_owner_approved_16_v1', () => {
+test('new_guided_capture_defaults_to_frozen_12_v1', () => {
   const c = createGuidedCapture({ storage: makeStorage(), sessionId: 'new-default-session' });
   assert.equal(c.snapshot().captureProtocolVersion, DEFAULT_CAPTURE_PROTOCOL);
-  assert.equal(c.pendingSlots().length, 16);
+  assert.equal(c.pendingSlots().length, 12);
   assert.deepEqual(c.pendingSlots(), [...CAPTURE_PROTOCOL_SLOTS[DEFAULT_CAPTURE_PROTOCOL]]);
 });
 
-test('explicit_legacy_12_v1_preserves_historical_slot_contract', () => {
+test('explicit_12_v1_matches_frozen_baseline_contract', () => {
   const c = createGuidedCapture({ storage: makeStorage(), sessionId: 'legacy-session', protocolVersion: LEGACY_CAPTURE_PROTOCOL });
   assert.equal(c.snapshot().captureProtocolVersion, LEGACY_CAPTURE_PROTOCOL);
   assert.equal(c.pendingSlots().length, 12);
   assert.deepEqual(c.pendingSlots(), SHOT_LIST);
+});
+
+test('historical_16_v1_contract_remains_available_for_existing_session_readback', () => {
+  const c = createGuidedCapture({
+    storage: makeStorage(), sessionId: 'historical-16-session',
+    protocolVersion: HISTORICAL_CAPTURE_PROTOCOL_16_V1
+  });
+  assert.equal(c.snapshot().captureProtocolVersion, HISTORICAL_CAPTURE_PROTOCOL_16_V1);
+  assert.equal(c.pendingSlots().length, 16);
+  assert.equal(CAPTURE_PROTOCOL_SLOTS[HISTORICAL_CAPTURE_PROTOCOL_16_V1][0], '00_front_exterior');
 });
 
 test('explicit_protocol_rejects_mismatched_slot_list', () => {
