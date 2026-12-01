@@ -58,7 +58,7 @@ The founder's current decisions are recorded in [Founder Decision Register — 1
 
 ## 5. Milestone Discipline
 
-Work follows the five-slice execution sequence (owner approval 2026-11-06), aligned to the plan v1.3 phase order (0–12). Each slice must be end-to-end complete (code, migrations, seeds, unit + integration tests, README, SPEC_DECISIONS / LEGAL_REVIEW updates, benchmarks) before the next begins. Commercial capabilities remain separately gated (phases 12A–12C).
+Work follows the founder-supplied Master Pilot Execution Plan v1.1 and the five-slice execution rhythm. Each slice must be end-to-end complete with code, migrations where required, unit and integration tests, documentation, and exact-revision verification before the next dependent slice begins. Commercial capabilities remain separate from Gavel M1 and are implemented behind their actual operational, legal, privacy, and security gates.
 
 ## 6. Document Hierarchy
 
