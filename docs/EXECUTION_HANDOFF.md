@@ -1,6 +1,6 @@
 # Current owner decisions and execution checkpoint — 1 December 2026
 
-> **Binding owner decisions:** [Founder Decision Register](docs/FOUNDER_DECISIONS_2026-12-01.md). It supersedes conflicting historical commercial, device, and capture-protocol statements below.
+> **Binding owner decisions:** [Founder Decision Register](FOUNDER_DECISIONS_2026-12-01.md). It supersedes conflicting historical commercial, device, and capture-protocol statements below.
 
 - **Canonical repository:** C2C-Connect/claim2car-connect; active branch: main.
 - **Current main:** 5dae34e6ed82192b1ae99380b17e90797a12cec1, merged PR #204.
