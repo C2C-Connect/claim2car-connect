@@ -4,7 +4,7 @@ let PROTOCOL_SLOTS = {};
 let token = null;
 let identity = null;
 let activeSession = null;
-let activeProtocolVersion = "claims2car-16-v1";
+let activeProtocolVersion = "claims2car-12-v1";
 let activeReadiness = null;
 let pendingClaimCase = null;
 let claimCaseRequestInFlight = false;
@@ -84,17 +84,18 @@ async function loadCaptureProtocols() {
   for (const protocol of registry.protocols) {
     const option = document.createElement("option");
     option.value = protocol.version;
-    option.textContent = protocol.version + (protocol.capture_enabled ? " · " + protocol.required_slots.length + " slots" : " · unavailable");
+    option.disabled = !protocol.capture_enabled;
+    option.textContent = protocol.version + (protocol.capture_enabled ? " · " + protocol.required_slots.length + " slots" : " · historical only");
     PROTOCOL_SLOTS[protocol.version] = protocol.required_slots.map(slot => [slot, protocol.slot_descriptions?.[slot] || slot.replaceAll("_", " ")]);
     select.append(option);
   }
   select.value = registry.default_protocol_version;
   SLOTS = PROTOCOL_SLOTS[registry.default_protocol_version] || [];
-  $("capture-protocol-help").textContent = "16-v1 remains the default; FAOS 16-v2 is selectable for controlled capture. Historical 12-v1 sessions retain their original slot contract. V2 supplemental documents are optional and must be separately consented.";
+  $("capture-protocol-help").textContent = "Frozen 12-v1 is the only protocol enabled for new Gavel sessions. Historical 16-v1 and 16-v2 sessions remain readable under their original immutable contracts.";
 }
 function disconnect() {
   token = null; identity = null; activeSession = null; activeReadiness = null;
-  activeProtocolVersion = "claims2car-16-v1";
+  activeProtocolVersion = "claims2car-12-v1";
   applyProtocolCaptureState();
   $("access-token").value = "";
   $("workspace").hidden = true; $("sign-in").hidden = false;

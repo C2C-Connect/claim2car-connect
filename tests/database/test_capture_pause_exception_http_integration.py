@@ -41,7 +41,8 @@ class CapturePauseExceptionHttpIntegration(unittest.TestCase):
                     owner = {"Authorization": self.db.owner_auth()}
                     claim_id = str(uuid.uuid4())
                     created = client.post("/v1/claim-cases", headers=operator,
-                        json={"claim_id": claim_id, "request_id": str(uuid.uuid4())})
+                        json={"claim_id": claim_id, "request_id": str(uuid.uuid4()),
+                              "capture_protocol_version": "claims2car-12-v1"})
                     self.assertEqual(created.status_code, 201, created.text)
                     session_id = created.json()["capture_session_id"]
 
@@ -68,7 +69,7 @@ class CapturePauseExceptionHttpIntegration(unittest.TestCase):
                     artifact_id = str(uuid.uuid4())
                     blocked = client.post(f"/v1/capture-sessions/{session_id}/artifacts", headers=operator,
                         json={"request_id": str(uuid.uuid4()), "artifact_id": artifact_id,
-                              "slot": "00_front_exterior", "payload_base64": base64.b64encode(raw).decode(),
+                              "slot": "front", "payload_base64": base64.b64encode(raw).decode(),
                               "sha256": hashlib.sha256(raw).hexdigest()})
                     self.assertEqual(blocked.status_code, 409, blocked.text)
                     self.assertEqual(blocked.json()["detail"], "CAPTURE_SESSION_CONFLICT", "HTTP intentionally sanitizes internal capture conflict details")
@@ -81,25 +82,25 @@ class CapturePauseExceptionHttpIntegration(unittest.TestCase):
                     self.assertFalse(readiness.json()["capture_paused"])
                     uploaded = client.post(f"/v1/capture-sessions/{session_id}/artifacts", headers=operator,
                         json={"request_id": str(uuid.uuid4()), "artifact_id": artifact_id,
-                              "slot": "00_front_exterior", "payload_base64": base64.b64encode(raw).decode(),
+                              "slot": "front", "payload_base64": base64.b64encode(raw).decode(),
                               "sha256": hashlib.sha256(raw).hexdigest()})
                     self.assertEqual(uploaded.status_code, 200, uploaded.text)
                     self.assertEqual(uploaded.json()["artifact_id"], artifact_id)
 
                     opened = client.post(f"/v1/capture-sessions/{session_id}/exceptions", headers=operator,
-                        json={"request_id": str(uuid.uuid4()), "slot": "01_front_right_exterior",
+                        json={"request_id": str(uuid.uuid4()), "slot": "front_right",
                               "reason_code": "WEATHER_HAZARD", "explanation": "synthetic weather condition"})
                     self.assertEqual(opened.status_code, 200, opened.text)
                     readiness = client.get(f"/v1/capture-sessions/{session_id}/evidence-readiness", headers=operator)
                     self.assertEqual([item["slot"] for item in readiness.json()["active_capture_exceptions"]],
-                                     ["01_front_right_exterior"])
+                                     ["front_right"])
                     retry_without_artifact = client.post(f"/v1/capture-sessions/{session_id}/exceptions/resolve", headers=operator,
-                        json={"request_id": str(uuid.uuid4()), "slot": "01_front_right_exterior",
+                        json={"request_id": str(uuid.uuid4()), "slot": "front_right",
                               "resolution_code": "CAPTURED_AFTER_RETRY", "explanation": "synthetic retry without artifact"})
                     self.assertEqual(retry_without_artifact.status_code, 409, retry_without_artifact.text)
 
                     resolved = client.post(f"/v1/capture-sessions/{session_id}/exceptions/resolve", headers=operator,
-                        json={"request_id": str(uuid.uuid4()), "slot": "01_front_right_exterior",
+                        json={"request_id": str(uuid.uuid4()), "slot": "front_right",
                               "resolution_code": "NO_LONGER_APPLICABLE", "explanation": "synthetic exception resolved"})
                     self.assertEqual(resolved.status_code, 200, resolved.text)
                     readiness = client.get(f"/v1/capture-sessions/{session_id}/evidence-readiness", headers=operator)

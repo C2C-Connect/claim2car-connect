@@ -177,11 +177,13 @@ def test_integrated_runtime_mounts_capture_and_internal_analysis_only():
                     headers={"Authorization": f"Bearer {OPERATOR_TOKEN}"},
                 )
                 assert registry.status_code == 200
-                assert registry.json()["default_protocol_version"] == "claims2car-16-v1"
+                assert registry.json()["default_protocol_version"] == "claims2car-12-v1"
                 by_version = {item["version"]: item for item in registry.json()["protocols"]}
                 assert by_version["claims2car-16-v1"]["status"] == "implemented"
-                assert by_version["claims2car-16-v1"]["capture_enabled"] is True
+                assert by_version["claims2car-16-v1"]["capture_enabled"] is False
                 assert len(by_version["claims2car-16-v1"]["required_slots"]) == 16
+                assert by_version["claims2car-12-v1"]["capture_enabled"] is True
+                assert len(by_version["claims2car-12-v1"]["required_slots"]) == 12
                 assert by_version["claims2car-16-v1"]["required_slots"][0] == "00_front_exterior"
                 assert by_version["claims2car-16-v1"]["required_slots"][-1] == "15_license_and_insurance_docs"
                 assert by_version["claims2car-12-v1"]["status"] == "implemented"
@@ -305,7 +307,7 @@ def test_integrated_runtime_mounts_vision_localization_only_internal():
                 buffer = io.BytesIO()
                 image.save(buffer, format="PNG")
                 raw = buffer.getvalue()
-                params = {"session_id": "capture-session-test", "slot": "00_front_exterior"}
+                params = {"session_id": "capture-session-test", "slot": "front_left"}
                 files = {"file": ("front.png", raw, "image/png")}
                 assert client.post("/api/v1/vision/localize", params=params, files=files).status_code == 404
                 denied = client.post("/internal/v1/vision/localize", params=params, files=files)
