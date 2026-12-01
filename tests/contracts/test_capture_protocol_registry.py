@@ -40,6 +40,18 @@ def test_historical_16_v1_contract_remains_immutable():
     assert protocol.slots == EXPECTED_16
     assert len(protocol.descriptions) == 16
 
+@pytest.mark.parametrize(
+    ("slot", "zone"),
+    [
+        ("front", "front"), ("front_left", "front"), ("driver_side", "side"),
+        ("rear_left", "rear"), ("rear", "rear"), ("rear_right", "rear"),
+        ("passenger_side", "side"), ("front_right", "front"),
+    ],
+)
+def test_frozen_12_v1_exterior_slots_map_to_broad_vehicle_zones(slot, zone):
+    assert zone_for_slot(slot, DEFAULT_CAPTURE_PROTOCOL) == zone
+
+
 
 def test_legacy_12_v1_remains_selectable_and_unchanged():
     protocol = resolve_capture_protocol(LEGACY_CAPTURE_PROTOCOL)
