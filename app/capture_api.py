@@ -414,8 +414,8 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
             protocols.append({
                 "version": definition.version,
                 "status": definition.status,
-                "selectable_for_new_sessions": True,
-                "capture_enabled": definition.status == "implemented",
+                "selectable_for_new_sessions": is_new_session_protocol(version),
+                "capture_enabled": is_new_session_protocol(version),
                 "required_slots": list(definition.slots),
                 "slot_descriptions": definition.descriptions,
             })
