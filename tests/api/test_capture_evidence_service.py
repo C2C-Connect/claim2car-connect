@@ -13,7 +13,7 @@ from uuid import UUID
 
 from app.artifact_storage import OriginalByteStore
 from app.evidence_manifest import LEGACY_CANONICAL_SLOTS as CANONICAL_SLOTS
-from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL, LEGACY_CAPTURE_PROTOCOL, resolve_capture_protocol
+from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL, HISTORICAL_16_V1_CAPTURE_PROTOCOL, LEGACY_CAPTURE_PROTOCOL, resolve_capture_protocol
 from database.capture_evidence import CaptureEvidenceService
 from database.capture_sessions import (
     CaptureAuthorizationError, CaptureSession, CaptureSessionConflict, CaptureSessionStore,
@@ -417,7 +417,7 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         service.record_quality("operator-token", self.session_id, request_id=UUID(int=902),
                                     results={slot: True for slot in slots})
         sealed = service.seal_capture("operator-token", self.session_id, request_id=UUID(int=903))
-        self.assertEqual(len(sealed["artifact_ids"]), 16)
+        self.assertEqual(len(sealed["artifact_ids"]), 12)
         kinds = [item[0] for item in sessions.conn.appended]
         self.assertIn("CAPTURE_EXCEPTION_RECORDED", kinds)
         self.assertIn("CAPTURE_EXCEPTION_RESOLVED", kinds)
@@ -451,19 +451,19 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         self.assertIn("CAPTURE_SESSION_PAUSED", [item[0] for item in sessions.conn.appended])
         self.assertIn("CAPTURE_SESSION_RESUMED", [item[0] for item in sessions.conn.appended])
 
-    def test_16_v1_persistent_evidence_lifecycle_uses_exact_session_slots(self):
-        sessions = FakeSessions(self.operator.actor_id, DEFAULT_CAPTURE_PROTOCOL)
+    def test_historical_16_v1_persistent_evidence_lifecycle_uses_exact_session_slots(self):
+        sessions = FakeSessions(self.operator.actor_id, HISTORICAL_16_V1_CAPTURE_PROTOCOL)
         sessions.actors = self.sessions.actors
         service = CaptureEvidenceService(sessions, self.byte_store, "p" * 43)
         readiness = service.evidence_readiness("operator-token", self.session_id)
-        self.assertEqual(readiness["capture_protocol_version"], DEFAULT_CAPTURE_PROTOCOL)
+        self.assertEqual(readiness["capture_protocol_version"], HISTORICAL_16_V1_CAPTURE_PROTOCOL)
         self.assertEqual(readiness["capture_protocol_status"], "implemented")
         self.assertFalse(readiness["capture_allowed"])
         service.record_consent("owner-token", self.session_id, request_id=UUID(int=430),
                                accepted=True, scope="capture_review")
         service.record_vehicle("operator-token", self.session_id, request_id=UUID(int=431),
                                vin="1HGCM82633A004352")
-        slots = resolve_capture_protocol(DEFAULT_CAPTURE_PROTOCOL).slots
+        slots = resolve_capture_protocol(HISTORICAL_16_V1_CAPTURE_PROTOCOL).slots
         for index, slot in enumerate(slots, start=1):
             original = ("synthetic-16-v1:" + slot).encode("ascii")
             service.register_artifact(
@@ -477,13 +477,13 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
             results={slot: True for slot in slots},
         )["advisory_only"])
         sealed = service.seal_capture("operator-token", self.session_id, request_id=UUID(int=433))
-        self.assertEqual(sealed["shot_list_version"], DEFAULT_CAPTURE_PROTOCOL)
+        self.assertEqual(sealed["shot_list_version"], HISTORICAL_16_V1_CAPTURE_PROTOCOL)
         self.assertEqual(len(sealed["artifact_ids"]), 16)
         queue = service.list_review_queue("reviewer-token")
-        self.assertEqual(queue[0]["shot_list_version"], DEFAULT_CAPTURE_PROTOCOL)
+        self.assertEqual(queue[0]["shot_list_version"], HISTORICAL_16_V1_CAPTURE_PROTOCOL)
         self.assertEqual(len(queue[0]["artifacts"]), 16)
         details = service.get_review_details("reviewer-token", self.session_id)
-        self.assertEqual(details["shot_list_version"], DEFAULT_CAPTURE_PROTOCOL)
+        self.assertEqual(details["shot_list_version"], HISTORICAL_16_V1_CAPTURE_PROTOCOL)
         self.assertEqual(len(details["artifacts"]), 16)
         self.assertEqual({item["slot"] for item in details["artifacts"]}, set(slots))
 
