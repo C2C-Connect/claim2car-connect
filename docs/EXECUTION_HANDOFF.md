@@ -17,7 +17,7 @@ Older dated checkpoints and “next task” statements below are historical unle
 
 # Historical governing calibration — 27 November 2026 (superseded)
 
-> **Authority notice:** This is the current project calibration. Older dated checkpoints and “next task” statements below this notice are retained as history only. They are not active instructions where they conflict with this notice, the Foundational Vision & Technical White Paper, the M1 acceptance matrix and draft registry in PR #187, or a newer exact-head verified checkpoint.
+> **Historical authority notice:** This 27 November calibration is retained for audit history only. It is superseded by the 1 December 2026 Founder Decision Register and current execution checkpoint above.
 
 - **Canonical product repository:** `C2C-Connect/claim2car-connect`; `main` is the only active product line. Historical/prototype repositories and branches are reference material, not alternate sources of truth.
 - **Product:** a controlled evidence acquisition and substantiation platform for the accident-response ecosystem. Its differentiator is traceability from original observation through measurement and inference to an authorized decision.
