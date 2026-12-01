@@ -7,7 +7,7 @@
 - **Latest merge:** PR #206, frozen Gavel 12-v1 protocol convergence.
 - **PR #206 verification:** all 17 check runs passed on exact PR head a76a2af7d84edbb33be26a620fe37b8cae4fda57. Full suite: 1,098 passed, 7 deselected, 41 warnings, 229 subtests. Database authority cutover: 420/420 counted tests and DB-01–DB-14 14/14 PASS in a synthetic isolated PostgreSQL environment. This is database-gate evidence, not M1 acceptance.
 - **PR #204 verification:** all 21 check runs passed on exact PR head dd1f0bd1a856156d251ba160330b0ca669ddde6f, including guided capture, full suite, authority cutover, integrated container smoke, restricted-container verification, and CodeQL.
-- **Post-merge exact-main checks:** GitHub started a separate 17-check run for merge SHA e7cf343a77a749fec57bdca8357181fd6b25a158. At the time of this document update, 11 checks had passed and 6 were still pending; no failures were reported. Refresh this line after the exact-main run completes.
+- **Post-merge exact-main checks:** GitHub started a separate 17-check run for merge SHA e7cf343a77a749fec57bdca8357181fd6b25a158. At the time of this document update, 18 of 19 checks had passed with no failures; the IndexedDB browser verification was still pending. Refresh this line after the exact-main run completes.
 
 ## Current owner decisions
 
