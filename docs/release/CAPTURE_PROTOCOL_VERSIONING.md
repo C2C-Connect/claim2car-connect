@@ -2,7 +2,7 @@
 
 **Current owner decision (2026-12-01):** The frozen Gavel baseline is `claims2car-12-v1`. New Gavel capture must use this version. The earlier 16-v1 default decision recorded in the historical implementation record below is superseded. No 16-point protocol may be used for new Gavel sessions without a new explicit owner-approved version, disclosure and workflow changes, cross-layer contract parity, and device/operator qualification.
 
-**Current implementation status:** The live application and backend still default to `claims2car-16-v1`, and the backend and frontend do not agree on the 12-v1 slot IDs/order. This document records the required target, not a claim that code is already aligned. Do not treat protocol convergence as complete until the follow-up implementation and tests pass.
+**Current implementation status (2026-12-01):** PR #206 is merged. New Gavel claim cases default to `claims2car-12-v1`; backend, API registry, integrated UI, guided-capture/controller, manifest and reviewer paths share the exact 12 slot IDs/order. The API and PostgreSQL authority function reject new 16-v1/16-v2 Gavel claim cases. Historical 16-v1/16-v2 sessions remain readable under their immutable versions. Exact PR-head verification passed 17/17 checks; M1 remains NOT ACCEPTED.
 
 ## Historical 16-v1 decision and implementation record (superseded 2026-12-01)
 
@@ -39,17 +39,17 @@ The machine-readable contract and exact descriptions are authoritative. Cross-la
 - Preserve original bytes, session/protocol binding, actor/tenant attribution, timestamps, ordered manifest identity, and retry/conflict semantics. A replacement is explicit supersession, not silent mutation.
 - Roadside safety takes priority over completing the checklist. Pause, skip, or abort behavior must not delay emergency response, police, traffic control, stabilization, loading, or scene clearance.
 
-## 12-v1 baseline contract (current owner decision; code parity pending)
+## 12-v1 baseline contract (current owner decision; code parity implemented)
 
-The backend machine-readable contract in `contracts/shot-list.json` currently defines these 12 slots in order:
+The machine-readable contract in `contracts/shot-list.json` defines these 12 slots in exact order:
 
 `vin_ocr`, `doc_ocr`, `front`, `front_left`, `driver_side`, `rear_left`, `rear`, `rear_right`, `passenger_side`, `front_right`, `interior_front`, `undercarriage_engine`.
 
-This backend list is the starting reference for convergence, but the 12-slot list in `frontend/src/modules/capture/slice2_workbench_controller.mjs` currently differs. Resolve that discrepancy through a reviewed versioned contract before enabling new capture. Do not translate, rename, or reinterpret historical 12-v1 evidence as 16-v1.
+PR #206 aligned the frontend controller, guided workflow, API registry, integrated workbench, manifest builder and reviewer path to this contract. Do not translate, rename, or reinterpret historical 12-v1 evidence as 16-v1.
 
 ## Database identity and manifest binding
 
-- Authority migration `0018_capture_protocol_session_binding.sql` adds `faos.sessions.capture_protocol_version`, backfills historical sessions as 12-v1, and defaults new sessions to 16-v1.
+- Authority migration `0018_capture_protocol_session_binding.sql` originally added `faos.sessions.capture_protocol_version`, backfilled historical sessions as 12-v1, and defaulted new sessions to 16-v1. Migration `0034_gavel_12_v1_default.sql` supersedes that default with claims2car-12-v1 for future sessions only.
 - The session protocol version is immutable after creation.
 - New session-creation events record the protocol version; readback verifies that the event and immutable session column agree.
 - Authority migration `0019_manifest_root_protocol_binding.sql` permits both version IDs and enforces that each registered manifest root matches the protocol version on its owning session.
@@ -60,13 +60,13 @@ This backend list is the starting reference for convergence, but the 12-slot lis
 
 | Protocol | Current owner decision | Live code state at 2026-12-01 |
 |---|---|---|
-| `claims2car-12-v1` | Required Gavel baseline for new sessions | Backend contract exists; frontend slot parity and default selection are not yet aligned |
-| `claims2car-16-v1` | Historical protocol; not authorized as the new-session default | Still selected as live default; must be disabled for new Gavel sessions |
-| `claims2car-16-v2` | Historical/controlled-test protocol only; not authorized as new-session default | Remains implemented in code; field qualification not established |
+| `claims2car-12-v1` | Required Gavel baseline for new sessions | Active default; cross-layer contract parity verified by PR #206 CI |
+| `claims2car-16-v1` | Historical protocol; not authorized for new Gavel sessions | Historical readback supported; disabled for new Gavel claim cases |
+| `claims2car-16-v2` | Historical/controlled-test protocol only; not authorized for new Gavel sessions | Historical readback supported; disabled for new Gavel claim cases |
 
 ## Verification and remaining release boundaries
 
-The contract has executable parity tests for its exact 16 ordered slots, 12-v1 compatibility, manifest digest binding, and the exclusion of slots 08–15 from crush-physics geometry. The current PR #47 additionally verifies database-level manifest-root/session protocol binding.
+The contract has executable parity tests for the exact 12-v1 slot list, historical 16-v1/16-v2 immutability, manifest digest binding, and protocol-specific localization. PR #206 also verifies database-level default enforcement and historical protocol readback. These tests do not establish device/field qualification.
 
 This does not establish persistent deployment or field acceptance. Real-participant use remains gated by owner identity proofing, legally reviewed disclosure for the full 16-slot collection (including license and insurance documentation), qualified-device testing, roadside field validation, persistent storage/backup/restore, operational ownership, and the applicable release approvals. The provider-neutral restricted health-only container is not an integrated product deployment.
 

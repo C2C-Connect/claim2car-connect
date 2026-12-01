@@ -39,7 +39,7 @@ This prohibition does not prohibit the separately defined $50 tow-truck-driver c
 - Do not silently substitute a 16-point protocol, alter slot order, relabel historical evidence, or reinterpret an existing session.
 - Any future 16-point protocol requires a separately approved, immutable protocol version, explicit disclosure and workflow changes, cross-layer contract parity, and device/operator qualification before use.
 - Historical 16-v1 and 16-v2 implementations may remain in the repository for audit and compatibility. Their presence does not authorize them as the active default for new Gavel sessions.
-- The exact 12-v1 slot contract must be identical across the backend, API registry, integrated workbench, frontend controllers, manifest builder, and reviewer path. The current repository contains conflicting 12-v1 slot lists in different layers; this is an implementation defect to resolve before declaring protocol convergence.
+- The exact 12-v1 slot contract must be identical across the backend, API registry, integrated workbench, frontend controllers, manifest builder, and reviewer path. PR #206 has implemented this parity and made 12-v1 the default for new Gavel claim cases. Historical 16-v1/16-v2 remain immutable/readable but are disabled for new Gavel claim cases.
 
 ## 5. Evidence and decision authority
 
@@ -55,17 +55,18 @@ The founder has granted standing authorization for engineering work to be implem
 
 This authorization does not make an unconfigured environment deployable, establish partner/legal permissions, supply missing provider credentials, qualify a physical device, or validate real-world performance. Do not use real participant evidence or activate live money movement or dispatch until the corresponding operational, security, privacy, legal, and partner prerequisites are actually satisfied. Continue independently on all work that does not depend on those gates.
 
-## 7. Known implementation gaps at this decision date
+## 7. Implementation status after PR #206
 
-The live repository was inspected at main SHA 5dae34e6ed82192b1ae99380b17e90797a12cec1 after PR #204 merged.
+The current implementation checkpoint is main SHA `e7cf343a77a749fec57bdca8357181fd6b25a158`. PR #206 merged the frozen Gavel protocol convergence and passed all 17 exact-head CI checks.
 
-1. Backend and frontend defaults still select claims2car-16-v1; they do not yet implement the current 12-v1 decision.
-2. The backend contracts/shot-list.json and the 12-slot list in frontend/src/modules/capture/slice2_workbench_controller.mjs do not define the same slot IDs/order.
-3. The current governance documents still contain the superseded $110 tow-operator amount and earlier fee trigger wording.
-4. Some device-context code supplies hard-coded model/OS fallbacks rather than requiring reported metadata.
-5. The repository contains a useful capture-to-review foundation, but M1 remains **NOT ACCEPTED** and persistent integrated staging/field qualification have not been established by the inspected evidence.
+1. **Protocol default:** new Gavel claim cases default to `claims2car-12-v1`. The API and PostgreSQL authority function reject new 16-v1/16-v2 Gavel claim cases.
+2. **Cross-layer contract:** backend, API registry, integrated workbench, guided workflow, operator controller, manifest builder, localization adapter and reviewer path use the same 12-v1 slot IDs/order.
+3. **Historical compatibility:** existing 16-v1/16-v2 sessions retain their original protocol identity and remain readable. No historical evidence is relabelled.
+4. **Device provenance:** invented iPad model/OS fallback values have been removed from the operator controller. Missing device/MDM metadata remains absent until reported by a trustworthy source.
+5. **Verification:** PR #206 exact-head checks passed 17/17. Full suite: 1,098 passed, 7 deselected, 41 warnings, 229 subtests. Database authority: 420/420 counted tests and DB-01–DB-14 14/14 PASS in synthetic isolated PostgreSQL.
+6. **Remaining release boundary:** Gavel M1 remains **NOT ACCEPTED**. Device/MDM qualification, physical roadside validation, full consent/evidence recovery, backup/restore, offline-device acknowledgements, and persistent integrated staging remain open. No real-participant evidence, live dispatch, or live money movement is authorized by these CI results.
 
-These are open implementation tasks, not completed changes. Their completion must be evidenced on exact commits and tests.
+The above verification is code/test evidence only. It does not establish legal admissibility, field performance, device qualification, partner authorization, deployment, or commercial activation.
 
 ## 8. Precedence
 

@@ -15,16 +15,14 @@ The current requirement-to-evidence status is recorded in the [Acceptance & Rele
 - This repository is the sole active engineering repository for the product.
 
 **Product objective**  
-Prove the Gavel M1 capture-to-review workflow first, then the separately gated commercial workflow
-(roadside capture → cryptographic sealing → physics-first multi-modal triage → distribution →
-acceptance → dispatch/navigation → fee collection → auditable handoff → continuous self-audit).
+Prove the Gavel M1 capture-to-review workflow first: authorized operator → incident and consent → VIN → guided 12-v1 capture → durable original evidence → offline recovery → verification → attributable human review. Downstream distribution, partner acceptance, dispatch, payments and marketplace operations are separate release-gated workstreams, not M1 scope.
 
 ## 2. Owner Decisions (Binding)
 
 The founder's current decisions are recorded in [Founder Decision Register — 1 December 2026](FOUNDER_DECISIONS_2026-12-01.md), which supersedes conflicting values in earlier plans, including plan v1.3. The founder-supplied Master Pilot Execution Plan v1.1 governs the current pilot sequence, as updated by that register.
 
 - Gavel M1 remains the first engineering milestone: authorized operator, incident, consent, VIN, guided capture, original evidence preservation, offline recovery, verification, and attributable human review.
-- The frozen Gavel capture baseline is claims2car-12-v1. The current code's 16-v1 default and conflicting 12-v1 slot lists are blockers to resolve; do not represent them as aligned.
+- The frozen Gavel capture baseline is claims2car-12-v1. PR #206 aligned the cross-layer slot contract and made 12-v1 the default for new Gavel claim cases; 16-v1/16-v2 remain historical-only for new Gavel sessions.
 - The commercial model is dealer $375 per accepted/delivered lead; repair shop $275 per accepted/delivered lead; towing operation $100 total split $50 to the driver and $50 to the tow company. Pay to Play requires a payment method on file and charges at vehicle delivery.
 - Accident-involved person compensation is permanently prohibited. This does not prohibit the separately approved tow-driver compensation for completed towing work.
 - Capture devices are company-issued 11-inch iPad Pro units with LiDAR. BYOD is prohibited. Device qualification and MDM controls must be evidenced.
@@ -41,7 +39,7 @@ The founder's current decisions are recorded in [Founder Decision Register — 1
 | Owner / accident-participant compensation | **Permanently prohibited at every amount and in every form.** No cash, gift card, referral reward, rebate, or other compensation for consent, capture, referral, or participation. Historical $80 references are prohibited history only. |
 | Dealer fee | **Flat $375 per accepted and delivered lead.** |
 | Repair-shop fee | **Flat $275 per accepted and delivered lead.** |
-| Automatic distribution | On workflow completion, the system automatically distributes the dealer packet dossier, shop repair packet, owner PDF, and insurance-carrier 7-page document to the relevant authorized parties, per the plan v1.3 §3.2 delivery state machine. Versioned, consent-gated, auditable. Live sends remain disabled pending attorney review. |
+| Automatic distribution | Outside Gavel M1. Any dealer/shop/carrier/owner document distribution requires separately approved recipients, purpose-specific consent, legal review, delivery acknowledgements, and auditable release controls. Live sends remain disabled. |
 | Acceptance & guided navigation | On acceptance by the receiving party (dealer or repair shop), the system provides step-by-step guided navigation (Google Maps or equivalent, behind an adapter) to that party's destination; the tow driver receives guided routing to the accepting shop for vehicle delivery (plan v1.3 §4). |
 | Marketplace & auctions | Separately gated commercial workstream (plan v1.3 phases 12A–12C). Not M1 scope. |
 | Fee-based dealer ranking (fee_factor) | **Disabled** per plan v1.3 D-06. Remains off until governance, explainability, conflicts, and tests are approved. |
@@ -56,11 +54,19 @@ The founder's current decisions are recorded in [Founder Decision Register — 1
 - All constants and thresholds must be versioned and evidence-backed; unvalidated values remain research or advisory only.
 - Conflicts are resolved in favor of the 1 December 2026 Founder Decision Register for the subjects it covers, and are recorded in SPEC_DECISIONS.md.
 
-## 5. Milestone Discipline
+## 5. Implementation checkpoint (2026-12-01)
+
+- PR #206 merged at main `e7cf343a77a749fec57bdca8357181fd6b25a158`.
+- New Gavel sessions use `claims2car-12-v1`; historical 16-v1/16-v2 contracts remain immutable and readable but are not selectable for new Gavel cases.
+- Database migration `0034_gavel_12_v1_default.sql` changes the future session default and guards new claim-case creation.
+- The operator controller no longer fills absent device model/OS values with invented defaults. Device/MDM qualification remains unverified outside CI.
+- PR #206 exact-head checks: 17/17 passed; full suite 1,098 passed, 7 deselected; DB authority 420/420 counted tests and DB-01–14 14/14 in synthetic isolated PostgreSQL. Gavel M1 remains NOT ACCEPTED.
+
+## 6. Milestone Discipline
 
 Work follows the founder-supplied Master Pilot Execution Plan v1.1 and the five-slice execution rhythm. Each slice must be end-to-end complete with code, migrations where required, unit and integration tests, documentation, and exact-revision verification before the next dependent slice begins. Commercial capabilities remain separate from Gavel M1 and are implemented behind their actual operational, legal, privacy, and security gates.
 
-## 6. Document Hierarchy
+## 7. Document Hierarchy
 
 1. Founder Decision Register — 1 December 2026 (binding owner decisions)  
 2. Founder-supplied Master Pilot Execution Plan v1.1 (current pilot sequence)  
@@ -72,6 +78,6 @@ Work follows the founder-supplied Master Pilot Execution Plan v1.1 and the five-
 
 Any conflict is resolved in favor of the higher document.
 
-## 7. Change Control
+## 8. Change Control
 
 Material changes to scope, commercial rules, or integrity guarantees require an explicit owner decision recorded in this file and in `SPEC_DECISIONS.md`. Day-to-day implementation decisions do not.

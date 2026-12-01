@@ -3,13 +3,15 @@
 > **Binding owner decisions:** [Founder Decision Register](FOUNDER_DECISIONS_2026-12-01.md). It supersedes conflicting historical commercial, device, and capture-protocol statements below.
 
 - **Canonical repository:** C2C-Connect/claim2car-connect; active branch: main.
-- **Current main:** 5dae34e6ed82192b1ae99380b17e90797a12cec1, merged PR #204.
+- **Current main:** e7cf343a77a749fec57bdca8357181fd6b25a158, merged PR #206.
 - **Current commercial model:** dealer $375 per accepted/delivered lead; repair shop $275 per accepted/delivered lead; towing operation $100 total, split $50 driver / $50 tow company. Tow company/operator keeps a payment method on file; Pay to Play charge occurs at vehicle delivery.
 - **Accident-participant compensation:** prohibited at every amount and in every form.
 - **Device policy:** company-issued 11-inch iPad Pro with LiDAR; BYOD is not permitted.
-- **Gavel capture baseline:** frozen claims2car-12-v1. The current code still defaults to 16-v1 and contains conflicting 12-v1 slot definitions. Protocol convergence is an open implementation blocker, not a completed change.
-- **Latest code repair:** PR #204 fixed reviewer-report estimate parsing; all 21 PR-head checks passed. The merge commit has no separately reported post-merge check run.
+- **Gavel capture baseline:** frozen claims2car-12-v1. PR #206 aligns the 12-slot contract across the API, backend, frontends, manifests, and reviewer path. New Gavel claim cases cannot select 16-v1/16-v2; historical session readback remains supported.
+- **Latest code repair:** PR #206 merged the 12-v1 convergence and safe-default change. All 17 PR-head checks passed; full suite 1,098 passed/7 deselected; DB authority 420/420 counted tests and 14/14 gates. PR #204 estimate parsing fix also remains merged with 21/21 checks passed.
 - **Release truth:** M1 remains NOT ACCEPTED. No physical-device field qualification or persistent integrated staging deployment is established. Do not use real participant evidence or activate live payment/dispatch until their release prerequisites are satisfied.
+
+The separate post-merge exact-main workflow for e7cf343a77a749fec57bdca8357181fd6b25a158 had 18/19 checks passed with no failures; IndexedDB browser verification remained pending. M1 remains NOT ACCEPTED; synthetic CI is not field qualification.
 
 Older dated checkpoints and “next task” statements below are historical unless reaffirmed by this current checkpoint or the Founder Decision Register.
 
