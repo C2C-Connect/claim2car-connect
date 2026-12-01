@@ -112,16 +112,16 @@ def test_runtime_deploy_requires_digest_pinned_database_and_distinct_mounts():
     assert "Existing PostgreSQL container image differs from requested digest" in d
 
 
-def test_synthetic_live_staging_acceptance_harness_is_16_slot_and_guarded():
+def test_synthetic_live_staging_acceptance_harness_is_12_slot_and_guarded():
     script=ROOT/"scripts/oci_staging_capture_acceptance.py"
     subprocess.run(["python3","-m","py_compile",str(script)],check=True)
     result=subprocess.run(["python3",str(script),"--help"],capture_output=True,text=True,check=True)
     assert "--confirm-synthetic" in result.stdout
     source=script.read_text()
-    from app.capture_protocols import HISTORICAL_16_V1_CAPTURE_PROTOCOL, resolve_capture_protocol
-    assert source.count('"00_front_exterior"')==1
-    slots=resolve_capture_protocol(HISTORICAL_16_V1_CAPTURE_PROTOCOL).slots
-    assert len(slots)==16
+    from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL, resolve_capture_protocol
+    assert source.count('"vin_ocr"')==1
+    slots=resolve_capture_protocol(DEFAULT_CAPTURE_PROTOCOL).slots
+    assert len(slots)==12
     assert all(f'"{slot}"' in source for slot in slots)
     assert all(part in source for part in ('\"podman\"', '\"restart\"', '\"claim2car-app\"'))
     assert "EVIDENCE_ARTIFACT_CONFLICT" in source
