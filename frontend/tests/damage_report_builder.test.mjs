@@ -139,3 +139,21 @@ test("reviewer workbench wires the report builder and session reload controls", 
   assert.match(app, /buildDamageAssessmentRequest/);
   assert.match(html, /review-session-lookup-form/);
 });
+
+test("parses whole-dollar and one- or two-digit fractional prices exactly", () => {
+  for (const [price, expectedCents] of [["125", 12500], ["0.5", 50], ["0.05", 5], ["125.50", 12550]]) {
+    const input = baseInput();
+    input.estimate = {
+      lineId: "L-PRICE",
+      category: "PART",
+      description: "Test part",
+      quantity: "1",
+      unit: "each",
+      unitPriceDollars: price,
+      sourceName: "Test supplier",
+      sourceReference: "TEST-PRICE",
+      effectiveDate: "2026-11-30",
+    };
+    assert.equal(buildDamageAssessmentRequest(input).estimate_lines[0].unit_price_cents, expectedCents);
+  }
+});
