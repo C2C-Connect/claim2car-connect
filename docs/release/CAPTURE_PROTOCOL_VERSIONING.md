@@ -1,10 +1,12 @@
 # Capture Protocol Versioning and Session Identity
 
-**Decision:** Founder-approved `claims2car-16-v1` is the default and enabled protocol for new capture sessions. `claims2car-12-v1` remains an explicitly selectable, versioned legacy alternative. Historical sessions and manifests are never silently relabelled.
+**Current owner decision (2026-12-01):** The frozen Gavel baseline is `claims2car-12-v1`. New Gavel capture must use this version. The earlier 16-v1 default decision recorded in the historical implementation record below is superseded. No 16-point protocol may be used for new Gavel sessions without a new explicit owner-approved version, disclosure and workflow changes, cross-layer contract parity, and device/operator qualification.
 
-**Approval and implementation:** The exact 16-slot contract was approved on 2026-11-11 and merged with PR #41 on 2026-11-12. The contract is defined in `contracts/shot-list-16-v1.json`; the registry reports 16-v1 as `implemented` with `capture_enabled: true`.
+**Current implementation status:** The live application and backend still default to `claims2car-16-v1`, and the backend and frontend do not agree on the 12-v1 slot IDs/order. This document records the required target, not a claim that code is already aligned. Do not treat protocol convergence as complete until the follow-up implementation and tests pass.
 
-## Canonical 16-v1 contract
+## Historical 16-v1 decision and implementation record (superseded 2026-12-01)
+
+## Historical canonical 16-v1 contract (immutable; not current Gavel default)
 
 The following 16 slots are required in this exact order:
 
@@ -37,13 +39,13 @@ The machine-readable contract and exact descriptions are authoritative. Cross-la
 - Preserve original bytes, session/protocol binding, actor/tenant attribution, timestamps, ordered manifest identity, and retry/conflict semantics. A replacement is explicit supersession, not silent mutation.
 - Roadside safety takes priority over completing the checklist. Pause, skip, or abort behavior must not delay emergency response, police, traffic control, stabilization, loading, or scene clearance.
 
-## Legacy 12-v1 compatibility
+## 12-v1 baseline contract (current owner decision; code parity pending)
 
-The legacy contract remains selectable for new sessions when a currently deployed workflow requires it. Its historical slot IDs and interpretation remain unchanged:
+The backend machine-readable contract in `contracts/shot-list.json` currently defines these 12 slots in order:
 
 `vin_ocr`, `doc_ocr`, `front`, `front_left`, `driver_side`, `rear_left`, `rear`, `rear_right`, `passenger_side`, `front_right`, `interior_front`, `undercarriage_engine`.
 
-Do not translate, rename, or reinterpret historical 12-v1 evidence as 16-v1.
+This backend list is the starting reference for convergence, but the 12-slot list in `frontend/src/modules/capture/slice2_workbench_controller.mjs` currently differs. Resolve that discrepancy through a reviewed versioned contract before enabling new capture. Do not translate, rename, or reinterpret historical 12-v1 evidence as 16-v1.
 
 ## Database identity and manifest binding
 
@@ -56,10 +58,11 @@ Do not translate, rename, or reinterpret historical 12-v1 evidence as 16-v1.
 
 ## Registry state
 
-| Protocol | New-session selection | Contract state | Capture |
-|---|---|---|---|
-| `claims2car-16-v1` | Default | Founder-approved and implemented | Enabled |
-| `claims2car-12-v1` | Explicit legacy alternative | Existing contract retained | Enabled |
+| Protocol | Current owner decision | Live code state at 2026-12-01 |
+|---|---|---|
+| `claims2car-12-v1` | Required Gavel baseline for new sessions | Backend contract exists; frontend slot parity and default selection are not yet aligned |
+| `claims2car-16-v1` | Historical protocol; not authorized as the new-session default | Still selected as live default; must be disabled for new Gavel sessions |
+| `claims2car-16-v2` | Historical/controlled-test protocol only; not authorized as new-session default | Remains implemented in code; field qualification not established |
 
 ## Verification and remaining release boundaries
 
@@ -69,8 +72,8 @@ This does not establish persistent deployment or field acceptance. Real-particip
 
 ## Non-negotiable compatibility rules
 
-1. New sessions default to the founder-approved 16-v1 contract.
-2. Existing sessions retain their immutable protocol version.
+1. New Gavel sessions use the owner-approved 12-v1 baseline after cross-layer parity and default-selection fixes are merged and verified.
+2. Existing sessions retain their immutable protocol version; historical 16-v1/16-v2 sessions are never relabelled.
 3. Every manifest root must match the protocol version of its owning session.
 4. Historical 12-v1 manifests and digests remain unchanged.
 5. No 12-v1 slot may be silently substituted for a missing 16-v1 slot.
