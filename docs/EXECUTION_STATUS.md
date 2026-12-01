@@ -3,10 +3,11 @@
 ## Canonical repository
 
 - **Repository:** C2C-Connect/claim2car-connect
-- **Current main:** 5dae34e6ed82192b1ae99380b17e90797a12cec1
-- **Latest merge:** PR #204, reviewer-report estimate parser fix.
+- **Current main:** e7cf343a77a749fec57bdca8357181fd6b25a158
+- **Latest merge:** PR #206, frozen Gavel 12-v1 protocol convergence.
+- **PR #206 verification:** all 17 check runs passed on exact PR head a76a2af7d84edbb33be26a620fe37b8cae4fda57. Full suite: 1,098 passed, 7 deselected, 41 warnings, 229 subtests. Database authority cutover: 420/420 counted tests and DB-01–DB-14 14/14 PASS in a synthetic isolated PostgreSQL environment. This is database-gate evidence, not M1 acceptance.
 - **PR #204 verification:** all 21 check runs passed on exact PR head dd1f0bd1a856156d251ba160330b0ca669ddde6f, including guided capture, full suite, authority cutover, integrated container smoke, restricted-container verification, and CodeQL.
-- **Post-merge exact-main checks:** GitHub reported no separate check runs for merge SHA 5dae34e6ed82192b1ae99380b17e90797a12cec1. The PR-head results apply to the merged tree; a distinct post-merge run is not claimed.
+- **Post-merge exact-main checks:** GitHub started a separate 17-check run for merge SHA e7cf343a77a749fec57bdca8357181fd6b25a158. At the time of this document update, 11 checks had passed and 6 were still pending; no failures were reported. Refresh this line after the exact-main run completes.
 
 ## Current owner decisions
 
@@ -24,10 +25,10 @@ See [Founder Decision Register](FOUNDER_DECISIONS_2026-12-01.md). Binding decisi
 
 1. The reviewer damage-assessment workbench (PR #203) and durable evidence-linked report backend are present on main.
 2. PR #204 corrected a double-escaped decimal regex in the report estimate builder. Whole-dollar and fractional-dollar parsing now has regression coverage.
-3. The current application/backend still defaults new capture sessions to claims2car-16-v1. This conflicts with the current owner decision and is an open implementation blocker.
-4. The backend 12-v1 contract in contracts/shot-list.json and the 12-slot definition in frontend/src/modules/capture/slice2_workbench_controller.mjs have different slot IDs/order. Do not switch the default until the cross-layer 12-v1 contract is reconciled.
-5. Some device-context code supplies hard-coded iPad model/OS fallback values. Replace invented defaults with actual device-reported or managed-device metadata.
-6. The current governance and execution documents contain superseded $110 tow payout and older commercial trigger language. This branch records the owner correction; it is not yet merged to main.
+3. PR #206 makes claims2car-12-v1 the default for new Gavel sessions across backend, API, frontend, integrated workbench, manifest and reviewer paths. The API and database authority function reject new 16-v1/16-v2 Gavel claim cases.
+4. The exact 12-v1 slot IDs/order are now aligned across backend, frontend guided-capture/controller, manifest and reviewer paths. Historical 16-v1/16-v2 contracts remain available for readback and compatibility only.
+5. The operator controller no longer invents iPad model or OS metadata. Missing device/MDM metadata remains absent; device qualification and MDM field validation are still open.
+6. Governance and execution documentation still needs this follow-up reconciliation so historical $110 and older commercial-trigger language cannot be mistaken for current requirements.
 7. Sandbox snapshots sandbox/m1-m2-snapshot and sandbox/m3-m4-m5-snapshot are hundreds of commits behind main with no unique commits in the direct comparison. sandbox/m1-m2 is diverged and only two commits ahead, with a small legacy hash-chain snapshot. These are references, not merge candidates.
 8. The Square webhook reconciliation branches are substantially diverged from main; do not merge wholesale. The current main already contains the related payment-intent/webhook migrations, so any remaining code must be compared and selectively assessed.
 9. No evidence in the inspected current-main workflow set establishes a persistent integrated staging deployment, field qualification, or real-participant use. Container smoke and ARM64 image-build checks are not deployments.
@@ -36,6 +37,7 @@ See [Founder Decision Register](FOUNDER_DECISIONS_2026-12-01.md). Binding decisi
 
 | PR | State | Current disposition |
 |---|---|---|
+| [#206 — Enforce frozen Gavel 12-v1 capture protocol](https://github.com/C2C-Connect/claim2car-connect/pull/206) | Merged | 17/17 PR-head checks passed; 1,098 full-suite passes; DB-01–14 14/14. |
 | [#204 — Fix reviewer report estimate price parsing](https://github.com/C2C-Connect/claim2car-connect/pull/204) | Merged | 21/21 PR-head checks passed. |
 | [#203 — Reviewer damage assessment workbench](https://github.com/C2C-Connect/claim2car-connect/pull/203) | Merged | Present on main. |
 | [#202 — Durable evidence-linked damage assessment reports](https://github.com/C2C-Connect/claim2car-connect/pull/202) | Open | Review against current main for duplicate/stale content before deciding whether to close or salvage. Do not merge blindly. |
@@ -56,11 +58,11 @@ See [Founder Decision Register](FOUNDER_DECISIONS_2026-12-01.md). Binding decisi
 
 ## Next five-slice execution batch
 
-1. **Capture contract convergence:** make the owner-approved 12-v1 contract canonical across backend, API registry, integrated UI, frontend controller, manifest and reviewer path. Resolve the conflicting slot list before changing defaults.
-2. **Safe protocol default:** switch new Gavel sessions to 12-v1, retain historical 16-v1/16-v2 interpretation, and prevent unapproved 16-point capture from being selected for new sessions.
-3. **Device provenance:** remove hard-coded iPad model/OS fallbacks; record trustworthy device/MDM metadata only. Keep LiDAR measurements outside M1 decision authority.
-4. **Governance and status reconciliation:** merge the current owner decision register and corrected handoff/status documents after CI and source review.
-5. **Consent/evidence recovery closure:** continue the Gavel M1 workflow through consent, durable original evidence, interrupted upload recovery, verified readback, and attributable human review. Keep live dispatch and money movement separately gated.
+1. **Capture contract convergence: COMPLETED** — PR #206 aligned the exact frozen 12-v1 contract across backend, API, frontend, manifest, reviewer and synthetic staging paths.
+2. **Safe protocol default: COMPLETED** — new Gavel claim cases default to 12-v1; 16-v1/16-v2 are disabled for new Gavel cases while historical readback remains supported.
+3. **Device provenance: IMPLEMENTED** — hard-coded model/OS fallbacks removed from the operator controller; trustworthy device/MDM reporting and qualification remain field work.
+4. **Governance and status reconciliation: IN PROGRESS** — update owner register, execution handoff, governance and acceptance/versioning documents against merged code.
+5. **Consent/evidence recovery closure: NEXT** — continue interrupted-upload recovery, original-byte persistence/readback, backup/restore, derivative deletion, offline-device acknowledgement, and attributable human review. Keep live dispatch and money movement separately gated.
 
 ## Source of truth
 
