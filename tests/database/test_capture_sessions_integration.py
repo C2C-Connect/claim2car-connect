@@ -549,9 +549,9 @@ class CaptureSessionIntegration(unittest.TestCase):
 
     def test_faos_16_v2_is_not_enabled_for_new_gavel_claim_cases(self):
         tenant = self.f.tenants[0]
-        with tenant_transaction(self.f.seed, tenant):
+        with tenant_transaction(self.f.connections[0], tenant):
             with self.assertRaises(psycopg.errors.RaiseException) as raised:
-                self.f.seed.execute(
+                self.f.connections[0].execute(
                     "SELECT faos.create_claim_case(%s::uuid,%s::uuid,%s::uuid,%s::text,%s::text,%s::text)",
                     (tenant, str(uuid.uuid4()), str(uuid.uuid4()), "capture-actor-0",
                      "historical-protocol-attempt-" + uuid.uuid4().hex, FAOS_CAPTURE_PROTOCOL),
