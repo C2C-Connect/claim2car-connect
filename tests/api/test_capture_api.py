@@ -141,7 +141,7 @@ class CaptureRouteTests(unittest.TestCase):
             'manifest_digest': 'a' * 64,
             'shot_list_version': DEFAULT_CAPTURE_PROTOCOL,
             'consent_recorded': True,
-            'artifacts': [{'artifact_id': str(UUID(int=43)), 'slot': '00_front_exterior',
+            'artifacts': [{'artifact_id': str(UUID(int=43)), 'slot': 'front',
                            'sha256': 'b' * 64, 'byte_length': 123}],
         }
         self.collision_store.list_review_claims.return_value = [link]
@@ -173,7 +173,7 @@ class CaptureRouteTests(unittest.TestCase):
         self.assertFalse(by_version['claims2car-16-v1']['capture_enabled'])
         self.assertFalse(by_version['claims2car-16-v1']['selectable_for_new_sessions'])
         self.assertEqual(len(by_version['claims2car-16-v1']['required_slots']),16)
-        self.assertEqual(by_version['claims2car-16-v1']['required_slots'][0],'00_front_exterior')
+        self.assertEqual(by_version['claims2car-16-v1']['required_slots'][0],'front')
         self.assertEqual(by_version['claims2car-16-v1']['required_slots'][-1],'15_license_and_insurance_docs')
         self.assertEqual(by_version['claims2car-16-v2']['status'],'implemented')
         self.assertFalse(by_version['claims2car-16-v2']['capture_enabled'])
@@ -430,8 +430,8 @@ class CaptureRouteTests(unittest.TestCase):
             service.evidence_readiness.return_value = {
                 'session_id': session_id, 'capture_paused': False, 'active_capture_exceptions': [],
             }
-            service.record_capture_exception.return_value = {'session_id': session_id, 'slot': '00_front_exterior', 'replayed': False}
-            service.resolve_capture_exception.return_value = {'session_id': session_id, 'slot': '00_front_exterior', 'replayed': False}
+            service.record_capture_exception.return_value = {'session_id': session_id, 'slot': 'front', 'replayed': False}
+            service.resolve_capture_exception.return_value = {'session_id': session_id, 'slot': 'front', 'replayed': False}
             service.pause_capture_session.return_value = {'session_id': session_id, 'paused': True, 'replayed': False}
             service.resume_capture_session.return_value = {'session_id': session_id, 'paused': False, 'replayed': False}
             app = create_capture_app(self.runtime, enable_evidence=True)
@@ -440,10 +440,10 @@ class CaptureRouteTests(unittest.TestCase):
                     json={'request_id':str(UUID(int=10)), 'reason':'Safety stop'})
                 readiness = client.get(f'/v1/capture-sessions/{session_id}/evidence-readiness',headers=self.headers)
                 recorded = client.post(f'/v1/capture-sessions/{session_id}/exceptions',
-                    json={'request_id':str(UUID(int=11)), 'slot':'00_front_exterior',
+                    json={'request_id':str(UUID(int=11)), 'slot':'front',
                           'reason_code':'UNSAFE_TO_APPROACH', 'explanation':'Traffic hazard'},headers=self.headers)
                 resolved = client.post(f'/v1/capture-sessions/{session_id}/exceptions/resolve',
-                    json={'request_id':str(UUID(int=12)), 'slot':'00_front_exterior',
+                    json={'request_id':str(UUID(int=12)), 'slot':'front',
                           'resolution_code':'CAPTURED_AFTER_RETRY', 'explanation':'Captured after safe access'},headers=self.headers)
                 paused = client.post(f'/v1/capture-sessions/{session_id}/pause',
                     json={'request_id':str(UUID(int=13)), 'reason':'Operator safety stop'},headers=self.headers)
@@ -466,7 +466,7 @@ class CaptureRouteTests(unittest.TestCase):
         im=Image.new('RGB',(128,128),(100,100,100));ImageDraw.Draw(im).rectangle((10,10,45,45),fill=(0,0,0))
         buf=io.BytesIO();im.save(buf,format='PNG');raw=buf.getvalue()
         session_id=str(UUID(int=2))
-        payload={'request_id':str(UUID(int=70)),'artifact_id':str(UUID(int=71)),'slot':'00_front_exterior',
+        payload={'request_id':str(UUID(int=70)),'artifact_id':str(UUID(int=71)),'slot':'front',
                  'payload_base64':base64.b64encode(raw).decode(),'sha256':hashlib.sha256(raw).hexdigest()}
         receipt={k:payload[k] for k in ('request_id','artifact_id','slot','sha256')};receipt.update(byte_length=len(raw),replayed=False)
         with tempfile.TemporaryDirectory() as root, patch.dict(os.environ,{'C2C_ARTIFACT_STORAGE_ROOT':root,'C2C_VIN_HMAC_PEPPER':'P'*43}), patch('app.capture_api.CaptureEvidenceService') as service:
