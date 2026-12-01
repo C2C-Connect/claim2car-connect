@@ -1,6 +1,7 @@
 import { validateVin } from "../src/modules/capture/vin.mjs";
 import { createIndexedDbEvidenceStore, createOfflineEvidenceQueue } from "./offline_evidence_queue.mjs";
 import { analyzeImageFile, summarizeQualityReport } from "../src/modules/capture/quality_gate.mjs";
+import { buildDamageAssessmentRequest } from "./damage_report_builder.mjs";
 const API = "/api";
 const MAX_BYTES = 25 * 1024 * 1024;
 const DEFAULT_CAPTURE_PROTOCOL = "claims2car-16-v1";
@@ -57,7 +58,7 @@ function disconnect(){
   state.token=null;state.role=null;state.actorId=null;state.tenantId=null;state.claimId=null;state.sessionId=null;state.captureProtocolVersion=DEFAULT_CAPTURE_PROTOCOL;state.captureProtocolSlots={};state.queueScopeVerified=false;state.consentRecorded=false;state.qualityRecorded=false;state.capturePaused=false;state.qualityResults={};state.activeExceptions=[];
   state.vehicleRecorded=false;state.sealed=false;state.artifacts.clear();
   state.previews.forEach((url)=>URL.revokeObjectURL(url));state.previews.clear();
-  byId("access-token").value="";byId("owner-token").value="";byId("vin-input").value="";
+  byId("access-token").value="";byId("owner-token").value="";byId("vin-input").value="";byId("review-session-id").value="";message("review-session-status","");
   show("workspace",false);show("connect-panel",true);
   byId("connection-indicator").textContent="Not connected";
   byId("connection-indicator").classList.remove("connected");
@@ -416,6 +417,22 @@ async function openClaimCase(item,button){
   finally{if(button)button.disabled=false;}
 }
 byId("refresh-queue").addEventListener("click",refreshQueue);
+byId("review-session-lookup-form").addEventListener("submit",async(event)=>{
+  event.preventDefault();
+  const sessionId=byId("review-session-id").value.trim();
+  const button=event.currentTarget.querySelector('button[type="submit"]');
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sessionId)){
+    message("review-session-status","Enter a valid capture session UUID.",true);return;
+  }
+  button.disabled=true;message("review-session-status","Loading sealed session…");
+  try{
+    const details=await api("/v1/review-sessions/"+encodeURIComponent(sessionId),state.token);
+    byId("review-queue").replaceChildren(renderReviewCase(details));
+    message("review-session-status",details.review?"Reviewed session loaded.":"Session loaded; complete the independent review to unlock reporting.");
+  }catch(error){message("review-session-status",error.message,true);}
+  finally{button.disabled=false;}
+});
+
 function sniffImageType(buffer){
   const b=new Uint8Array(buffer);
   if(b.length>=8&&b[0]===137&&b[1]===80&&b[2]===78&&b[3]===71)return "image/png";
@@ -435,9 +452,222 @@ async function loadReviewImage(sessionId,artifact,image,status){
     image.src=url;image.hidden=false;status.textContent="Original retrieved · "+artifact.byte_length.toLocaleString()+" bytes";
   }catch(error){status.textContent=error.message;}
 }
+function reportField(labelText, control) {
+  const label=document.createElement("label");label.className="report-field";
+  const caption=document.createElement("span");caption.textContent=labelText;
+  label.append(caption,control);return label;
+}
+function localDateInputValue() {
+  const date=new Date();
+  return [date.getFullYear(),String(date.getMonth()+1).padStart(2,"0"),String(date.getDate()).padStart(2,"0")].join("-");
+}
+function reportInput(type,value="",placeholder="") {
+  const input=document.createElement("input");input.type=type;input.value=value;
+  if(placeholder)input.placeholder=placeholder;return input;
+}
+function reportTextArea(value="",placeholder="") {
+  const area=document.createElement("textarea");area.value=value;area.placeholder=placeholder;return area;
+}
+async function reportFetch(path,options={}) {
+  const headers=new Headers(options.headers||{});
+  headers.set("Authorization","Bearer "+state.token);
+  headers.set("Cache-Control","no-store");
+  const response=await fetch(API+path,{...options,headers,cache:"no-store"});
+  if(!response.ok){
+    let detail="REPORT_REQUEST_FAILED_"+response.status;
+    try{const body=await response.json();if(typeof body.detail==="string")detail=body.detail;}catch{}
+    throw new Error(detail);
+  }
+  return response;
+}
+function reportDownloadLink(blob,key,filename,label) {
+  const old=state.previews.get(key);if(old)URL.revokeObjectURL(old);
+  const url=URL.createObjectURL(blob);state.previews.set(key,url);
+  const link=document.createElement("a");link.className="button secondary";link.href=url;link.download=filename;link.textContent=label;
+  return link;
+}
+function appendReportDownloads(container,sessionId,reportId,jsonArtifactId,revision,pdfBlob,jsonBlob,pdfSha,jsonSha) {
+  container.replaceChildren();
+  const metadata=document.createElement("p");metadata.className="muted";
+  metadata.textContent="Report revision "+revision+" · PDF artifact "+reportId+" · JSON carrier artifact "+jsonArtifactId+" · PDF SHA-256 "+pdfSha+" · JSON SHA-256 "+jsonSha;
+  const links=document.createElement("div");links.className="report-downloads";
+  links.append(
+    reportDownloadLink(pdfBlob,"damage-report-pdf-"+reportId,"claim2car-damage-report-"+sessionId+"-r"+revision+".pdf","Download PDF"),
+    reportDownloadLink(jsonBlob,"damage-report-json-"+reportId,"claim2car-damage-report-"+sessionId+"-r"+revision+".json","Download JSON")
+  );
+  container.append(metadata,links);
+}
+function renderDamageReportBuilder(item) {
+  const section=document.createElement("section");section.className="report-builder";
+  const heading=document.createElement("h4");heading.textContent="Evidence-linked damage assessment";
+  const disclosure=document.createElement("p");disclosure.className="report-disclosure";
+  disclosure.textContent="Human-authored report only. A bounding box identifies a suspect image region; it is not a measured dimension, calibrated geometry, structural-severity determination, causation finding, or repairability conclusion.";
+  section.append(heading,disclosure);
+  const supportedTypes=new Set(["image/jpeg","image/png","image/webp"]);
+  const images=(item.artifacts||[]).filter(artifact=>supportedTypes.has(artifact.mime_type)&&artifact.mime_type_signature_verified===true);
+  if(!images.length){
+    const unavailable=document.createElement("p");unavailable.className="inline-status error";
+    unavailable.textContent="No signature-verified JPEG, PNG, or WebP evidence image is available for report findings.";
+    section.append(unavailable);return section;
+  }
+
+  const form=document.createElement("form");form.className="report-form";
+  const vehicle=reportInput("text","");vehicle.required=true;vehicle.maxLength=256;vehicle.placeholder="Year, make, model and relevant trim";
+  const evidence=document.createElement("select");evidence.required=true;
+  images.forEach(artifact=>{const option=document.createElement("option");option.value=artifact.artifact_id;option.textContent=artifact.slot.replaceAll("_"," ")+" · "+artifact.mime_type;evidence.append(option);});
+  const component=reportInput("text","Front bumper");component.required=true;component.maxLength=128;
+  const location=reportInput("text","Front center");location.required=true;location.maxLength=160;
+  const damageType=reportInput("text","Surface abrasion");damageType.required=true;damageType.maxLength=96;
+  const observation=reportTextArea("","Describe only what is visible in the selected original image.");observation.required=true;observation.maxLength=1200;
+  const findingId="F-"+uuid().slice(0,8);
+  const statusSelect=document.createElement("select");
+  for(const [value,label] of [["PROVISIONAL","Provisional observation"],["CONFIRMED_BY_REVIEWER","Confirmed by reviewer"],["INCONCLUSIVE","Inconclusive"],["REJECTED","Rejected"]]){
+    const option=document.createElement("option");option.value=value;option.textContent=label;statusSelect.append(option);
+  }
+  const limitations=reportTextArea("Image-space annotation only; not a calibrated measurement, structural-severity determination, causation finding, or repairability conclusion.","Record limitations specific to this finding.");limitations.required=true;limitations.maxLength=1200;
+
+  const boxFieldset=document.createElement("fieldset");boxFieldset.className="report-details";
+  const boxLegend=document.createElement("legend");boxLegend.textContent="Suspect region · normalized image coordinates (0–1)";
+  const boxGrid=document.createElement("div");boxGrid.className="report-grid";
+  const xMin=reportInput("number","0.20");xMin.min="0";xMin.max="1";xMin.step="0.01";
+  const yMin=reportInput("number","0.20");yMin.min="0";yMin.max="1";yMin.step="0.01";
+  const xMax=reportInput("number","0.70");xMax.min="0";xMax.max="1";xMax.step="0.01";
+  const yMax=reportInput("number","0.70");yMax.min="0";yMax.max="1";yMax.step="0.01";
+  boxGrid.append(reportField("Left (x min)",xMin),reportField("Top (y min)",yMin),reportField("Right (x max)",xMax),reportField("Bottom (y max)",yMax));
+  boxFieldset.append(boxLegend,boxGrid);
+
+  const cameraDetails=document.createElement("details");cameraDetails.className="report-details";
+  const cameraSummary=document.createElement("summary");cameraSummary.textContent="Optional manual camera-angle entry";
+  const cameraGrid=document.createElement("div");cameraGrid.className="report-grid";
+  const yaw=reportInput("number","","Yaw degrees");yaw.min="-360";yaw.max="360";yaw.step="0.1";
+  const pitch=reportInput("number","","Pitch degrees");pitch.min="-360";pitch.max="360";pitch.step="0.1";
+  const roll=reportInput("number","","Roll degrees");roll.min="-360";roll.max="360";roll.step="0.1";
+  cameraGrid.append(reportField("Yaw (manual)",yaw),reportField("Pitch (manual)",pitch),reportField("Roll (manual)",roll));
+  const cameraNote=document.createElement("p");cameraNote.className="muted";cameraNote.textContent="Entered values are recorded as MANUAL_ENTRY, not as camera-captured or calibrated measurements.";
+  cameraDetails.append(cameraSummary,cameraGrid,cameraNote);
+
+  const estimateDetails=document.createElement("details");estimateDetails.className="report-details";
+  const estimateSummary=document.createElement("summary");estimateSummary.textContent="Optional sourced repair estimate line";
+  const estimateEnabled=document.createElement("input");estimateEnabled.type="checkbox";
+  const estimateToggle=document.createElement("label");estimateToggle.className="report-checkbox";estimateToggle.append(estimateEnabled,document.createTextNode(" Include one estimate line"));
+  const estimateGrid=document.createElement("div");estimateGrid.className="report-grid";
+  const category=document.createElement("select");
+  for(const [value,label] of [["PART","Part"],["BODY_LABOR","Body labor"],["PAINT_LABOR","Paint labor"],["MATERIAL","Material"],["DIAGNOSTIC","Diagnostic"],["CALIBRATION","Calibration"],["SUBLET","Sublet"],["TAX","Tax"],["OTHER","Other"]]){
+    const option=document.createElement("option");option.value=value;option.textContent=label;category.append(option);
+  }
+  const estimateDescription=reportInput("text","","Description");estimateDescription.maxLength=240;
+  const quantity=reportInput("number","1");quantity.min="0.0001";quantity.max="100000";quantity.step="0.01";
+  const unit=reportInput("text","hours");unit.maxLength=24;
+  const unitPrice=reportInput("number","","Unit price in USD");unitPrice.min="0";unitPrice.max="10000000";unitPrice.step="0.01";
+  const sourceName=reportInput("text","","Source name");sourceName.maxLength=120;
+  const sourceReference=reportInput("text","","Quote / catalog reference");sourceReference.maxLength=160;
+  const effectiveDate=reportInput("date",localDateInputValue());
+  estimateGrid.append(reportField("Category",category),reportField("Description",estimateDescription),reportField("Quantity",quantity),reportField("Unit",unit),reportField("Unit price (USD)",unitPrice),reportField("Source name",sourceName),reportField("Source reference",sourceReference),reportField("Effective date",effectiveDate));
+  estimateDetails.append(estimateSummary,estimateToggle,estimateGrid);
+
+  const submit=document.createElement("button");submit.type="submit";submit.className="button primary";submit.textContent="Generate PDF + JSON report";
+  const statusMessage=document.createElement("div");statusMessage.className="inline-status";
+  const resultPanel=document.createElement("div");resultPanel.className="report-result-panel";
+  form.append(
+    reportField("Vehicle description",vehicle),
+    reportField("Original evidence image",evidence),
+    reportField("Vehicle component",component),
+    reportField("Vehicle location",location),
+    reportField("Observed damage type",damageType),
+    reportField("Reviewer observation",observation),
+    boxFieldset,
+    reportField("Finding status",statusSelect),
+    reportField("Finding limitations",limitations),
+    cameraDetails,estimateDetails,submit,statusMessage,resultPanel
+  );
+
+  let pendingRequest=null;
+  form.addEventListener("input",()=>{pendingRequest=null;});
+  form.addEventListener("submit",async(event)=>{
+    event.preventDefault();if(submit.disabled)return;
+    const controls=Array.from(form.querySelectorAll("input,select,textarea"));
+    try{
+      if(!pendingRequest){
+        pendingRequest=buildDamageAssessmentRequest({
+          requestId:uuid(),
+          vehicleDescription:vehicle.value,
+          finding:{
+            findingId,component:component.value,vehicleLocation:location.value,damageType:damageType.value,
+            observation:observation.value,evidenceArtifactId:evidence.value,
+            bbox:{xMin:xMin.value,yMin:yMin.value,xMax:xMax.value,yMax:yMax.value},
+            status:statusSelect.value,limitations:limitations.value,
+          },
+          cameraAngle:{yawDegrees:yaw.value,pitchDegrees:pitch.value,rollDegrees:roll.value},
+          estimate:estimateEnabled.checked?{
+            lineId:"L-"+uuid().slice(0,8),category:category.value,description:estimateDescription.value,
+            quantity:quantity.value,unit:unit.value,unitPriceDollars:unitPrice.value,
+            sourceName:sourceName.value,sourceReference:sourceReference.value,effectiveDate:effectiveDate.value,
+          }:null,
+        });
+      }
+      controls.forEach(control=>{control.disabled=true;});submit.disabled=true;
+      statusMessage.classList.remove("error");statusMessage.textContent="Generating and registering the evidence-linked report…";
+      const path="/v1/review-sessions/"+encodeURIComponent(item.session_id)+"/damage-assessment-report";
+      const response=await reportFetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(pendingRequest)});
+      const pdfBlob=await response.blob();
+      const reportId=response.headers.get("X-Report-Artifact-ID");
+      const jsonId=response.headers.get("X-Report-JSON-Artifact-ID");
+      const revision=response.headers.get("X-Report-Revision")||"1";
+      const pdfSha=response.headers.get("X-Report-SHA256")||"";
+      const jsonSha=response.headers.get("X-Report-JSON-SHA256")||"";
+      if(!reportId||!jsonId||!pdfBlob.size)throw new Error("REPORT_RESPONSE_METADATA_MISSING");
+      const pdfLink=reportDownloadLink(pdfBlob,"damage-report-pdf-"+reportId,"claim2car-damage-report-"+item.session_id+"-r"+revision+".pdf","Download PDF");
+      const metadata=document.createElement("p");metadata.className="muted";metadata.textContent="Revision "+revision+" · Report artifact "+reportId+" · PDF SHA-256 "+pdfSha;
+      resultPanel.replaceChildren(metadata,pdfLink);
+      try{
+        const jsonPath="/v1/review-sessions/"+encodeURIComponent(item.session_id)+"/damage-assessment-reports/"+encodeURIComponent(reportId)+"/json";
+        const jsonResponse=await reportFetch(jsonPath,{method:"GET"});
+        const jsonBlob=await jsonResponse.blob();
+        const jsonLink=reportDownloadLink(jsonBlob,"damage-report-json-"+jsonId,"claim2car-damage-report-"+item.session_id+"-r"+revision+".json","Download JSON carrier");
+        const jsonMeta=document.createElement("p");jsonMeta.className="muted";jsonMeta.textContent="JSON carrier artifact "+jsonId+" · SHA-256 "+(jsonResponse.headers.get("X-Report-JSON-SHA256")||jsonSha);
+        resultPanel.append(jsonMeta,jsonLink);
+      }catch(jsonError){
+        const warning=document.createElement("p");warning.className="error";warning.textContent="PDF is registered; JSON carrier retrieval failed: "+jsonError.message;resultPanel.append(warning);
+      }
+      statusMessage.textContent="Report revision "+revision+" is durably registered. Save both artifacts with the case record.";
+      submit.textContent="Report registered";
+    }catch(error){
+      statusMessage.textContent=error.message;statusMessage.classList.add("error");
+      controls.forEach(control=>{control.disabled=false;});submit.disabled=false;
+    }
+  });
+  section.append(form);
+
+  const retrieveForm=document.createElement("form");retrieveForm.className="report-retrieve-form";
+  const retrieveHeading=document.createElement("h5");retrieveHeading.textContent="Retrieve an existing report";
+  const reportIdInput=reportInput("text","");reportIdInput.required=true;reportIdInput.maxLength=36;reportIdInput.placeholder="Report artifact UUID";
+  const retrieveButton=document.createElement("button");retrieveButton.type="submit";retrieveButton.className="button secondary";retrieveButton.textContent="Load report";
+  const retrieveStatus=document.createElement("div");retrieveStatus.className="inline-status";
+  const retrieveResult=document.createElement("div");retrieveResult.className="report-result-panel";
+  retrieveForm.append(retrieveHeading,reportField("Report artifact ID",reportIdInput),retrieveButton,retrieveStatus,retrieveResult);
+  retrieveForm.addEventListener("submit",async(event)=>{
+    event.preventDefault();retrieveButton.disabled=true;retrieveStatus.classList.remove("error");
+    try{
+      const reportId=reportIdInput.value.trim();
+      const path="/v1/review-sessions/"+encodeURIComponent(item.session_id)+"/damage-assessment-reports/"+encodeURIComponent(reportId);
+      const pdfResponse=await reportFetch(path,{method:"GET"});
+      const jsonResponse=await reportFetch(path+"/json",{method:"GET"});
+      const pdfBlob=await pdfResponse.blob(),jsonBlob=await jsonResponse.blob();
+      const revision=pdfResponse.headers.get("X-Report-Revision")||"unknown";
+      appendReportDownloads(retrieveResult,item.session_id,reportId,
+        jsonResponse.headers.get("X-Report-JSON-Artifact-ID")||"",revision,pdfBlob,jsonBlob,
+        pdfResponse.headers.get("X-Report-SHA256")||"",jsonResponse.headers.get("X-Report-JSON-SHA256")||"");
+      retrieveStatus.textContent="Existing report verified and retrieved.";
+    }catch(error){retrieveStatus.textContent=error.message;retrieveStatus.classList.add("error");}
+    finally{retrieveButton.disabled=false;}
+  });
+  section.append(retrieveForm);
+  return section;
+}
 function renderReviewCase(item){
   const card=document.createElement("article");card.className="review-card";
-  const title=document.createElement("h3");title.textContent="Sealed case · "+item.artifact_count+" evidence items";
+  const artifactCount=item.artifact_count??(item.artifacts||[]).length;
+  const title=document.createElement("h3");title.textContent="Sealed case · "+artifactCount+" evidence items";
   const digest=document.createElement("p");digest.className="muted";digest.textContent="Manifest SHA-256 · "+item.manifest_digest;
   const id=document.createElement("div");id.className="case-id";id.textContent=item.session_id;
   const artifacts=document.createElement("div");artifacts.className="artifact-grid";
@@ -450,6 +680,12 @@ function renderReviewCase(item){
     button.addEventListener("click",()=>loadReviewImage(item.session_id,artifact,image,status));
     tile.append(name,image,button,status);artifacts.append(tile);
   });
+  card.append(title,digest,id,artifacts);
+  if(item.review&&item.review.reviewed_at){
+    const reviewSummary=document.createElement("p");reviewSummary.className="inline-status";
+    reviewSummary.textContent="Human review recorded · "+(item.review.disposition||"Disposition recorded")+" · "+item.review.reviewed_at;
+    card.append(reviewSummary,renderDamageReportBuilder(item));return card;
+  }
   const form=document.createElement("form");form.className="review-form";
   const dispositionLabel=document.createElement("label");dispositionLabel.textContent="Human disposition";
   const disposition=document.createElement("select");for(const [value,text] of [["NOTE_ONLY","Note only"],["HUMAN_QC_REQUIRED","Human QC required"]]){const option=document.createElement("option");option.value=value;option.textContent=text;disposition.append(option);}
@@ -461,11 +697,21 @@ function renderReviewCase(item){
     event.preventDefault();submit.disabled=true;
     try{
       await api("/v1/capture-sessions/"+item.session_id+"/review",state.token,{method:"POST",body:JSON.stringify({request_id:uuid(),disposition:disposition.value,reason:reason.value.trim()})});
-      result.textContent="Human review recorded.";form.querySelectorAll("input,select,textarea,button").forEach((node)=>{node.disabled=true;});
-    }catch(error){result.textContent=error.message;result.classList.add("error");submit.disabled=false;}
+      form.querySelectorAll("input,select,textarea,button").forEach((node)=>{node.disabled=true;});
+      result.textContent="Human review recorded; loading the report workbench…";
+      try{
+        const details=await api("/v1/review-sessions/"+encodeURIComponent(item.session_id),state.token);
+        card.replaceWith(renderReviewCase(details));
+      }catch(loadError){
+        result.textContent="Human review recorded. Reopen this session by UUID to continue reporting: "+loadError.message;
+        result.classList.add("error");
+      }
+    }catch(error){
+      result.textContent=error.message;result.classList.add("error");submit.disabled=false;
+    }
   });
   form.append(dispositionLabel,disposition,reasonLabel,reason,submit,result);
-  card.append(title,digest,id,artifacts,form);return card;
+  card.append(form);return card;
 }
 async function refreshQueue(){
   const container=byId("review-queue");container.replaceChildren();
