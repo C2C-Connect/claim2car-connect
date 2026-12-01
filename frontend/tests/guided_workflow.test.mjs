@@ -170,18 +170,24 @@ test('storage_key_is_stable', () => {
 });
 
 
-test('new_guided_capture_defaults_to_owner_approved_16_v1', () => {
+test('new_guided_capture_defaults_to_frozen_gavel_12_v1', () => {
   const c = createGuidedCapture({ storage: makeStorage(), sessionId: 'new-default-session' });
   assert.equal(c.snapshot().captureProtocolVersion, DEFAULT_CAPTURE_PROTOCOL);
-  assert.equal(c.pendingSlots().length, 16);
+  assert.equal(c.pendingSlots().length, 12);
   assert.deepEqual(c.pendingSlots(), [...CAPTURE_PROTOCOL_SLOTS[DEFAULT_CAPTURE_PROTOCOL]]);
 });
 
-test('explicit_legacy_12_v1_preserves_historical_slot_contract', () => {
+test('explicit_12_v1_alias_preserves_frozen_slot_contract', () => {
   const c = createGuidedCapture({ storage: makeStorage(), sessionId: 'legacy-session', protocolVersion: LEGACY_CAPTURE_PROTOCOL });
   assert.equal(c.snapshot().captureProtocolVersion, LEGACY_CAPTURE_PROTOCOL);
   assert.equal(c.pendingSlots().length, 12);
   assert.deepEqual(c.pendingSlots(), SHOT_LIST);
+});
+
+test('historical_16_v1_remains_readable_with_immutable_slots', () => {
+  const c = createGuidedCapture({ storage: makeStorage(), sessionId: 'historical-16-session', protocolVersion: 'claims2car-16-v1' });
+  assert.equal(c.snapshot().captureProtocolVersion, 'claims2car-16-v1');
+  assert.equal(c.pendingSlots().length, 16);
 });
 
 test('explicit_protocol_rejects_mismatched_slot_list', () => {
