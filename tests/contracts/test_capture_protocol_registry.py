@@ -103,9 +103,9 @@ def test_16_v1_exterior_slots_map_to_vehicle_zones_for_observation(slot, zone):
 
 @pytest.mark.parametrize("slot", EXPECTED_16[8:])
 def test_16_v1_wheel_cabin_odometer_vin_and_documents_are_not_exterior_damage_views(slot):
-    assert zone_for_slot(slot, DEFAULT_CAPTURE_PROTOCOL) is None
+    assert zone_for_slot(slot, HISTORICAL_16_V1_CAPTURE_PROTOCOL) is None
     region = DamageRegion(slot, 0.1, 0.1, 0.4, 0.4, "dent", 0.9,
-                          protocol_version=DEFAULT_CAPTURE_PROTOCOL)
+                          protocol_version=HISTORICAL_16_V1_CAPTURE_PROTOCOL)
     with pytest.raises(DamageLocalizationError, match="NOT_AN_EXTERIOR_SLOT"):
         DamageObservationAdapter().to_observation(region)
 
