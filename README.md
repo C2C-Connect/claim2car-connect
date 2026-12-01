@@ -1,4 +1,21 @@
-# Current governing calibration — 27 November 2026
+# Current owner decisions and execution checkpoint — 1 December 2026
+
+> **Binding owner decisions:** [Founder Decision Register](docs/FOUNDER_DECISIONS_2026-12-01.md). It supersedes conflicting historical commercial, device, and capture-protocol statements below.
+
+- **Canonical repository:** C2C-Connect/claim2car-connect; active branch: main.
+- **Current main:** 5dae34e6ed82192b1ae99380b17e90797a12cec1, merged PR #204.
+- **Current commercial model:** dealer $375 per accepted/delivered lead; repair shop $275 per accepted/delivered lead; towing operation $100 total, split $50 driver / $50 tow company. Tow company/operator keeps a payment method on file; Pay to Play charge occurs at vehicle delivery.
+- **Accident-participant compensation:** prohibited at every amount and in every form.
+- **Device policy:** company-issued 11-inch iPad Pro with LiDAR; BYOD is not permitted.
+- **Gavel capture baseline:** frozen claims2car-12-v1. The current code still defaults to 16-v1 and contains conflicting 12-v1 slot definitions. Protocol convergence is an open implementation blocker, not a completed change.
+- **Latest code repair:** PR #204 fixed reviewer-report estimate parsing; all 21 PR-head checks passed. The merge commit has no separately reported post-merge check run.
+- **Release truth:** M1 remains NOT ACCEPTED. No physical-device field qualification or persistent integrated staging deployment is established. Do not use real participant evidence or activate live payment/dispatch until their release prerequisites are satisfied.
+
+Older dated checkpoints and “next task” statements below are historical unless reaffirmed by this current checkpoint or the Founder Decision Register.
+
+---
+
+# Historical governing calibration — 27 November 2026 (superseded)
 
 > **Authority notice:** This is the current project calibration. Older dated checkpoints and “next task” statements below this notice are retained as history only. They are not active instructions where they conflict with this notice, the Foundational Vision & Technical White Paper, the M1 acceptance matrix and draft registry in PR #187, or a newer exact-head verified checkpoint.
 
