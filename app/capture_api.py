@@ -41,7 +41,7 @@ from app.artifact_storage import (
 from database.capture_evidence import (
     CaptureEvidenceService, MAX_EVIDENCE_BYTES, OriginalArtifactDeletionPending,
 )
-from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL, FAOS_CAPTURE_PROTOCOL, LEGACY_CAPTURE_PROTOCOL, resolve_capture_protocol
+from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL, FAOS_CAPTURE_PROTOCOL, HISTORICAL_CAPTURE_PROTOCOL_16_V1, is_new_session_protocol, resolve_capture_protocol
 from app.damage_localization import zone_for_slot
 from app.vision.photo_baseline import PhotoBaselineError, analyze_photo_bytes
 from app.vehicle_intelligence.vpic import VpicClient
@@ -409,7 +409,7 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
     @api.get('/v1/capture-protocols')
     def capture_protocol_registry(authorization: str = Depends(authorize)):
         protocols = []
-        for version in (DEFAULT_CAPTURE_PROTOCOL, FAOS_CAPTURE_PROTOCOL, LEGACY_CAPTURE_PROTOCOL):
+        for version in (DEFAULT_CAPTURE_PROTOCOL, HISTORICAL_CAPTURE_PROTOCOL_16_V1, FAOS_CAPTURE_PROTOCOL):
             definition = resolve_capture_protocol(version)
             protocols.append({
                 "version": definition.version,
@@ -670,7 +670,7 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
                 "mime_type": result.get("mime_type", "application/octet-stream"),
                 "mime_type_signature_verified": result.get("mime_type_signature_verified", False), "persisted": True}}
             protocol_version = next(
-                (version for version in (DEFAULT_CAPTURE_PROTOCOL, LEGACY_CAPTURE_PROTOCOL)
+                (version for version in (DEFAULT_CAPTURE_PROTOCOL, HISTORICAL_CAPTURE_PROTOCOL_16_V1, FAOS_CAPTURE_PROTOCOL)
                  if body.slot in resolve_capture_protocol(version).slots and zone_for_slot(body.slot, version)),
                 None,
             )
