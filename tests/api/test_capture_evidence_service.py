@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 from types import SimpleNamespace
+from psycopg.pq import TransactionStatus
 from uuid import UUID
 
 from app.artifact_storage import ArtifactStorageUnavailable, OriginalByteStore
