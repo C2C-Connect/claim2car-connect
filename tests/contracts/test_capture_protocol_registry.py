@@ -8,6 +8,7 @@ from app.capture_protocols import (
     DEFAULT_CAPTURE_PROTOCOL,
     FAOS_CAPTURE_PROTOCOL,
     LEGACY_CAPTURE_PROTOCOL,
+    HISTORICAL_16_V1_CAPTURE_PROTOCOL,
     resolve_capture_protocol,
 )
 from app.damage_localization import DamageLocalizationError, DamageRegion, DamageObservationAdapter, zone_for_slot
@@ -32,12 +33,24 @@ def _entries(slots):
     )
 
 
-def test_registry_loads_exact_owner_approved_16_v1_contract():
-    protocol = resolve_capture_protocol(DEFAULT_CAPTURE_PROTOCOL)
+def test_historical_16_v1_contract_remains_immutable():
+    protocol = resolve_capture_protocol(HISTORICAL_16_V1_CAPTURE_PROTOCOL)
     assert protocol.version == "claims2car-16-v1"
     assert protocol.status == "implemented"
     assert protocol.slots == EXPECTED_16
     assert len(protocol.descriptions) == 16
+
+@pytest.mark.parametrize(
+    ("slot", "zone"),
+    [
+        ("front", "front"), ("front_left", "front"), ("driver_side", "side"),
+        ("rear_left", "rear"), ("rear", "rear"), ("rear_right", "rear"),
+        ("passenger_side", "side"), ("front_right", "front"),
+    ],
+)
+def test_frozen_12_v1_exterior_slots_map_to_broad_vehicle_zones(slot, zone):
+    assert zone_for_slot(slot, DEFAULT_CAPTURE_PROTOCOL) == zone
+
 
 
 def test_legacy_12_v1_remains_selectable_and_unchanged():
@@ -51,30 +64,28 @@ def test_legacy_12_v1_remains_selectable_and_unchanged():
     )
 
 
-def test_new_capture_workflow_defaults_to_16_v1_and_legacy_is_explicit():
-    current = CaptureWorkflow("session-16")
-    legacy = CaptureWorkflow("session-12", protocol_version=LEGACY_CAPTURE_PROTOCOL)
+def test_new_capture_workflow_defaults_to_frozen_12_v1():
+    current = CaptureWorkflow("session-12")
     assert current.protocol_version == DEFAULT_CAPTURE_PROTOCOL
-    assert current.pending_slots() == EXPECTED_16
-    assert legacy.protocol_version == LEGACY_CAPTURE_PROTOCOL
-    assert len(legacy.pending_slots()) == 12
+    assert current.pending_slots() == resolve_capture_protocol(DEFAULT_CAPTURE_PROTOCOL).slots
+    assert len(current.pending_slots()) == 12
 
 
-def test_local_draft_store_defaults_to_16_v1_and_rejects_legacy_slot_aliases():
+def test_local_draft_store_defaults_to_12_v1_contract():
     draft = LocalDraftStore({})
     assert draft.protocol_version == DEFAULT_CAPTURE_PROTOCOL
     with pytest.raises(Exception, match="UNKNOWN_SLOT"):
-        draft.save_artifact("s", "front", "a", "a" * 64, 1)
-    draft.save_artifact("s", EXPECTED_16[0], "b", "b" * 64, 1)
+        draft.save_artifact("s", "front_center", "a", "a" * 64, 1)
+    draft.save_artifact("s", "vin_ocr", "b", "b" * 64, 1)
     assert draft.resume()["capture_protocol_version"] == DEFAULT_CAPTURE_PROTOCOL
 
 
 def test_manifest_digest_and_verification_bind_exact_protocol_version():
     slots16 = EXPECTED_16
     slots12 = resolve_capture_protocol(LEGACY_CAPTURE_PROTOCOL).slots
-    manifest16 = build_manifest("session-16", _entries(slots16), DEFAULT_CAPTURE_PROTOCOL)
+    manifest16 = build_manifest("session-16", _entries(slots16), HISTORICAL_16_V1_CAPTURE_PROTOCOL)
     manifest12 = build_manifest("session-12", _entries(slots12), LEGACY_CAPTURE_PROTOCOL)
-    assert manifest16.shot_list_version == DEFAULT_CAPTURE_PROTOCOL
+    assert manifest16.shot_list_version == HISTORICAL_16_V1_CAPTURE_PROTOCOL
     assert manifest12.shot_list_version == LEGACY_CAPTURE_PROTOCOL
     assert len(manifest16.entries) == 16 and len(manifest12.entries) == 12
     bytes16 = {entry.artifact_id: f"bytes-{index}".encode() for index, entry in enumerate(manifest16.entries, start=1)}
@@ -96,17 +107,17 @@ def test_manifest_digest_and_verification_bind_exact_protocol_version():
     ],
 )
 def test_16_v1_exterior_slots_map_to_vehicle_zones_for_observation(slot, zone):
-    assert zone_for_slot(slot, DEFAULT_CAPTURE_PROTOCOL) == zone
+    assert zone_for_slot(slot, HISTORICAL_16_V1_CAPTURE_PROTOCOL) == zone
     region = DamageRegion(slot, 0.1, 0.1, 0.4, 0.4, "dent", 0.9,
-                          protocol_version=DEFAULT_CAPTURE_PROTOCOL)
+                          protocol_version=HISTORICAL_16_V1_CAPTURE_PROTOCOL)
     assert DamageObservationAdapter().to_observation(region).zone == zone
 
 
 @pytest.mark.parametrize("slot", EXPECTED_16[8:])
 def test_16_v1_wheel_cabin_odometer_vin_and_documents_are_not_exterior_damage_views(slot):
-    assert zone_for_slot(slot, DEFAULT_CAPTURE_PROTOCOL) is None
+    assert zone_for_slot(slot, HISTORICAL_16_V1_CAPTURE_PROTOCOL) is None
     region = DamageRegion(slot, 0.1, 0.1, 0.4, 0.4, "dent", 0.9,
-                          protocol_version=DEFAULT_CAPTURE_PROTOCOL)
+                          protocol_version=HISTORICAL_16_V1_CAPTURE_PROTOCOL)
     with pytest.raises(DamageLocalizationError, match="NOT_AN_EXTERIOR_SLOT"):
         DamageObservationAdapter().to_observation(region)
 

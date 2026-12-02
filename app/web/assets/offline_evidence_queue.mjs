@@ -1,15 +1,17 @@
 /**
  * Browser-persistent original-evidence queue for the integrated field shell.
  *
- * Stores original bytes in IndexedDB before attempting network transfer.
+ * Stores encrypted original bytes in IndexedDB before attempting network transfer.
  * Uploads are serial per session (oldest first) and stop at the first failure.
  * Request/artifact IDs remain stable across retries so the server can apply
- * its existing idempotency contract. This is a browser recovery aid, not a
- * WORM store, encrypted vault, or field-qualified device-storage guarantee.
+ * its existing idempotency contract. Consent withdrawal atomically writes a
+ * local tombstone and purges queued bytes; this is not a WORM store or a
+ * field-qualified device-storage guarantee.
  */
 const DATABASE_NAME = "claim2car-evidence";
-const DATABASE_VERSION = 2;
+const DATABASE_VERSION = 3;
 const STORE_NAME = "originals";
+const TOMBSTONE_STORE_NAME = "withdrawn_sessions";
 const MAX_ORIGINAL_BYTES = 25 * 1024 * 1024;
 
 function transactionDone(transaction) {
@@ -44,6 +46,9 @@ export function createIndexedDbEvidenceStore(indexedDb = globalThis.indexedDB) {
           if (!store.indexNames.contains("by_tenant_session")) {
             store.createIndex("by_tenant_session", ["tenantId", "sessionId"], { unique: false });
           }
+          if (!db.objectStoreNames.contains(TOMBSTONE_STORE_NAME)) {
+            db.createObjectStore(TOMBSTONE_STORE_NAME, { keyPath: ["tenantId", "sessionId"] });
+          }
         };
         request.onsuccess = () => {
           const db = request.result;
@@ -64,13 +69,25 @@ export function createIndexedDbEvidenceStore(indexedDb = globalThis.indexedDB) {
     async enqueue(record) {
       const db = await database();
       return new Promise((resolve, reject) => {
-        const tx = db.transaction(STORE_NAME, "readwrite");
+        const tx = db.transaction([STORE_NAME, TOMBSTONE_STORE_NAME], "readwrite");
         const done = transactionDone(tx);
-        const request = tx.objectStore(STORE_NAME).add(record);
         let queueId;
-        request.onsuccess = () => { queueId = request.result; };
-        request.onerror = () => reject(request.error || new Error("EVIDENCE_QUEUE_WRITE_FAILED"));
-        done.then(() => resolve({ ...record, queueId }), reject);
+        let withdrawn = false;
+        const tombstone = tx.objectStore(TOMBSTONE_STORE_NAME).get([record.tenantId, record.sessionId]);
+        tombstone.onsuccess = () => {
+          if (tombstone.result) {
+            withdrawn = true;
+            return;
+          }
+          const request = tx.objectStore(STORE_NAME).add(record);
+          request.onsuccess = () => { queueId = request.result; };
+          request.onerror = () => reject(request.error || new Error("EVIDENCE_QUEUE_WRITE_FAILED"));
+        };
+        tombstone.onerror = () => reject(tombstone.error || new Error("EVIDENCE_QUEUE_TOMBSTONE_READ_FAILED"));
+        done.then(() => {
+          if (withdrawn) reject(new Error("CONSENT_WITHDRAWN_LOCAL_TOMBSTONE"));
+          else resolve({ ...record, queueId });
+        }, reject);
       });
     },
 
@@ -153,9 +170,12 @@ export function createIndexedDbEvidenceStore(indexedDb = globalThis.indexedDB) {
       if (!tenantId) throw new Error("EVIDENCE_QUEUE_TENANT_SCOPE_REQUIRED");
       const db = await database();
       return new Promise((resolve, reject) => {
-        const tx = db.transaction(STORE_NAME, "readwrite");
+        const tx = db.transaction([STORE_NAME, TOMBSTONE_STORE_NAME], "readwrite");
         const store = tx.objectStore(STORE_NAME);
         let deleted = 0;
+        const tombstone = tx.objectStore(TOMBSTONE_STORE_NAME).put({
+          tenantId, sessionId, withdrawnAt: new Date().toISOString(),
+        });
         const request = store.index("by_tenant_session").getAllKeys([tenantId, sessionId]);
         request.onsuccess = () => {
           for (const key of request.result) {
@@ -164,6 +184,7 @@ export function createIndexedDbEvidenceStore(indexedDb = globalThis.indexedDB) {
           }
         };
         request.onerror = () => reject(request.error || new Error("EVIDENCE_QUEUE_READ_FAILED"));
+        tombstone.onerror = () => reject(tombstone.error || new Error("EVIDENCE_QUEUE_TOMBSTONE_WRITE_FAILED"));
         tx.oncomplete = () => resolve(deleted);
         tx.onabort = () => reject(tx.error || new Error("INDEXEDDB_TRANSACTION_ABORTED"));
         tx.onerror = () => reject(tx.error || new Error("INDEXEDDB_TRANSACTION_FAILED"));

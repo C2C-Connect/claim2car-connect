@@ -22,6 +22,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field, StrictBool, StrictFloat, StrictInt, StrictStr, field_validator
+from pydantic import BaseModel, Field, StrictBool, StrictInt, StrictStr
 from psycopg import ProgrammingError
 from psycopg.conninfo import conninfo_to_dict
 
@@ -41,7 +42,7 @@ from app.artifact_storage import (
 from database.capture_evidence import (
     CaptureEvidenceService, MAX_EVIDENCE_BYTES, OriginalArtifactDeletionPending,
 )
-from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL, FAOS_CAPTURE_PROTOCOL, LEGACY_CAPTURE_PROTOCOL, resolve_capture_protocol
+from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL, HISTORICAL_16_V1_CAPTURE_PROTOCOL, FAOS_CAPTURE_PROTOCOL, resolve_capture_protocol
 from app.damage_localization import zone_for_slot
 from app.vision.photo_baseline import PhotoBaselineError, analyze_photo_bytes
 from app.vehicle_intelligence.vpic import VpicClient
@@ -120,6 +121,14 @@ class ConsentRequest(BaseModel):
     class Config:
         extra = 'forbid'
 
+class ConsentQueuePurgeAckRequest(BaseModel):
+    request_id: UUID
+    browser_instance_id: UUID
+    purged_item_count: StrictInt = Field(ge=0, le=100000)
+    remaining_item_count: StrictInt = Field(ge=0, le=0)
+    class Config:
+        extra = 'forbid'
+
 class VehicleReferenceRequest(BaseModel):
     request_id: UUID
     vin: StrictStr = Field(min_length=17, max_length=17)
@@ -190,6 +199,7 @@ class HumanReviewRequest(BaseModel):
     class Config:
         extra = 'forbid'
 
+
 class DamageFindingRequest(BaseModel):
     finding_id: StrictStr = Field(min_length=1, max_length=64)
     component: StrictStr = Field(min_length=1, max_length=128)
@@ -198,6 +208,7 @@ class DamageFindingRequest(BaseModel):
     observation: StrictStr = Field(min_length=1, max_length=1200)
     evidence_artifact_id: UUID
     bbox_normalized: tuple[StrictInt | StrictFloat, StrictInt | StrictFloat, StrictInt | StrictFloat, StrictInt | StrictFloat]
+    bbox_normalized: tuple[float, float, float, float]
     status: Literal["CONFIRMED_BY_REVIEWER", "PROVISIONAL", "INCONCLUSIVE", "REJECTED"] = "PROVISIONAL"
     limitations: StrictStr = Field(default="", max_length=1200)
     class Config:
@@ -208,6 +219,9 @@ class CameraAngleRequest(BaseModel):
     yaw_degrees: StrictInt | StrictFloat | None = Field(default=None, ge=-360, le=360)
     pitch_degrees: StrictInt | StrictFloat | None = Field(default=None, ge=-360, le=360)
     roll_degrees: StrictInt | StrictFloat | None = Field(default=None, ge=-360, le=360)
+    yaw_degrees: float | None = Field(default=None, ge=-360, le=360)
+    pitch_degrees: float | None = Field(default=None, ge=-360, le=360)
+    roll_degrees: float | None = Field(default=None, ge=-360, le=360)
     class Config:
         extra = "forbid"
 
@@ -227,6 +241,8 @@ class RepairEstimateLineRequest(BaseModel):
 
     unit: StrictStr = Field(min_length=1, max_length=24)
     unit_price_cents: StrictInt = Field(ge=0, le=1000000000)
+    unit: StrictStr = Field(min_length=1, max_length=24)
+    unit_price_cents: int = Field(ge=0, le=1000000000)
     source_name: StrictStr = Field(min_length=1, max_length=120)
     source_reference: StrictStr = Field(min_length=1, max_length=160)
     effective_date: StrictStr = Field(min_length=10, max_length=10)
@@ -416,13 +432,13 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
     @api.get('/v1/capture-protocols')
     def capture_protocol_registry(authorization: str = Depends(authorize)):
         protocols = []
-        for version in (DEFAULT_CAPTURE_PROTOCOL, FAOS_CAPTURE_PROTOCOL, LEGACY_CAPTURE_PROTOCOL):
+        for version in (DEFAULT_CAPTURE_PROTOCOL, HISTORICAL_16_V1_CAPTURE_PROTOCOL, FAOS_CAPTURE_PROTOCOL):
             definition = resolve_capture_protocol(version)
             protocols.append({
                 "version": definition.version,
                 "status": definition.status,
-                "selectable_for_new_sessions": True,
-                "capture_enabled": definition.status == "implemented",
+                "selectable_for_new_sessions": version == DEFAULT_CAPTURE_PROTOCOL,
+                "capture_enabled": version == DEFAULT_CAPTURE_PROTOCOL,
                 "required_slots": list(definition.slots),
                 "slot_descriptions": definition.descriptions,
             })
@@ -508,6 +524,8 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
 
     @api.post('/v1/claim-cases')
     def create_claim_case(body: ClaimCaseRequest, authorization: str = Depends(authorize)):
+        if body.capture_protocol_version != DEFAULT_CAPTURE_PROTOCOL:
+            _fail(422, 'CAPTURE_PROTOCOL_NOT_APPROVED_FOR_NEW_GAVEL_SESSION')
         if claim_cases is None:
             _fail(503, 'CLAIM_CASE_STORAGE_UNAVAILABLE')
         return invoke_claim(claim_cases.create, authorization,
@@ -607,6 +625,18 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
             return invoke_evidence(evidence.record_consent, authorization, session_id,
                                    request_id=body.request_id, accepted=body.accepted, scope=body.scope)
 
+        @api.post('/v1/capture-sessions/{session_id}/consent-queue-purge-ack')
+        def record_consent_queue_purge_ack(
+            session_id: UUID, body: ConsentQueuePurgeAckRequest,
+            authorization: str = Depends(authorize),
+        ):
+            return invoke_evidence(
+                evidence.record_consent_queue_purge_report, authorization, session_id,
+                request_id=body.request_id, browser_instance_id=body.browser_instance_id,
+                purged_item_count=body.purged_item_count,
+                remaining_item_count=body.remaining_item_count,
+            )
+
         @api.get('/v1/capture-sessions/{session_id}/incident-intake')
         def get_incident_intake(session_id: UUID, authorization: str = Depends(authorize)):
             if os.environ.get('C2C_INCIDENT_INTAKE_ENABLED', '').lower() != 'true':
@@ -677,7 +707,7 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
                 "mime_type": result.get("mime_type", "application/octet-stream"),
                 "mime_type_signature_verified": result.get("mime_type_signature_verified", False), "persisted": True}}
             protocol_version = next(
-                (version for version in (DEFAULT_CAPTURE_PROTOCOL, LEGACY_CAPTURE_PROTOCOL)
+                (version for version in (DEFAULT_CAPTURE_PROTOCOL, HISTORICAL_16_V1_CAPTURE_PROTOCOL, FAOS_CAPTURE_PROTOCOL)
                  if body.slot in resolve_capture_protocol(version).slots and zone_for_slot(body.slot, version)),
                 None,
             )

@@ -8,17 +8,19 @@ import tempfile
 import unittest
 from unittest.mock import patch
 import uuid
+import psycopg
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
 from app.identity import ActorBinding, AuthenticationError, Credential, CredentialResolver
 from database.capture_sessions import CaptureAuthorizationError, CaptureSessionConflict, CaptureSessionNotFound, CaptureSessionStore, CaptureStorageUnavailable
 from database.claim_cases import ClaimCaseConflict, ClaimCaseNotFound, ClaimCaseStore
 from database.financial_ledger import PersistentFinancialLedger
+from database.journal import tenant_transaction
 from backend.app.anchor.ledger import PartnerAcceptanceRecord
 from app.artifact_storage import ArtifactKey, ArtifactNotFound, OriginalByteStore
 from database.capture_evidence import CaptureEvidenceService
 from app.evidence_manifest import CANONICAL_SLOTS, LEGACY_CANONICAL_SLOTS
-from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL, FAOS_CAPTURE_PROTOCOL, LEGACY_CAPTURE_PROTOCOL, resolve_capture_protocol
+from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL, HISTORICAL_16_V1_CAPTURE_PROTOCOL, FAOS_CAPTURE_PROTOCOL, LEGACY_CAPTURE_PROTOCOL, resolve_capture_protocol
 
 class CaptureSessionIntegration(unittest.TestCase):
     def setUp(self):
@@ -158,6 +160,79 @@ class CaptureSessionIntegration(unittest.TestCase):
                 reason='Synthetic integration verification; no real claim decision.')
             self.assertEqual(review['manifest_digest'], sealed['manifest_digest'])
             self.assertNotIn('1HGCM82633A004352', str(details))
+            report_bytes = b"%PDF-1.4\\n% synthetic immutable damage assessment\\n"
+            report_request = uuid.uuid4()
+            request_digest = hashlib.sha256(b"synthetic-damage-report-request").hexdigest()
+            report_sha = hashlib.sha256(report_bytes).hexdigest()
+            report_details = service.get_review_details(self.reviewer_auth(), case.capture_session_id)
+            source = next(item for item in report_details["artifacts"] if item["artifact_id"] == first_artifact)
+            source_key = f"{self.f.tenants[0]}/{case.capture_session_id}/{first_artifact}.original"
+            from backend.app.reports.damage_assessment import DAMAGE_BOX_DISCLOSURE
+            carrier = {
+                "schema_version": "damage-assessment-carrier-v1",
+                "session_id": case.capture_session_id,
+                "capture_protocol_version": report_details["capture_protocol_version"],
+                "manifest_digest": report_details["manifest_digest"],
+                "seal_event_id": report_details["seal_event_id"],
+                "evidence_images": [{
+                    "artifact_id": first_artifact, "slot_id": source["slot"],
+                    "storage_key": source_key, "sha256": source["sha256"],
+                    "registered_at": source.get("registered_at") or "NOT_RECORDED",
+                }],
+                "findings": [{
+                    "finding_id": "D-001", "slot_id": source["slot"],
+                    "bbox_normalized": {"x_min": 0.1, "y_min": 0.2, "x_max": 0.7, "y_max": 0.8},
+                    "reviewer_attribution": {
+                        "actor_id": report_details["review"]["actor_id"],
+                        "reviewed_at": report_details["review"]["reviewed_at"],
+                    },
+                    "source_image": {
+                        "artifact_id": first_artifact, "storage_key": source_key,
+                        "sha256": source["sha256"],
+                    },
+                    "bbox_disclosure": DAMAGE_BOX_DISCLOSURE,
+                }],
+                "disclosures": [DAMAGE_BOX_DISCLOSURE],
+            }
+            report_json_bytes = json.dumps(carrier, sort_keys=True, separators=(",", ":")).encode("utf-8")
+            report_json_sha = hashlib.sha256(report_json_bytes).hexdigest()
+            report = service.record_damage_assessment_report(
+                self.reviewer_auth(), case.capture_session_id,
+                request_id=report_request, pdf_bytes=report_bytes,
+                report_sha256=report_sha, report_json_bytes=report_json_bytes,
+                report_json_sha256=report_json_sha, report_revision=1,
+                finding_ids=["D-001"], estimate_total_cents=18750,
+                request_payload_sha256=request_digest,
+            )
+            self.assertEqual(report["manifest_digest"], sealed["manifest_digest"])
+            self.assertEqual(report["seal_event_id"], root[0])
+            self.assertEqual(report["report_revision"], 1)
+            self.assertFalse(report["replayed"])
+            retry = service.record_damage_assessment_report(
+                self.reviewer_auth(), case.capture_session_id,
+                request_id=report_request, pdf_bytes=report_bytes,
+                report_sha256=report_sha, report_json_bytes=report_json_bytes,
+                report_json_sha256=report_json_sha, report_revision=1,
+                finding_ids=["D-001"], estimate_total_cents=18750,
+                request_payload_sha256=request_digest,
+            )
+            self.assertTrue(retry["replayed"])
+            retrieved = service.retrieve_damage_assessment_report(
+                self.reviewer_auth(), case.capture_session_id, report["report_artifact_id"],
+            )
+            self.assertEqual(retrieved["pdf_bytes"], report_bytes)
+            self.assertEqual(retrieved["json_bytes"], report_json_bytes)
+            self.assertEqual(retrieved["metadata"]["report_sha256"], report_sha)
+            self.assertEqual(retrieved["metadata"]["report_json_sha256"], report_json_sha)
+            withdrawn = service.record_consent(
+                self.owner_auth(), case.capture_session_id,
+                request_id=uuid.uuid4(), accepted=False, scope="capture_review",
+            )
+            self.assertEqual(withdrawn["deleted_original_artifacts"], len(originals) + 2)
+            with self.assertRaises(CaptureSessionConflict):
+                service.retrieve_damage_assessment_report(
+                    self.reviewer_auth(), case.capture_session_id, report["report_artifact_id"],
+                )
         persisted = self.store.get(self.auth(), case.capture_session_id)
         self.assertEqual((persisted.scope, persisted.claim_id, persisted.owner_actor_id),
                          ('persistent-claim-case', claim_id, 'claim-owner-0'))
@@ -340,11 +415,13 @@ class CaptureSessionIntegration(unittest.TestCase):
         with self.assertRaisesRegex(CaptureStorageUnavailable,'^CAPTURE_STORAGE_UNAVAILABLE$'):
             store.create(self.auth(),self.key)
 
-    def test_protocol_registry_exposes_v1_v2_and_legacy_protocols_as_executable(self):
+    def test_protocol_registry_exposes_frozen_default_and_historical_versions(self):
         default = resolve_capture_protocol(DEFAULT_CAPTURE_PROTOCOL)
+        historical = resolve_capture_protocol(HISTORICAL_16_V1_CAPTURE_PROTOCOL)
         legacy = resolve_capture_protocol(LEGACY_CAPTURE_PROTOCOL)
-        self.assertEqual((default.status, len(default.slots)), ("implemented", 16))
+        self.assertEqual((default.status, len(default.slots)), ("implemented", 12))
         self.assertEqual((legacy.status, len(legacy.slots)), ("implemented", 12))
+        self.assertEqual((historical.status, len(historical.slots)), ("implemented", 16))
         faos=resolve_capture_protocol(FAOS_CAPTURE_PROTOCOL)
         self.assertEqual((faos.status,len(faos.slots)),("implemented",16))
         self.assertEqual(faos.slots[8],"08_front_left_structural")
@@ -355,18 +432,18 @@ class CaptureSessionIntegration(unittest.TestCase):
                                 capture_protocol_version=DEFAULT_CAPTURE_PROTOCOL)
         with self.assertRaisesRegex(ClaimCaseConflict, "CAPTURE_PROTOCOL_VERSION_MISMATCH"):
             self.claim_cases.create(self.auth(), claim_id=claim_id, request_id=request_id,
-                                    capture_protocol_version=LEGACY_CAPTURE_PROTOCOL)
+                                    capture_protocol_version=HISTORICAL_16_V1_CAPTURE_PROTOCOL)
     def test_capture_protocol_is_immutable_and_retry_must_match(self):
         created = self.store.create(self.auth(), self.key, protocol_version=DEFAULT_CAPTURE_PROTOCOL)
         self.assertEqual(created.capture_protocol_version, DEFAULT_CAPTURE_PROTOCOL)
         with self.assertRaisesRegex(CaptureSessionConflict, "CAPTURE_PROTOCOL_VERSION_MISMATCH"):
-            self.store.create(self.auth(), self.key, protocol_version=LEGACY_CAPTURE_PROTOCOL)
+            self.store.create(self.auth(), self.key, protocol_version=HISTORICAL_16_V1_CAPTURE_PROTOCOL)
         self.assertEqual(self.store.get(self.auth(), self.key).capture_protocol_version, DEFAULT_CAPTURE_PROTOCOL)
         self.assertEqual(self.f.seed.execute(
             "SELECT capture_protocol_version FROM faos.sessions WHERE tenant_id=%s AND session_id=%s",
             (self.f.tenants[0], self.key)).fetchone()[0], DEFAULT_CAPTURE_PROTOCOL)
 
-    def test_default_16_protocol_rejects_legacy_12_slot_identifiers(self):
+    def test_frozen_12_v1_default_accepts_canonical_slot_identifiers(self):
         claim = self.claim_cases.create(self.auth(), claim_id=str(uuid.uuid4()), request_id=str(uuid.uuid4()))
         with tempfile.TemporaryDirectory() as root:
             service = CaptureEvidenceService(self.store, OriginalByteStore(root), 'P'*43)
@@ -378,12 +455,12 @@ class CaptureSessionIntegration(unittest.TestCase):
             self.assertEqual(readiness["capture_protocol_version"], DEFAULT_CAPTURE_PROTOCOL)
             self.assertEqual(readiness["capture_protocol_status"], "implemented")
             self.assertTrue(readiness["capture_allowed"])
-            raw = b"must-not-be-registered"
-            with self.assertRaisesRegex(ValueError, "INVALID_CAPTURE_SLOT"):
-                service.register_artifact(self.auth(), claim.capture_session_id,
-                    request_id=uuid.uuid4(), artifact_id=uuid.uuid4(), slot=LEGACY_CANONICAL_SLOTS[0],
-                    payload_base64=base64.b64encode(raw).decode("ascii"),
-                    sha256_hex=hashlib.sha256(raw).hexdigest())
+            raw = b"synthetic-canonical-12-v1-artifact"
+            registered = service.register_artifact(self.auth(), claim.capture_session_id,
+                request_id=uuid.uuid4(), artifact_id=uuid.uuid4(), slot=LEGACY_CANONICAL_SLOTS[0],
+                payload_base64=base64.b64encode(raw).decode("ascii"),
+                sha256_hex=hashlib.sha256(raw).hexdigest())
+            self.assertEqual(registered["slot"], LEGACY_CANONICAL_SLOTS[0])
 
     def test_financial_ledger_persists_retries_reversals_and_verified_export(self):
         self.store.create(self.auth(),self.key)
@@ -470,14 +547,17 @@ class CaptureSessionIntegration(unittest.TestCase):
                 (self.f.tenants[0],claim_id)).fetchone())
 
 
-    def test_faos_16_v2_claim_case_protocol_is_persisted_immutably(self):
-        claim_id,request_id=str(uuid.uuid4()),str(uuid.uuid4())
-        case=self.claim_cases.create(self.auth(),claim_id=claim_id,request_id=request_id,capture_protocol_version=FAOS_CAPTURE_PROTOCOL)
-        self.assertEqual(self.store.get(self.auth(),case.capture_session_id).capture_protocol_version,FAOS_CAPTURE_PROTOCOL)
-        retry=self.claim_cases.create(self.auth(),claim_id=claim_id,request_id=request_id,capture_protocol_version=FAOS_CAPTURE_PROTOCOL)
-        self.assertFalse(retry.created)
-        with self.assertRaisesRegex(ClaimCaseConflict,"CAPTURE_PROTOCOL_VERSION_MISMATCH"):
-            self.claim_cases.create(self.auth(),claim_id=claim_id,request_id=request_id,capture_protocol_version=DEFAULT_CAPTURE_PROTOCOL)
+    def test_faos_16_v2_is_not_enabled_for_new_gavel_claim_cases(self):
+        tenant = self.f.tenants[0]
+        with tenant_transaction(self.f.connections[0], tenant):
+            with self.assertRaises(psycopg.errors.RaiseException) as raised:
+                self.f.connections[0].execute(
+                    "SELECT faos.create_claim_case(%s::uuid,%s::uuid,%s::uuid,%s::text,%s::text,%s::text)",
+                    (tenant, str(uuid.uuid4()), str(uuid.uuid4()), "capture-actor-0",
+                     "historical-protocol-attempt-" + uuid.uuid4().hex, FAOS_CAPTURE_PROTOCOL),
+                )
+        self.assertEqual(raised.exception.diag.message_primary,
+                         "CAPTURE_PROTOCOL_NOT_APPROVED_FOR_NEW_GAVEL_SESSION")
 
 
     def test_capture_readiness_fails_closed_when_persisted_event_hash_is_tampered(self):

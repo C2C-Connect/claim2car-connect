@@ -155,14 +155,16 @@ Explicitly not implied by M1:
 A demo can show a compelling, narrow workflow before all 14 product gates are complete. A live
 operational pilot cannot quietly inherit that same incomplete status.
 
-## 5. Settlement and pilot rules retained from the documented pilot brief
+## 5. Current owner-approved commercial model
 
-- Dealer acquisition fee: **flat $375**, due upon close of the qualified acquisition (plan v1.3, D-01 — supersedes the prior $375–$425 range and the earlier $175 figure). Not due merely for receiving a packet or expressing interest.
-- Repair-shop fee: **flat $275** (owner decision 2026-11-06; supersedes the $250 auction floor).
-- Operator payout: $110 amount carried forward; **trigger, eligibility, and ledger treatment remain an open decision** (plan v1.3, D-04) — no payout logic until approved. Separately confirmed: the shop's recorded acceptance of the vehicle authorizes tow dispatch to that shop, and the tow driver is then routed to deliver the vehicle there.
-- Pass: $0, not recycled. Owner cash: none (permanently excluded per legal counsel). Expire: no charge or payout unless a separately approved business rule explicitly says otherwise.
-- Payment-provider credentials and live financial integrations remain disabled until separately approved and validated.
-- No live settlement is activated merely because a screen displays "Accepted."
+- Dealer fee: **$375 per accepted and delivered dealer lead**.
+- Repair-shop fee: **$275 per accepted and delivered repair-shop lead**.
+- Towing operation: **$100 total per completed towing operation**, split $50 to the tow-truck driver and $50 to the tow company.
+- Tow-company Pay to Play: the tow company/operator keeps a payment method on file and is charged when the vehicle is delivered to its destination.
+- Accident-involved vehicle owners, drivers/claimants and other accident participants receive **no payment, gift card, referral reward, rebate or other incentive** for consent, capture, referral or participation. The $50 tow-driver allocation is compensation for completed towing work, not an accident-participant incentive.
+- A Pass does not create a fee or payout. Expiration does not create a charge or payout unless a separately approved rule says otherwise.
+- The internal commercial obligation, invoice, provider authorization/charge, driver/company allocation, settlement, reversal/refund and reconciliation are distinct states. A recorded delivery or acceptance is not proof that a provider payment succeeded.
+- Payment-provider credentials and live financial integrations remain disabled until separately approved and validated. No live settlement is activated merely because a screen displays "Accepted".
 
 ## 6. Definition of product acceptance
 

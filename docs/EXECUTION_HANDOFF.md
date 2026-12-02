@@ -1,6 +1,27 @@
-# Current governing calibration — 27 November 2026
+# Current owner decisions and execution checkpoint — 1 December 2026
 
-> **Authority notice:** This is the current project calibration. Older dated checkpoints and “next task” statements below this notice are retained as history only. They are not active instructions where they conflict with this notice, the Foundational Vision & Technical White Paper, the M1 acceptance matrix and draft registry in PR #187, or a newer exact-head verified checkpoint.
+> **Binding owner decisions:** [Founder Decision Register](FOUNDER_DECISIONS_2026-12-01.md). It supersedes conflicting historical commercial, device, and capture-protocol statements below.
+
+- **Canonical repository:** C2C-Connect/claim2car-connect; active branch: main.
+- **Current code baseline:** f56e74c767e4290ba31bf80506c49a201298c0a8, squash-merged PR #208; PR #209 is documentation-only.
+- **Current commercial model:** dealer $375 per accepted/delivered lead; repair shop $275 per accepted/delivered lead; towing operation $100 total, split $50 driver / $50 tow company. Tow company/operator keeps a payment method on file; Pay to Play charge occurs at vehicle delivery.
+- **Accident-participant compensation:** prohibited at every amount and in every form.
+- **Device policy:** company-issued 11-inch iPad Pro with LiDAR; BYOD is not permitted.
+- **Gavel capture baseline:** frozen claims2car-12-v1. PR #206 aligns the 12-slot contract across the API, backend, frontends, manifests, and reviewer path. New Gavel claim cases cannot select 16-v1/16-v2; historical session readback remains supported.
+- **Latest code repair:** PR #208 adds the IndexedDB v3 tenant/session withdrawal tombstone, atomic local queue purge, stale-tab requeue rejection, and authenticated append-only `CONSENT_INACTIVE_QUEUE_PURGE_REPORTED` event. All 13 PR-head workflows passed; the full suite passed; DB authority passed 421/421 counted tests and 14/14 gates; Chromium verified tombstone persistence across reload. The event is a client report for one browser instance, not proof of global or cross-device erasure.
+- **Protocol baseline:** PR #206 remains the merged 12-v1 convergence and safe-default change. PR #204 estimate parsing fix remains merged with 21/21 checks passed.
+- **Release truth:** M1 remains NOT ACCEPTED. No physical-device/MDM field qualification, persistent integrated staging deployment, backup/PITR restore acceptance, or complete disconnected-device acknowledgement is established. Do not use real participant evidence or activate live payment/dispatch until their release prerequisites are satisfied.
+- **Next engineering focus:** server-side deletion outbox retry/alerting, backup/PITR retention and witnessed restore, original-byte recovery verification, device/MDM enrollment and disconnected-device completeness, then controlled end-to-end M1 acceptance evidence.
+
+PR #208 was squash-merged to main as f56e74c767e4290ba31bf80506c49a201298c0a8. No separate post-merge workflow run was surfaced; all 13 exact PR-head workflows passed. Synthetic CI is not field qualification.
+
+Older dated checkpoints and “next task” statements below are historical unless reaffirmed by this current checkpoint or the Founder Decision Register.
+
+---
+
+# Historical governing calibration — 27 November 2026 (superseded)
+
+> **Historical authority notice:** This 27 November calibration is retained for audit history only. It is superseded by the 1 December 2026 Founder Decision Register and current execution checkpoint above.
 
 - **Canonical product repository:** `C2C-Connect/claim2car-connect`; `main` is the only active product line. Historical/prototype repositories and branches are reference material, not alternate sources of truth.
 - **Product:** a controlled evidence acquisition and substantiation platform for the accident-response ecosystem. Its differentiator is traceability from original observation through measurement and inference to an authorized decision.
@@ -14,8 +35,8 @@
 - **PR #196:** open/draft at exact head `5b6560082d509c597b1cce68f99c1781a10b80dc`; all 13 workflow types passed, including the full suite and authority cutover. It adds a durable deletion outbox and receipts for registered originals; retry is owner-triggered. Derivative/report cleanup, backup/PITR, offline-device acknowledgements, legal holds, encryption and recovery remain open.
 - **Other active PRs:** #186 is open against an earlier base and needs rebase; #187 M1 registry and #194 audit remain draft proposals; #188 is an infrastructure proposal only. PR #185 is recorded merged to main as `590724597a65395ece225128b40ec48fa6ece34b`; its candidate head had 13/13 workflow types and DB-01–DB-14 14/14 technical PASS (408/408 counted DB tests). Post-merge exact-main verification is still required. PR #195 is open/draft with Evidence Measurement and Substantiation Contract v1.0.0; its recorded exact head `934f7cca7ff9d145d2a187f444c9bbcc4422c0f8` had 13/13 workflow types, 1,082 full-suite passes, 7 skips, 218 subtests, and DB authority 415/415 with 14/14 technical gates. This is contract validation, not sensor/metrology/model validation. PR #196 contains a consent-deletion retry fix; exact corrected-head verification remains pending. PR #186 report work is stale/stacked and must be rebased before use. PR #187 narrows M1 acceptance. PR #194 is a source-level audit checkpoint. PR #188 is an OCI proposal only.
 - **Release truth:** M1 is not accepted; no physical-device field qualification, persistent integrated staging deployment, real participant evidence, live payment, or dispatch activation is established. Do not claim otherwise.
-- **Device decision:** exact iPad baseline and whether LiDAR is an M1 requirement remain unresolved pending device-specific qualification. Standardized managed fleet is the intended operating model; hardware capability is not assumed from marketing specifications.
-- **Commercial planning:** dealer fee $375 on qualified close; shop fee $275 on recorded acceptance per current planning documents; operator amount $110 carried forward but payout trigger/eligibility/ledger remain unresolved; owner cash incentive is excluded. No live payment or payout logic until its release and contract gates pass.
+- **Device policy:** company-issued 11-inch iPad Pro with LiDAR only; BYOD is prohibited. Physical-device/MDM qualification remains open.
+- **Commercial model:** dealer $375 and repair shop $275 per accepted/delivered lead; towing operation $100 total split $50 driver/$50 tow company; tow-company Pay to Play charge occurs upon vehicle delivery to destination. No individual accident-participant incentive. Ledger/provider execution remains release-gated; no live payment activation.
 - **Claims discipline:** no “legally conclusive,” “tamper-proof,” automatic admissibility, universal sub-centimeter accuracy, validated physics/AI verdict, guaranteed financial outcome, or zero-liability claims. Integrity, provenance, authenticity, reliability and sufficiency remain distinct.
 - **Execution rule:** implement working product slices; tests verify functionality. Report exact commit, tests, pass/fail, incomplete items, deployment and operational status. Never equate a green CI run with field qualification, acceptance or deployment.
 
@@ -220,7 +241,7 @@ For each increment:
 - Evidence provenance, accuracy, uncertainty, consent, tenant boundaries, auditability, and accountability are core.
 - Capture protocol: new 16-v1 contract while maintaining explicit legacy 12-v1 interpretability; version fixed per session. Implement and validate exact views/order, conditional exceptions, retry/quality, actor/session/VIN/timestamp, resume, package, and reviewer path.
 - Separate capture/evidence, consent, QA, partner/dealer engagement, and financial lifecycle state machines with tenant/actor/version/reason/timestamp/idempotency/audit.
-- Payment progression: sandbox only until authorized live activation. Current shop fee $275, dealer acquisition fee $375, operator amount $110 (eligibility/trigger ledger rules require the current canonical product/legal record); no owner cash incentive. Avoid contradicting canonical policy.
+- Payment progression: sandbox only until separately authorized live activation. Approved terms are dealer $375 per accepted/delivered lead, repair shop $275 per accepted/delivered lead, and $100 total towing-operation allocation split $50/$50; Pay to Play is charged at vehicle delivery. Internal obligations, provider charge confirmation, payouts and reconciliation remain distinct.
 - DARCI/AI provides explainable, bounded triage, not unsupported facts or consequential decisions.
 - Do not claim hashing/signatures/Merkle/blockchain or admissibility beyond exact implementation and evidence.
 

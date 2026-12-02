@@ -86,6 +86,15 @@
       async purge() {
         return queue.deleteSession(sessionId,{tenantId});
       },
+      async requeueAfterPurge() {
+        try {
+          await queue.queueFile({sessionId,tenantId,actorId,slot:"front",keyMaterial,
+            file:new File(["stale-tab-original"],"stale.jpg",{type:"image/jpeg"})});
+          return {accepted:true,error:null};
+        } catch (error) {
+          return {accepted:false,error:error.message};
+        }
+      },
     });
     document.getElementById("status").textContent = "Ready";
   </script>
@@ -121,6 +130,13 @@
           return {result,attempted};
         },
         async purge(){return queue.deleteSession(sessionId,{tenantId});},
+        async requeueAfterPurge(){
+          try {
+            await queue.queueFile({sessionId,tenantId,actorId,slot:"00_front_exterior",keyMaterial,
+              file:new File(["stale-tab-original"],"stale.jpg",{type:"image/jpeg"})});
+            return {accepted:true,error:null};
+          } catch(error) { return {accepted:false,error:error.message}; }
+        },
         async raw(){return store.list(sessionId,{tenantId,actorId,includeBytes:true});},
         async tamperSlot(queueId,slot){
           const records=await store.list(sessionId,{tenantId,actorId,includeBytes:true});
