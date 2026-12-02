@@ -1,4 +1,4 @@
-"""Regression tests for strict 0017-0035 inventory and DB-01/DB-02 acceptance diagnostics."""
+"""Regression tests for strict 0017-0036 inventory and DB-01/DB-02 acceptance diagnostics."""
 import unittest
 
 from scripts.database_authority_diagnostics import validate_authority_migration_inventory
@@ -30,6 +30,7 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
             '0033_damage_assessment_report_and_deletion.sql',
             '0034_gavel_12_v1_default.sql',
             '0035_consent_withdrawal_queue_ack.sql',
+            '0036_consent_deletion_worker.sql',
         ]))
 
     def test_requires_event_contract_parity_migration(self):
