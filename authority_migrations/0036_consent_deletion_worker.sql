@@ -354,10 +354,12 @@ BEGIN
 END
 $function$;
 
+GRANT CREATE ON SCHEMA faos TO faos_writer;
 ALTER FUNCTION faos.claim_original_artifact_deletions_for_owner(uuid,text,text,integer,integer) OWNER TO faos_writer;
 ALTER FUNCTION faos.claim_pending_original_artifact_deletions_for_worker(uuid,integer,integer) OWNER TO faos_writer;
 ALTER FUNCTION faos.complete_original_artifact_deletion_attempt(uuid,text,uuid,uuid,text,text) OWNER TO faos_writer;
 ALTER FUNCTION faos.append_consent_deletion_event(uuid,text,text,text,text,text) OWNER TO faos_writer;
+REVOKE CREATE ON SCHEMA faos FROM faos_writer;
 
 REVOKE ALL ON FUNCTION faos.claim_original_artifact_deletions_for_owner(uuid,text,text,integer,integer) FROM PUBLIC;
 REVOKE ALL ON FUNCTION faos.claim_pending_original_artifact_deletions_for_worker(uuid,integer,integer) FROM PUBLIC;
