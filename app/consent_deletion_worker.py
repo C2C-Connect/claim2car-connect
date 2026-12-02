@@ -80,6 +80,7 @@ class ConsentDeletionWorker:
                        has_table_privilege(session_user, 'faos.original_artifact_deletion_outbox', 'UPDATE'),
                        has_table_privilege(session_user, 'faos.original_artifact_deletion_outbox', 'DELETE'),
                        has_table_privilege(session_user, 'faos.events', 'SELECT'),
+                       has_table_privilege(session_user, 'faos.events', 'REFERENCES'),
                        has_table_privilege(session_user, 'faos.events', 'INSERT'),
                        has_table_privilege(session_user, 'faos.events', 'UPDATE'),
                        has_table_privilege(session_user, 'faos.events', 'DELETE')
@@ -92,7 +93,7 @@ class ConsentDeletionWorker:
         (
             user, superuser, bypass_rls, worker_member, bound_tenant,
             can_select, can_insert, can_update, can_delete,
-            can_read_events, can_write_events, can_update_events, can_delete_events,
+            can_read_events, can_reference_events, can_write_events, can_update_events, can_delete_events,
         ) = row
         if (
             superuser
@@ -104,6 +105,7 @@ class ConsentDeletionWorker:
             or can_update
             or can_delete
             or not can_read_events
+            or not can_reference_events
             or can_write_events
             or can_update_events
             or can_delete_events
