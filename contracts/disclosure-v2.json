@@ -1,0 +1,34 @@
+{
+  "schema_version": "0.2",
+  "disclosure_version": "disclosure-v2",
+  "status": "draft_pending_legal_review",
+  "intended_use": "controlled_synthetic_testing_only",
+  "scope": "capture_review",
+  "title": "Vehicle Evidence Capture and Human Review Disclosure",
+  "purpose": "This controlled workflow records vehicle-condition evidence for an incident file and permits an authorized human reviewer to examine that evidence. It does not determine fault, insurance coverage, fraud, repair cost, or total-loss status.",
+  "data_collected": [
+    "The frozen 12-v1 capture slots: VIN and vehicle-document images, exterior vehicle views, front-interior imagery, and undercarriage/engine imagery.",
+    "Original image bytes and their content type, byte size, SHA-256 digest, capture-session identifier, capture timestamp, and available device metadata.",
+    "Consent state, disclosure version, authorized scope, authenticated actor and tenant identifiers, and an audit record of relevant actions."
+  ],
+  "authorized_access": [
+    "The authorized operator responsible for the capture session.",
+    "An authorized human reviewer within the responsible tenant.",
+    "The consenting owner, to the extent the application provides owner access to the session."
+  ],
+  "sharing_and_automation": [
+    "For this Gavel controlled capture-to-review milestone, evidence is not automatically sent to insurers, repair shops, dealerships, carriers, tow providers, or other third parties.",
+    "Any future external sharing requires separately approved recipients, purpose-specific consent, legal review, and an auditable release action.",
+    "No automated fault, fraud, coverage, repair-cost, or total-loss decision is made from this capture workflow."
+  ],
+  "voluntary_participation": [
+    "Participation is voluntary. The owner may decline or stop the capture process.",
+    "The owner may withdraw consent. A withdrawal starts the original-evidence deletion workflow; if deletion cannot complete immediately, the request remains pending and must be retried and reconciled.",
+    "No payment, gift card, incentive, referral reward, or other compensation is offered to an accident-involved person."
+  ],
+  "integrity_and_limitations": [
+    "The system stores original image bytes and records SHA-256 digests and audit events to support later byte-integrity verification.",
+    "A matching digest establishes byte consistency only. It does not, by itself, prove when, where, or by whom an image was created, nor does it establish legal admissibility."
+  ],
+  "legal_status_notice": "DRAFT PENDING LEGAL REVIEW. This version is for synthetic controlled testing only and is not approved for real participant use. Production use requires counsel review and approval of the disclosure, retention schedule, withdrawal process, and recipient permissions."
+}
