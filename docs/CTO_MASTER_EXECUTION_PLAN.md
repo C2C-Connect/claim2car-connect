@@ -325,13 +325,13 @@ Reference target: Apple iPad Pro 11-inch M5, 512GB, Wi-Fi + Cellular; purchase i
 7. Test real routes with operators; synthetic Houston grid is not live routing proof.
 
 ### 5D — Payment and ledger
-1. Resolve $110 operator payout policy before implementing any obligation.
-2. Confirm payer/payee, eligibility, trigger, split, accounting, reversals, disputes, and reconciliation.
-3. Define dealer/shop obligations and payment lifecycle.
-4. Implement auditable ledger, integer minor units, idempotency, retries, uncertain-result handling, and reconciliation.
-5. Integrate provider only after authorization; test sandbox.
-6. Obtain legal/financial approval before live collection or settlement.
-7. Owner cash incentive remains prohibited.
+1. Apply the current owner-approved model: dealer $375 per accepted/delivered lead; repair shop $275 per accepted/delivered lead; towing operation $100 total per completed tow, split $50 to the driver and $50 to the tow company.
+2. Charge the tow-company/operator Pay to Play payment method upon vehicle delivery to its destination; distinguish the internal obligation from provider authorization, charge confirmation and reconciliation.
+3. Derive dealer/shop obligations from authoritative accepted-and-delivered events, with explicit idempotency, invoice, refund, dispute and reversal semantics.
+4. Use integer minor units, transactional ledger writes, retries, uncertain-result handling and reconciliation.
+5. Keep provider integration sandbox-only until separate legal, financial, security and release authorization.
+6. No cash, gift card, referral reward or other compensation to accident-involved participants. The tow-driver allocation is compensation for completed towing work, not accident participation.
+7. The 2026-12-01 Founder Decision Register supersedes the historical v1.3 D-01/D-02/D-04 trigger and $110 carry-forward entries.
 
 ### 5E — Carrier integration
 1. Obtain actual carrier schemas and partner requirements.
