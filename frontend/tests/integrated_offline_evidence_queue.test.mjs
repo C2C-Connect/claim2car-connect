@@ -19,7 +19,7 @@ assert.ok(canonicalQueueSource.includes("One-time migration for records written 
 assert.ok(canonicalQueueSource.includes("withdrawn_sessions"));
 assert.ok(canonicalQueueSource.includes("CONSENT_WITHDRAWN_LOCAL_TOMBSTONE"));
 assert.ok(canonicalAppSource.includes("consent-withdrawal-queue-ack"));
-assert.ok(canonicalAppSource.includes("CLIENT_REPORTED"));
+assert.ok(canonicalAppSource.includes("acknowledgement_status"));
 assert.ok(canonicalAppSource.includes("evidenceQueue.syncSession"));
 assert.ok(canonicalAppSource.includes("keyMaterial:token"));
 assert.ok(canonicalHtml.includes("AES-GCM encrypted in IndexedDB"));
