@@ -88,7 +88,7 @@ class ConsentDeletionWorkerIntegration(unittest.TestCase):
         self.f.admin.execute(
             sql.SQL("GRANT faos_deletion_worker TO {}").format(sql.Identifier(role))
         )
-        self.f.admin.execute(
+        self.f.seed.execute(
             """
             INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id,enabled)
             SELECT oid,rolname,%s::uuid,true FROM pg_roles WHERE rolname=%s
@@ -160,7 +160,7 @@ class ConsentDeletionWorkerIntegration(unittest.TestCase):
     def test_worker_retries_pending_deletion_and_records_append_only_events(self):
         byte_store = self._make_store()
         session_id, artifact_id, key = self._create_withdrawn_artifact(0, byte_store, fail_owner_delete=True)
-        self.f.admin.execute(
+        self.f.seed.execute(
             """
             UPDATE faos.original_artifact_deletion_outbox
                SET next_attempt_at=clock_timestamp()-interval '1 second'
@@ -176,7 +176,7 @@ class ConsentDeletionWorkerIntegration(unittest.TestCase):
         with self.assertRaises(ArtifactNotFound):
             byte_store.get(key, expected_sha256=hashlib.sha256(b"synthetic-consent-deletion-worker-artifact").hexdigest())
 
-        row = self.f.admin.execute(
+        row = self.f.seed.execute(
             """
             SELECT status,attempt_count,lease_token,lease_expires_at
               FROM faos.original_artifact_deletion_outbox
@@ -189,7 +189,7 @@ class ConsentDeletionWorkerIntegration(unittest.TestCase):
         self.assertIsNone(row[2])
         self.assertIsNone(row[3])
 
-        rows = self.f.admin.execute(
+        rows = self.f.seed.execute(
             """
             SELECT session_id,event_id,sequence,kind,actor,occurred_at,reason,payload_json,schema_version
               FROM faos.events WHERE tenant_id=%s::uuid AND session_id=%s ORDER BY sequence
@@ -268,7 +268,7 @@ class ConsentDeletionWorkerIntegration(unittest.TestCase):
         self.assertEqual(summary["claimed"], 1)
         self.assertEqual(summary["retry_scheduled"], 1)
         self.assertEqual(summary["attention_required"], 1)
-        row = self.f.admin.execute(
+        row = self.f.seed.execute(
             """
             SELECT status,attempt_count,next_attempt_at,attention_required_at,last_error_code
               FROM faos.original_artifact_deletion_outbox
@@ -303,11 +303,11 @@ class ConsentDeletionWorkerIntegration(unittest.TestCase):
         worker0 = self._make_worker(0, store0)
         worker1 = self._make_worker(1, store1)
         self.assertEqual(worker0.run_once()["deleted"], 1)
-        status0 = self.f.admin.execute(
+        status0 = self.f.seed.execute(
             "SELECT status FROM faos.original_artifact_deletion_outbox WHERE tenant_id=%s::uuid AND session_id=%s",
             (self.f.tenants[0], session0),
         ).fetchone()[0]
-        status1 = self.f.admin.execute(
+        status1 = self.f.seed.execute(
             "SELECT status FROM faos.original_artifact_deletion_outbox WHERE tenant_id=%s::uuid AND session_id=%s",
             (self.f.tenants[1], session1),
         ).fetchone()[0]
