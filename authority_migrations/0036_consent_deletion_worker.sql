@@ -92,7 +92,7 @@ BEGIN
        AND d.session_id=p_session
        AND d.requested_by=p_owner
        AND d.status='PENDING'
-       AND d.next_attempt_at<=clock_timestamp()
+       -- Explicit owner retry may bypass background backoff, but never an active lease.
        AND (d.lease_expires_at IS NULL OR d.lease_expires_at<=clock_timestamp())
        AND EXISTS (
          SELECT 1 FROM faos.events w
