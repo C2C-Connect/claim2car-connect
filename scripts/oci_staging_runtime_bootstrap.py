@@ -36,19 +36,22 @@ def main():
    token=secrets.token_urlsafe(32); tokens.append(f"{role}: {token}")
    creds.append({"actor_id":"staging-"+role,"tenant_id":tenant,"database_role":"faos_app","token_sha256":hashlib.sha256(token.encode()).hexdigest(),"expires_at":int(time.time())+180*86400,"enabled":True,"actor_role":role})
   dsn=lambda u,p:f"postgresql://{u}:{p}@claim2car-db:5432/claim2car"
-  cfg={"health_database_url":dsn("faos_app",app),"dsn_by_role":{"faos_app":dsn("faos_app",app)},"credentials":creds}
+  cfg={"health_database_url":dsn("c2c_app",app),"dsn_by_role":{"c2c_app":dsn("c2c_app",app)},"credentials":creds}
   write(root/"capture-runtime.json",json.dumps(cfg,indent=2)+"\n")
   if os.geteuid()==0: os.chown(root/"capture-runtime.json",0,10001)
   os.chmod(root/"capture-runtime.json",0o640)
   write(root/"postgres-init.sql",textwrap.dedent(f"""
  CREATE ROLE faos_migrator LOGIN PASSWORD {lit(mig)};
- CREATE ROLE faos_app LOGIN PASSWORD {lit(app)};
+ CREATE ROLE faos_app NOLOGIN;
+ CREATE ROLE c2c_app LOGIN INHERIT PASSWORD {lit(app)} NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION;
+ GRANT faos_app TO c2c_app;
  CREATE ROLE faos_fixture LOGIN PASSWORD {lit(secrets.token_hex(32))};
  CREATE ROLE faos_writer NOLOGIN;
  CREATE ROLE faos_deletion_worker NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
  CREATE ROLE c2c_deletion_worker LOGIN INHERIT PASSWORD {lit(worker)} NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION;
  GRANT faos_deletion_worker TO c2c_deletion_worker;
  CREATE DATABASE claim2car OWNER postgres;
+ GRANT CONNECT ON DATABASE claim2car TO faos_app;
  GRANT CONNECT ON DATABASE claim2car TO faos_deletion_worker;
  \\connect claim2car
  CREATE EXTENSION IF NOT EXISTS postgis;
@@ -59,15 +62,15 @@ def main():
   write(root/"seed-tenant.sql",textwrap.dedent(f"""
  INSERT INTO faos.organizations(tenant_id,name) VALUES ({lit(tenant)}::uuid,'Claim2Car synthetic staging tenant') ON CONFLICT(tenant_id) DO NOTHING;
  INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id,enabled)
- SELECT oid,rolname,{lit(tenant)}::uuid,true FROM pg_roles WHERE rolname='faos_app'
+ SELECT oid,rolname,{lit(tenant)}::uuid,true FROM pg_roles WHERE rolname='c2c_app'
  ON CONFLICT(role_oid) DO UPDATE SET enabled=EXCLUDED.enabled WHERE faos.tenant_login_bindings.role_name=EXCLUDED.role_name AND faos.tenant_login_bindings.tenant_id=EXCLUDED.tenant_id;
- DO $seed$ BEGIN IF NOT EXISTS(SELECT 1 FROM faos.tenant_login_bindings WHERE role_name='faos_app' AND tenant_id={lit(tenant)}::uuid AND enabled) THEN RAISE EXCEPTION 'STAGING_ROLE_BINDING_CONFLICT'; END IF; END $seed$;
+ DO $seed$ BEGIN IF NOT EXISTS(SELECT 1 FROM faos.tenant_login_bindings WHERE role_name='c2c_app' AND tenant_id={lit(tenant)}::uuid AND enabled) THEN RAISE EXCEPTION 'STAGING_ROLE_BINDING_CONFLICT'; END IF; END $seed$;
  INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id,enabled)
  SELECT oid,rolname,{lit(tenant)}::uuid,true FROM pg_roles WHERE rolname='c2c_deletion_worker'
  ON CONFLICT(role_oid) DO UPDATE SET enabled=EXCLUDED.enabled WHERE faos.tenant_login_bindings.role_name=EXCLUDED.role_name AND faos.tenant_login_bindings.tenant_id=EXCLUDED.tenant_id;
  DO $seed$ BEGIN IF NOT EXISTS(SELECT 1 FROM faos.tenant_login_bindings WHERE role_name='c2c_deletion_worker' AND tenant_id={lit(tenant)}::uuid AND enabled) THEN RAISE EXCEPTION 'DELETION_WORKER_ROLE_BINDING_CONFLICT'; END IF; END $seed$;
  """).lstrip())
-  env={"PG_ADMIN_PASSWORD":admin,"PG_MIGRATOR_PASSWORD":mig,"PG_APP_PASSWORD":app,"APP_DATABASE_URL":dsn("faos_app",app),"MIGRATION_DATABASE_URL":dsn("faos_migrator",mig),"C2C_INTERNAL_SERVICE_TOKEN":service,"C2C_VIN_HMAC_PEPPER":pepper,"C2C_STAGING_TENANT_ID":tenant,"SQUARE_ENVIRONMENT":"","SQUARE_SANDBOX_ACCESS_TOKEN":"","SQUARE_SANDBOX_LOCATION_ID":"","SQUARE_SANDBOX_WEBHOOK_SIGNATURE_KEY":"","SQUARE_SANDBOX_WEBHOOK_URL":""}
+  env={"PG_ADMIN_PASSWORD":admin,"PG_MIGRATOR_PASSWORD":mig,"PG_APP_PASSWORD":app,"APP_DATABASE_URL":dsn("c2c_app",app),"MIGRATION_DATABASE_URL":dsn("faos_migrator",mig),"C2C_INTERNAL_SERVICE_TOKEN":service,"C2C_VIN_HMAC_PEPPER":pepper,"C2C_STAGING_TENANT_ID":tenant,"SQUARE_ENVIRONMENT":"","SQUARE_SANDBOX_ACCESS_TOKEN":"","SQUARE_SANDBOX_LOCATION_ID":"","SQUARE_SANDBOX_WEBHOOK_SIGNATURE_KEY":"","SQUARE_SANDBOX_WEBHOOK_URL":""}
   write(root/"runtime.env","\n".join("export "+k+"="+shlex.quote(v) for k,v in env.items())+"\n")
   worker_env={"C2C_DELETION_WORKER_DATABASE_URL":dsn("c2c_deletion_worker",worker),"C2C_DELETION_WORKER_TENANT_ID":tenant,"C2C_ARTIFACT_STORAGE_ROOT":"/var/lib/claim2car/evidence","C2C_DELETION_WORKER_POLL_SECONDS":"15","C2C_DELETION_WORKER_BATCH_SIZE":"25","C2C_DELETION_WORKER_LEASE_SECONDS":"300"}
   write(root/"deletion-worker.env","\n".join("export "+k+"="+shlex.quote(v) for k,v in worker_env.items())+"\n")
