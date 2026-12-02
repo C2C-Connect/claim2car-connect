@@ -12,7 +12,6 @@ from psycopg import sql
 from psycopg.conninfo import make_conninfo
 
 from app.artifact_storage import ArtifactKey, ArtifactNotFound, ArtifactStorageUnavailable, OriginalByteStore
-from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL
 from app.domain_events import DomainEvent, EventJournal
 from app.evidence_manifest import CANONICAL_SLOTS
 from app.identity import ActorBinding, Credential, CredentialResolver
@@ -60,16 +59,16 @@ class ConsentDeletionWorkerIntegration(unittest.TestCase):
         for index, tenant_id in enumerate(self.f.tenants):
             self.worker_connections[index] = self._create_worker_connection(tenant_id)
         self.tempdirs = []
-        self.byte_stores = {}
 
     def tearDown(self):
         for connection in self.worker_connections.values():
             connection.close()
         for role in self.worker_roles:
+            self.f.seed.execute("DELETE FROM faos.tenant_login_bindings WHERE role_name=%s", (role,))
+            self.f.admin.execute(sql.SQL("REVOKE faos_deletion_worker FROM {}").format(sql.Identifier(role)))
             self.f.admin.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(sql.Identifier(role)))
         for tempdir in self.tempdirs:
             tempdir.cleanup()
-        self.f.doCleanups()
 
     def auth(self, index=0):
         return "Bearer " + self.tokens[index]
