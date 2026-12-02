@@ -120,7 +120,7 @@ class ConsentRequest(BaseModel):
     class Config:
         extra = 'forbid'
 
-class ConsentWithdrawalQueueAckRequest(BaseModel):
+class ConsentQueuePurgeAckRequest(BaseModel):
     request_id: UUID
     browser_instance_id: UUID
     purged_item_count: StrictInt = Field(ge=0, le=100000)
@@ -610,9 +610,9 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
             return invoke_evidence(evidence.record_consent, authorization, session_id,
                                    request_id=body.request_id, accepted=body.accepted, scope=body.scope)
 
-        @api.post('/v1/capture-sessions/{session_id}/consent-withdrawal-queue-ack')
-        def record_consent_withdrawal_queue_ack(
-            session_id: UUID, body: ConsentWithdrawalQueueAckRequest,
+        @api.post('/v1/capture-sessions/{session_id}/consent-queue-purge-ack')
+        def record_consent_queue_purge_ack(
+            session_id: UUID, body: ConsentQueuePurgeAckRequest,
             authorization: str = Depends(authorize),
         ):
             return invoke_evidence(
