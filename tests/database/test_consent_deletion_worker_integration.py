@@ -286,9 +286,10 @@ class ConsentDeletionWorkerIntegration(unittest.TestCase):
     def test_definer_functions_use_writer_role_with_event_journal_access(self):
         privileges = self.f.seed.execute(
             "SELECT has_table_privilege('faos_writer','faos.events','SELECT'),"
-            "has_table_privilege('faos_writer','faos.events','INSERT')"
+            "has_table_privilege('faos_writer','faos.events','INSERT'),"
+            "has_table_privilege('faos_writer','faos.events','REFERENCES')"
         ).fetchone()
-        self.assertEqual(privileges, (True, True))
+        self.assertEqual(privileges, (True, True, True))
         self.assertTrue(
             self.f.seed.execute("SELECT has_schema_privilege('faos_writer','faos','USAGE')").fetchone()[0]
         )
