@@ -254,7 +254,7 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         self.assertEqual(result["purged_item_count"], 2)
         self.assertEqual(result["remaining_item_count"], 0)
         event = next(item for item in self.sessions.conn.appended
-                     if item[0] == "CONSENT_WITHDRAWAL_QUEUE_PURGE_REPORTED")
+                     if item[0] == "CONSENT_INACTIVE_QUEUE_PURGE_REPORTED")
         self.assertEqual(event[2]["report_type"], "CLIENT_REPORTED")
         self.assertEqual(event[2]["browser_instance_id"], str(UUID(int=813)))
         replay = self.service.record_consent_queue_purge_report(
@@ -263,7 +263,7 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         self.assertTrue(replay["replayed"])
         self.assertEqual(
             len([item for item in self.sessions.conn.appended
-                 if item[0] == "CONSENT_WITHDRAWAL_QUEUE_PURGE_REPORTED"]),
+                 if item[0] == "CONSENT_INACTIVE_QUEUE_PURGE_REPORTED"]),
             1,
         )
 
@@ -285,7 +285,7 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         self.assertFalse(result["verified"])
 
     def test_withdrawal_queue_purge_report_requires_withdrawal_and_capture_actor(self):
-        with self.assertRaisesRegex(CaptureSessionConflict, "CONSENT_WITHDRAWAL_REQUIRED"):
+        with self.assertRaisesRegex(CaptureSessionConflict, "CONSENT_INACTIVE_REQUIRED"):
             self.service.record_consent_queue_purge_report(
                 "operator-token", self.session_id,
                 request_id=UUID(int=814), browser_instance_id=UUID(int=815),
