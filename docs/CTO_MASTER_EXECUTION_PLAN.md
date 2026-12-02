@@ -4,7 +4,7 @@
 
 ## Current execution checkpoint — 1 December 2026 (refreshed after PR #208)
 
-Current main is `f56e74c767e4290ba31bf80506c49a201298c0a8`, following squash-merged PR #208. PR #208 passed all 13 workflow checks on exact PR head `9b44321e6c86451217dc9b3c05f0d3b1ddac297d`; the full repository suite passed; database authority passed 421/421 counted tests and DB-01–DB-14 14/14; Chromium verified the browser-local IndexedDB tombstone survives reload and blocks stale-tab requeue. M1 remains NOT ACCEPTED.
+Current code baseline is `f56e74c767e4290ba31bf80506c49a201298c0a8`, following squash-merged PR #208; PR #209 is documentation-only. PR #208 passed all 13 workflow checks on exact PR head `9b44321e6c86451217dc9b3c05f0d3b1ddac297d`; the full repository suite passed; database authority passed 421/421 counted tests and DB-01–DB-14 14/14; Chromium verified the browser-local IndexedDB tombstone survives reload and blocks stale-tab requeue. M1 remains NOT ACCEPTED.
 
 The current founder decisions and execution order are recorded in [Founder Decision Register](FOUNDER_DECISIONS_2026-12-01.md) and [Execution Status](EXECUTION_STATUS.md). The frozen Gavel capture baseline is claims2car-12-v1; the current commercial model is dealer $375 / shop $275 / tow operation $100 split $50/$50 with Pay to Play charged at delivery; the capture-device policy is company-issued 11-inch iPad Pro with LiDAR only. PR #206 aligned the 12-v1 default and cross-layer slot contract. PR #208 adds a browser-scoped consent-inactive queue tombstone and append-only client-reported purge acknowledgement. That report is not a device/MDM attestation and does not establish deletion from disconnected devices, other browser profiles, backups or PITR copies.
 
