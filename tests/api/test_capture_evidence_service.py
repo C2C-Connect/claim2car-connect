@@ -204,6 +204,7 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         }
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
+        self.tempdir = Path(temp.name).resolve()
         # This suite does not write the byte store; POSIX byte publication has
         # dedicated Linux integration coverage in the repository.
         self.byte_store = RecordingByteStore(Path(temp.name).resolve())
