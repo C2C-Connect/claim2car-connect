@@ -1,4 +1,5 @@
 CREATE ROLE faos_migrator LOGIN;
+DO $ BEGIN EXECUTE format('GRANT CONNECT ON DATABASE %I TO faos_deletion_worker',current_database()); END $;
 CREATE ROLE faos_app LOGIN;
 CREATE ROLE faos_fixture LOGIN;
 ALTER DATABASE claim2car_test OWNER TO postgres;
