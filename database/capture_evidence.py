@@ -51,7 +51,7 @@ class OriginalArtifactDeletionPending(OSError):
     def __init__(self, detail):
         super().__init__(str(detail))
 
-DISCLOSURE_VERSION = "disclosure-v1"
+DISCLOSURE_VERSION = "disclosure-v2"
 VEHICLE_DECODE_DISCLOSURE_VERSION = "vehicle-decode-disclosure-v1"
 
 
@@ -420,11 +420,16 @@ class CaptureEvidenceService:
                          kind=kind, reason="capture session " + ("paused" if pause else "resumed"), payload=payload)
         return {"session_id": session_id, "paused": pause, "replayed": False}
 
-    def record_consent(self, authorization, session_id, *, request_id, accepted, scope):
+    def record_consent(self, authorization, session_id, *, request_id, accepted, scope,
+                       disclosure_version=None):
         session_id = self._session_id(session_id)
         request_id = self._request_id(request_id)
         if type(accepted) is not bool or scope != "capture_review":
             raise ValueError("INVALID_CONSENT")
+        if disclosure_version is not None and (
+            not isinstance(disclosure_version, str) or not disclosure_version or len(disclosure_version) > 64
+        ):
+            raise ValueError("INVALID_DISCLOSURE_VERSION")
         with self.sessions._authorized(authorization) as (conn, actor):
             if actor.actor_role != "owner":
                 raise CaptureAuthorizationError("OWNER_IDENTITY_REQUIRED")
@@ -437,32 +442,45 @@ class CaptureEvidenceService:
                 if binding != "BOUND":
                     raise CaptureAuthorizationError("CLAIM_CASE_OWNER_BINDING_DENIED")
             event_id = "consent:" + request_id
+            existing = next(((kind, old) for kind, _who, old, old_id in history if old_id == event_id), None)
+            consent_events = [(who, data) for kind, who, data, _ in history if kind == "CONSENT_RECORDED"]
+            if existing:
+                old_kind, old_payload = existing
+                old_version = old_payload.get("disclosure_version", "disclosure-v1") if type(old_payload) is dict else None
+                if disclosure_version not in (None, old_version):
+                    raise CaptureSessionConflict("IDEMPOTENCY_CONFLICT")
+                version = old_version
+            elif not accepted and consent_events:
+                # Withdrawal is bound to the disclosure under which consent was granted.
+                # It must remain retryable after a code/disclosure version upgrade.
+                version = consent_events[0][1].get("disclosure_version", "disclosure-v1")
+                if disclosure_version not in (None, version):
+                    raise CaptureSessionConflict("CONSENT_WITHDRAWAL_DISCLOSURE_VERSION_MISMATCH")
+            else:
+                version = disclosure_version or DISCLOSURE_VERSION
+                if version != DISCLOSURE_VERSION:
+                    raise ValueError("UNSUPPORTED_DISCLOSURE_VERSION")
             payload = {
                 "accepted": accepted,
                 "owner_actor_id": actor.actor_id,
-                "disclosure_version": DISCLOSURE_VERSION,
+                "disclosure_version": version,
                 "scope": scope,
                 "request_id": request_id,
             }
             replayed = False
-            for kind, _event_actor, old, old_id in history:
-                if old_id == event_id:
-                    if kind == "CONSENT_RECORDED" and old == payload:
-                        replayed = True
-                        break
+            if existing:
+                old_kind, old_payload = existing
+                if old_kind == "CONSENT_RECORDED" and old_payload == payload:
+                    replayed = True
+                else:
                     raise CaptureSessionConflict("IDEMPOTENCY_CONFLICT")
-            if not replayed:
-                consent_events = [(who, data) for kind, who, data, _ in history if kind == "CONSENT_RECORDED"]
+            else:
                 if accepted:
                     if consent_events:
                         raise CaptureSessionConflict("CONSENT_ALREADY_RECORDED")
                     if any(kind in ("VEHICLE_RECORDED", "ARTIFACT_REGISTERED", "QUALITY_RECORDED", "MANIFEST_SEALED", "REVIEW_RECORDED") for kind, *_ in history):
                         raise CaptureSessionConflict("CONSENT_ORDER_VIOLATION")
                 elif consent_events:
-                    # A withdrawal may need to be retried after the journal commit if
-                    # object-store deletion was interrupted. Bind every retry to the
-                    # owner who originally granted/declined consent, not to the
-                    # currently active-consent projection (which is None after revoke).
                     original_owner = consent_events[0][1].get("owner_actor_id")
                     if original_owner != actor.actor_id:
                         raise CaptureAuthorizationError("CONSENT_OWNER_REQUIRED")
@@ -493,9 +511,10 @@ class CaptureEvidenceService:
         else:
             deleted, pending = self._process_pending_original_deletions(authorization, session_id)
         return {"session_id": session_id, "accepted": accepted, "replayed": replayed,
+                "disclosure_version": version,
                 "deleted_original_artifacts": deleted,
                 "pending_original_artifacts": pending,
-                "original_artifact_deletion_status": "NOT_REQUESTED" if accepted else "COMPLETE"}
+                "original_artifact_deletion_status": "NOT_REQUESTED" if accepted else ("PENDING" if pending else "COMPLETE")}
 
     def _process_pending_original_deletions(self, authorization, session_id):
         """Attempt queued original deletions outside the consent transaction.
