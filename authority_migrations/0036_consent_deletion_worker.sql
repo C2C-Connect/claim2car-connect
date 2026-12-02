@@ -10,10 +10,11 @@ END
 $$;
 
 ALTER TABLE faos.original_artifact_deletion_outbox
-  ADD COLUMN next_attempt_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  ADD COLUMN next_attempt_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
   ADD COLUMN lease_token uuid,
   ADD COLUMN lease_expires_at timestamptz,
   ADD COLUMN attention_required_at timestamptz,
+  ADD COLUMN updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
   ADD CONSTRAINT original_artifact_deletion_lease_pair_check
     CHECK ((lease_token IS NULL) = (lease_expires_at IS NULL));
 
