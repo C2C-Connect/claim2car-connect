@@ -1,10 +1,10 @@
 CREATE ROLE faos_migrator LOGIN;
-DO $ BEGIN EXECUTE format('GRANT CONNECT ON DATABASE %I TO faos_deletion_worker',current_database()); END $;
 CREATE ROLE faos_app LOGIN;
 CREATE ROLE faos_fixture LOGIN;
 ALTER DATABASE claim2car_test OWNER TO postgres;
 CREATE ROLE faos_writer NOLOGIN;
 CREATE ROLE faos_deletion_worker NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+DO $ BEGIN EXECUTE format('GRANT CONNECT ON DATABASE %I TO faos_deletion_worker',current_database()); END $;
 GRANT CONNECT, CREATE ON DATABASE claim2car_test TO faos_migrator;
 GRANT USAGE, CREATE ON SCHEMA public TO faos_migrator;
 GRANT faos_writer TO faos_migrator;
