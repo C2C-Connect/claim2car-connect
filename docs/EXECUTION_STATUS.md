@@ -4,7 +4,7 @@
 
 - **Repository:** C2C-Connect/claim2car-connect
 - **Current code baseline:** f56e74c767e4290ba31bf80506c49a201298c0a8 (PR #208); PR #209 is a documentation-only status reconciliation.
-- **Latest merge:** PR #208, browser-scoped consent-inactive queue purge and auditable acknowledgement.
+- **Latest product-code merge:** PR #208, browser-scoped consent-inactive queue purge and auditable acknowledgement.
 - **PR #208 verification:** all 13 workflow checks passed on exact PR head 9b44321e6c86451217dc9b3c05f0d3b1ddac297d. Full repository suite passed; database authority cutover passed 421/421 counted tests and DB-01–DB-14 14/14 in synthetic isolated PostgreSQL; Chromium verified IndexedDB purge tombstones survive reload and reject stale-tab requeue; guided capture, controlled demo, API health, VIN, restricted-container, and integrated-container checks passed. These are software verification results, not M1 acceptance or field qualification.
 - **PR #206 verification:** all 17 check runs passed on exact PR head a76a2af7d84edbb33be26a620fe37b8cae4fda57. Full suite: 1,098 passed, 7 deselected, 41 warnings, 229 subtests. Database authority cutover: 420/420 counted tests and DB-01–DB-14 14/14.
 - **PR #204 verification:** all 21 check runs passed on exact PR head dd1f0bd1a856156d251ba160330b0ca669ddde6f, including guided capture, full suite, authority cutover, integrated container smoke, restricted-container verification, and CodeQL.
