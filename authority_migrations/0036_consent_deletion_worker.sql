@@ -371,4 +371,4 @@ GRANT EXECUTE ON FUNCTION faos.claim_pending_original_artifact_deletions_for_wor
 GRANT EXECUTE ON FUNCTION faos.complete_original_artifact_deletion_attempt(uuid,text,uuid,uuid,text,text) TO faos_app,faos_deletion_worker;
 GRANT EXECUTE ON FUNCTION faos.append_consent_deletion_event(uuid,text,text,text,text,text) TO faos_app,faos_deletion_worker;
 
-REVOKE EXECUTE ON FUNCTION faos.record_original_artifact_deletion_attempt(uuid,text,text,uuid,text,text) FROM faos_app;
+REVOKE EXECUTE ON FUNCTION faos.record_original_artifact_deletion_attempt(uuid,text,uuid,text,text,text) FROM faos_app;
