@@ -14,6 +14,42 @@ try { evidenceQueue = createOfflineEvidenceQueue({store:createIndexedDbEvidenceS
 catch (error) { evidenceQueueError = error; }
 const $ = (id) => document.getElementById(id);
 const uuid = () => crypto.randomUUID();
+const browserInstanceId = (() => {
+  const key = "claim2car.browser-instance.v1";
+  try {
+    const existing = localStorage.getItem(key);
+    if (typeof existing === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(existing)) return existing;
+    const created = uuid();
+    localStorage.setItem(key, created);
+    return created;
+  } catch {
+    return uuid();
+  }
+})();
+function consentQueueAckStorageKey(sessionId) {
+  return `claim2car.consent-queue-ack.v1:${identity.tenant_id}:${sessionId}:${browserInstanceId}`;
+}
+async function reportConsentQueuePurge(sessionId, purgedItemCount) {
+  const key = consentQueueAckStorageKey(sessionId);
+  let report = null;
+  try { report = JSON.parse(localStorage.getItem(key) || "null"); } catch {}
+  if (!report) {
+    report = {
+      request_id: uuid(),
+      browser_instance_id: browserInstanceId,
+      purged_item_count: purgedItemCount,
+      remaining_item_count: 0,
+    };
+    try { localStorage.setItem(key, JSON.stringify(report)); } catch {}
+  }
+  const result = await api(`/api/v1/capture-sessions/${encodeURIComponent(sessionId)}/consent-withdrawal-queue-ack`, {
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify(report),
+  });
+  try { localStorage.removeItem(key); } catch {}
+  return result;
+}
 const authHeaders = () => ({Authorization: `Bearer ${token}`});
 async function api(path, options = {}) {
   const response = await fetch(path, {
@@ -262,11 +298,13 @@ async function withdrawCaptureConsent() {
     return message("owner-message",`Server withdrawal was not confirmed; local evidence was not purged. ${error.message}`,true);
   }
   try {
-    const localDeleted = evidenceQueue ? await evidenceQueue.deleteSession(id,{tenantId:identity.tenant_id}) : 0;
+    if (!evidenceQueue) throw evidenceQueueError || new Error("LOCAL_EVIDENCE_QUEUE_UNAVAILABLE");
+    const localDeleted = await evidenceQueue.deleteSession(id,{tenantId:identity.tenant_id});
+    const acknowledgement = await reportConsentQueuePurge(id,localDeleted);
     if (activeSession === id) { activeReadiness = {...result,session_id:id,consent_active:false,vehicle_reference_present:false,capture_allowed:false}; renderWorkflowProgress(activeReadiness); await refreshCaptureQueueStatus(id); }
-    message("owner-message",`Capture consent withdrawn. Server deletion receipts are complete; local browser queue removed ${localDeleted} item(s).`);
+    message("owner-message",`Capture consent withdrawn. Server deletion receipts are complete; this browser purged ${localDeleted} queued original(s) and reported its acknowledgement (${acknowledgement.acknowledgement_status}). Other disconnected devices remain unconfirmed.`);
   } catch (error) {
-    message("owner-message",`Capture consent was withdrawn and server deletion receipts are complete, but local browser deletion failed: ${error.message}. Do not reuse this device until its pending evidence storage is cleared.`,true);
+    message("owner-message",`Capture consent withdrawal is recorded. Local queue purge or its server acknowledgement is incomplete: ${error.message}. Do not reuse this browser until its queue purge is confirmed; retry when online.`,true);
   }
 }
 async function recordIncidentConsent(accepted = true) {
@@ -389,8 +427,14 @@ async function syncPendingUploads(sessionId) {
   if (!readiness.consent_active) {
     const deleted = await evidenceQueue.deleteSession(sessionId,{tenantId:identity.tenant_id});
     await refreshCaptureQueueStatus(sessionId);
-    message("operator-message",`Owner consent is no longer active. Purged ${deleted} locally queued original(s); no further evidence was uploaded.`,true);
-    return {uploaded:0,blockedAtQueueId:null,error:"OWNER_CONSENT_INACTIVE",purged:deleted};
+    try {
+      const acknowledgement = await reportConsentQueuePurge(sessionId,deleted);
+      message("operator-message",`Owner consent is no longer active. This browser atomically purged ${deleted} queued original(s) and reported its acknowledgement (${acknowledgement.acknowledgement_status}). Other disconnected devices remain unconfirmed; no evidence was uploaded.`,true);
+      return {uploaded:0,blockedAtQueueId:null,error:"OWNER_CONSENT_INACTIVE",purged:deleted,acknowledged:true};
+    } catch (error) {
+      message("operator-message",`Owner consent is no longer active. This browser purged ${deleted} queued original(s), but the server acknowledgement remains pending: ${error.message}. No evidence was uploaded.`,true);
+      return {uploaded:0,blockedAtQueueId:null,error:"CONSENT_QUEUE_ACK_PENDING",purged:deleted,acknowledged:false};
+    }
   }
   if (!readiness.vehicle_reference_present) {
     message("operator-message","A valid vehicle reference is required before evidence can be synchronized.",true);
