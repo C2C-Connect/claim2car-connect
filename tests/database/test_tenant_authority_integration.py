@@ -31,6 +31,7 @@ class TenantAuthorityIntegration(unittest.TestCase):
             self.admin.execute(sql.SQL('GRANT faos_app TO {}').format(sql.Identifier(role)))
         self.db = 'tenant_integration_'+uuid.uuid4().hex
         self.admin.execute(sql.SQL('CREATE DATABASE {} OWNER faos_migrator TEMPLATE template0').format(sql.Identifier(self.db)))
+        self.admin.execute(sql.SQL('GRANT CONNECT ON DATABASE {} TO faos_deletion_worker').format(sql.Identifier(self.db)))
         self.addCleanup(self.drop_database)
         root = Path(__file__).resolve().parents[2]
         with psycopg.connect(make_conninfo(url,dbname=self.db,user='faos_migrator',password='synthetic-migrator-only'),autocommit=True,connect_timeout=5) as migrator:
