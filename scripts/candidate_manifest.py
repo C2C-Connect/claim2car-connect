@@ -81,7 +81,7 @@ def compare(first, second):
 REQUIRED += ['authority_migrations/0029_manifest_root_chain_context_binding.sql','database/manifest_binding.py',
             'authority_migrations/0030_runtime_manifest_registration.sql','authority_migrations/0031_faos_v2_manifest_root_protocol.sql',
             'authority_migrations/0032_original_artifact_deletion_outbox.sql','authority_migrations/0033_damage_assessment_report_and_deletion.sql','authority_migrations/0034_gavel_12_v1_default.sql','authority_migrations/0035_consent_withdrawal_queue_ack.sql','authority_migrations/0036_consent_deletion_worker.sql','database/capture_evidence.py','app/consent_deletion_worker.py',
-            'tests/api/test_capture_evidence_service.py','tests/database/test_capture_http_integration.py','tests/database/test_consent_deletion_worker_integration.py','docs/runbooks/CONSENT_DELETION_WORKER.md']
+            'tests/api/test_capture_evidence_service.py','tests/api/test_oci_private_runtime_bootstrap.py','scripts/oci_staging_runtime_bootstrap.py','docs/deployment/oci-private-runtime-bootstrap.md','tests/database/test_capture_http_integration.py','tests/database/test_consent_deletion_worker_integration.py','docs/runbooks/CONSENT_DELETION_WORKER.md']
 
 REQUIRED += ['tests/database/test_manifest_binding_hash_unit.py']
 
