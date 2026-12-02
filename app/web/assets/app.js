@@ -293,7 +293,16 @@ async function withdrawCaptureConsent() {
     });
   } catch (error) {
     if (error.message === "ORIGINAL_ARTIFACT_DELETION_PENDING") {
-      return message("owner-message","Consent withdrawal is recorded, but server deletion is still queued. Local browser evidence was not purged. Retry the withdrawal, then confirm the queue is cleared before reusing this device.",true);
+      if (!evidenceQueue) {
+        return message("owner-message","Consent withdrawal is recorded, but server deletion is still queued and this browser's local evidence queue is unavailable. Do not reuse this browser; retry when storage is available.",true);
+      }
+      try {
+        const localDeleted = await evidenceQueue.deleteSession(id,{tenantId:identity.tenant_id});
+        const acknowledgement = await reportConsentQueuePurge(id,localDeleted);
+        return message("owner-message",`Consent withdrawal is recorded; server deletion remains queued. This browser atomically purged ${localDeleted} local original(s) and reported its acknowledgement (${acknowledgement.acknowledgement_status}). Other disconnected devices remain unconfirmed. Retry server deletion when online.`,true);
+      } catch (purgeError) {
+        return message("owner-message",`Consent withdrawal is recorded, but server deletion and/or this browser's local purge acknowledgement remain pending: ${purgeError.message}. Do not reuse this browser; retry when online.`,true);
+      }
     }
     return message("owner-message",`Server withdrawal was not confirmed; local evidence was not purged. ${error.message}`,true);
   }
