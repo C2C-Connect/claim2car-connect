@@ -140,6 +140,13 @@ BEGIN
   IF NOT pg_has_role(session_user,'faos_deletion_worker','MEMBER') THEN
     RAISE EXCEPTION 'DELETION_WORKER_ROLE_REQUIRED';
   END IF;
+  IF current_user <> 'faos_writer'
+     OR NOT has_schema_privilege(current_user,'faos','USAGE')
+     OR NOT has_table_privilege(current_user,'faos.events','SELECT')
+     OR NOT has_table_privilege(current_user,'faos.original_artifact_deletion_outbox','SELECT')
+     OR NOT has_table_privilege(current_user,'faos.original_artifact_deletion_outbox','UPDATE') THEN
+    RAISE EXCEPTION 'DELETION_WORKER_DEFINER_CONTEXT_INVALID';
+  END IF;
   IF p_limit IS NULL OR p_limit<1 OR p_limit>100
      OR p_lease_seconds IS NULL OR p_lease_seconds<30 OR p_lease_seconds>3600 THEN
     RAISE EXCEPTION 'INVALID_DELETION_CLAIM';
