@@ -34,7 +34,7 @@ def main():
   creds=[]; tokens=[]
   for role in ("owner","operator","reviewer"):
    token=secrets.token_urlsafe(32); tokens.append(f"{role}: {token}")
-   creds.append({"actor_id":"staging-"+role,"tenant_id":tenant,"database_role":"faos_app","token_sha256":hashlib.sha256(token.encode()).hexdigest(),"expires_at":int(time.time())+180*86400,"enabled":True,"actor_role":role})
+   creds.append({"actor_id":"staging-"+role,"tenant_id":tenant,"database_role":"c2c_app","token_sha256":hashlib.sha256(token.encode()).hexdigest(),"expires_at":int(time.time())+180*86400,"enabled":True,"actor_role":role})
   dsn=lambda u,p:f"postgresql://{u}:{p}@claim2car-db:5432/claim2car"
   cfg={"health_database_url":dsn("c2c_app",app),"dsn_by_role":{"c2c_app":dsn("c2c_app",app)},"credentials":creds}
   write(root/"capture-runtime.json",json.dumps(cfg,indent=2)+"\n")
