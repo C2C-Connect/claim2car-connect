@@ -260,7 +260,7 @@ def verify_db_01(context):
         database and database[0] == "claim2car_test"
         and "PostgreSQL" in str(database[1] if len(database) > 1 else "")
         and {"plpgsql", "postgis", "pgcrypto"}.issubset(extensions)
-        and len(inventory) == 35
+        and len(inventory) == 36
         and connections_ok
         and context.get("environment_is_synthetic") is True
     )
@@ -344,7 +344,7 @@ def verify_db_14(context):
             or not diagnostics.get("commit")
             or not diagnostics.get("candidate_commit")
             or not diagnostics.get("tested_checkout_commit")
-            or len(diagnostics.get("migration_inventory") or []) != 35):
+            or len(diagnostics.get("migration_inventory") or []) != 36):
         result["status"] = "FAIL"
         result["failed_sql_checks"].append("SAME_RUN_COMPLETE_GATE_EVIDENCE_AND_FAILURE_ACCOUNTING")
     return result
