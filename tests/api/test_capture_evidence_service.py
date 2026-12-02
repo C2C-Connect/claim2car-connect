@@ -1,8 +1,7 @@
 """Database-event contract tests for consent and HMAC vehicle references."""
 from contextlib import contextmanager
-from types import SimpleNamespace
-from psycopg.pq import TransactionStatus
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 import base64
 import hashlib
 from pathlib import Path
@@ -13,10 +12,10 @@ from unittest.mock import patch
 from types import SimpleNamespace
 from uuid import UUID
 
-from app.artifact_storage import OriginalByteStore
+from app.artifact_storage import ArtifactStorageUnavailable, OriginalByteStore
 from app.evidence_manifest import LEGACY_CANONICAL_SLOTS as CANONICAL_SLOTS
 from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL, HISTORICAL_16_V1_CAPTURE_PROTOCOL, LEGACY_CAPTURE_PROTOCOL, resolve_capture_protocol
-from database.capture_evidence import CaptureEvidenceService
+from database.capture_evidence import CaptureEvidenceService, OriginalArtifactDeletionPending
 from database.capture_sessions import (
     CaptureAuthorizationError, CaptureSession, CaptureSessionConflict, CaptureSessionStore,
 )
@@ -105,7 +104,12 @@ class FakeConnection:
             job["lease_token"] = None
             if outcome in ("DELETED", "ALREADY_ABSENT"):
                 job["status"] = outcome
-            return Result(one=(job["status"], None, False))
+                next_attempt_at = None
+            else:
+                job["status"] = "PENDING"
+                job["last_error_code"] = _error_code
+                next_attempt_at = datetime.now(timezone.utc) + timedelta(seconds=30)
+            return Result(one=(job["status"], next_attempt_at, False))
         if "faos.pending_original_artifact_deletions" in sql:
             _tenant, session, owner = args
             jobs = [
@@ -172,6 +176,11 @@ class RecordingByteStore(OriginalByteStore):
 
     def delete(self, key):
         return self.originals.pop(key, None) is not None
+
+
+class FailingByteStore(RecordingByteStore):
+    def delete(self, key):
+        raise ArtifactStorageUnavailable("synthetic storage outage")
 
 
 class CaptureEvidenceServiceTests(unittest.TestCase):
@@ -409,6 +418,9 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
             accepted=False, scope="capture_review",
         )
         self.assertEqual(len(self.byte_store.originals), 0)
+        deletion_kinds = [event[0] for event in self.sessions.conn.appended]
+        self.assertIn("CONSENT_ARTIFACT_DELETION_ATTEMPT_RECORDED", deletion_kinds)
+        self.assertIn("CONSENT_ARTIFACT_DELETION_COMPLETED", deletion_kinds)
         with self.assertRaisesRegex(CaptureSessionConflict, "ACTIVE_OWNER_CONSENT_REQUIRED"):
             self.service.register_artifact(
                 "operator-token", self.session_id, request_id=UUID(int=14),
@@ -416,6 +428,37 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
                 sha256_hex=digest,
             )
         self.assertEqual(len(self.byte_store.originals), 0)
+
+    def test_failed_server_deletion_is_scheduled_for_background_retry(self):
+        failing_store = FailingByteStore(self.tempdir)
+        self.service.byte_store = failing_store
+        self.byte_store = failing_store
+        self.service.record_consent(
+            "owner-token", self.session_id, request_id=UUID(int=17),
+            accepted=True, scope="capture_review",
+        )
+        self.service.record_vehicle(
+            "operator-token", self.session_id, request_id=UUID(int=18), vin="1HGCM82633A004352",
+        )
+        original = b"synthetic-original-image-bytes"
+        digest = hashlib.sha256(original).hexdigest()
+        self.service.register_artifact(
+            "operator-token", self.session_id, request_id=UUID(int=19),
+            artifact_id=UUID(int=20), slot="front", payload_base64=base64.b64encode(original).decode("ascii"),
+            sha256_hex=digest,
+        )
+        with self.assertRaises(OriginalArtifactDeletionPending):
+            self.service.record_consent(
+                "owner-token", self.session_id, request_id=UUID(int=21),
+                accepted=False, scope="capture_review",
+            )
+        job = self.sessions.conn.deletion_jobs[self.session_id][str(UUID(int=20))]
+        self.assertEqual(job["status"], "PENDING")
+        self.assertEqual(job["attempt_count"], 1)
+        self.assertIsNone(job["lease_token"])
+        deletion_events = [event[0] for event in self.sessions.conn.appended]
+        self.assertIn("CONSENT_ARTIFACT_DELETION_ATTEMPT_RECORDED", deletion_events)
+        self.assertIn("CONSENT_ARTIFACT_DELETION_RETRY_SCHEDULED", deletion_events)
 
     def test_quality_is_advisory_then_integrity_seal_and_human_review(self):
         self.service.record_consent(
