@@ -243,6 +243,12 @@ class ConsentDeletionWorker:
             summary["attention_required"] += int(bool(attention_required))
 
         _json_log(logging.INFO, "deletion_worker_cycle_completed", **summary)
+        if summary["attention_required"]:
+            _json_log(
+                logging.WARNING,
+                "deletion_worker_attention_required",
+                count=summary["attention_required"],
+            )
         return summary
 
 
