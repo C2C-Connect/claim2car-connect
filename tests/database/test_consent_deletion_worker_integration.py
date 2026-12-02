@@ -354,8 +354,23 @@ class ConsentDeletionWorkerIntegration(unittest.TestCase):
         with tenant_transaction(self.worker_connections[0], self.f.tenants[0]):
             with self.assertRaises(psycopg.errors.InsufficientPrivilege):
                 self.worker_connections[0].execute("SELECT * FROM faos.original_artifact_deletion_outbox").fetchall()
+            visible_tenants = {
+                str(row[0])
+                for row in self.worker_connections[0].execute(
+                    "SELECT DISTINCT tenant_id FROM faos.events"
+                ).fetchall()
+            }
+            self.assertEqual(visible_tenants, {str(self.f.tenants[0])})
             with self.assertRaises(psycopg.errors.InsufficientPrivilege):
-                self.worker_connections[0].execute("SELECT * FROM faos.events").fetchall()
+                self.worker_connections[0].execute(
+                    "UPDATE faos.events SET kind=kind WHERE tenant_id=%s::uuid",
+                    (self.f.tenants[0],),
+                )
+            with self.assertRaises(psycopg.errors.InsufficientPrivilege):
+                self.worker_connections[0].execute(
+                    "DELETE FROM faos.events WHERE tenant_id=%s::uuid",
+                    (self.f.tenants[0],),
+                )
 
 
 if __name__ == "__main__":
