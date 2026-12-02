@@ -267,6 +267,23 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
             1,
         )
 
+    def test_owner_can_report_local_purge_after_recording_withdrawal(self):
+        self.service.record_consent(
+            "owner-token", self.session_id, request_id=UUID(int=818),
+            accepted=True, scope="capture_review",
+        )
+        self.service.record_consent(
+            "owner-token", self.session_id, request_id=UUID(int=819),
+            accepted=False, scope="capture_review",
+        )
+        result = self.service.record_consent_queue_purge_report(
+            "owner-token", self.session_id,
+            request_id=UUID(int=820), browser_instance_id=UUID(int=821),
+            purged_item_count=0, remaining_item_count=0,
+        )
+        self.assertEqual(result["acknowledgement_status"], "CLIENT_REPORTED")
+        self.assertFalse(result["verified"])
+
     def test_withdrawal_queue_purge_report_requires_withdrawal_and_capture_actor(self):
         with self.assertRaisesRegex(CaptureSessionConflict, "CONSENT_WITHDRAWAL_REQUIRED"):
             self.service.record_consent_queue_purge_report(
