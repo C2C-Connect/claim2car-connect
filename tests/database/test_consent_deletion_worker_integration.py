@@ -296,7 +296,8 @@ class ConsentDeletionWorkerIntegration(unittest.TestCase):
             self.f.seed.execute("SET LOCAL ROLE faos_writer")
             self.assertEqual(self.f.seed.execute("SELECT current_user").fetchone()[0], "faos_writer")
             self.f.seed.execute(
-                "SELECT actor,payload_json FROM faos.events WHERE tenant_id=%s LIMIT 1",
+                "SELECT tenant_id,session_id,event_id,sequence,kind,actor,occurred_at,payload_json,"
+                "previous_hash,entry_hash,hash_version FROM faos.events WHERE tenant_id=%s LIMIT 1",
                 (self.f.tenants[0],),
             ).fetchall()
         owners = self.f.seed.execute(
