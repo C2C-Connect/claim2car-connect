@@ -267,6 +267,7 @@ def run_forever(worker: ConsentDeletionWorker, *, poll_seconds: int = 15) -> Non
 
 
 def main(argv=None) -> int:
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
     parser = argparse.ArgumentParser(description="Tenant-scoped consent deletion retry worker")
     parser.add_argument("--once", action="store_true", help="process one batch and exit (default)")
     parser.add_argument("--loop", action="store_true", help="poll continuously")
