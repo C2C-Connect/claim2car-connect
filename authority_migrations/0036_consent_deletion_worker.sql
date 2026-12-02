@@ -41,7 +41,7 @@ ALTER TABLE faos.events ADD CONSTRAINT events_kind_check CHECK(kind IN (
 ));
 
 GRANT USAGE ON SCHEMA faos TO faos_deletion_worker;
-GRANT SELECT,INSERT ON faos.events TO faos_writer;
+GRANT SELECT,INSERT,REFERENCES ON faos.events TO faos_writer;
 DO $worker_grant$ BEGIN EXECUTE format('GRANT CONNECT ON DATABASE %I TO faos_deletion_worker',current_database()); END $worker_grant$;
 GRANT EXECUTE ON FUNCTION faos.tenant_id() TO faos_deletion_worker;
 
@@ -143,6 +143,7 @@ BEGIN
   IF current_user <> 'faos_writer'
      OR NOT has_schema_privilege(current_user,'faos','USAGE')
      OR NOT has_table_privilege(current_user,'faos.events','SELECT')
+     OR NOT has_table_privilege(current_user,'faos.events','REFERENCES')
      OR NOT has_table_privilege(current_user,'faos.original_artifact_deletion_outbox','SELECT')
      OR NOT has_table_privilege(current_user,'faos.original_artifact_deletion_outbox','UPDATE') THEN
     RAISE EXCEPTION 'DELETION_WORKER_DEFINER_CONTEXT_INVALID';
