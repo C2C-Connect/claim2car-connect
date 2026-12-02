@@ -30,7 +30,7 @@ def main():
    stream.write(f"pid={os.getpid()}\n"); stream.flush(); os.fsync(stream.fileno())
   if any(p!=lock for p in root.iterdir()):
    raise SystemExit("RUNTIME_SECRET_DIRECTORY_NOT_EMPTY; refusing overwrite")
-  admin,mig,app=[secrets.token_hex(32) for _ in range(3)]; tenant=str(uuid.uuid4()); service=secrets.token_urlsafe(48); pepper=secrets.token_hex(32)
+  admin,mig,app,worker=[secrets.token_hex(32) for _ in range(4)]; tenant=str(uuid.uuid4()); service=secrets.token_urlsafe(48); pepper=secrets.token_hex(32)
   creds=[]; tokens=[]
   for role in ("owner","operator","reviewer"):
    token=secrets.token_urlsafe(32); tokens.append(f"{role}: {token}")
@@ -45,6 +45,9 @@ def main():
  CREATE ROLE faos_app LOGIN PASSWORD {lit(app)};
  CREATE ROLE faos_fixture LOGIN PASSWORD {lit(secrets.token_hex(32))};
  CREATE ROLE faos_writer NOLOGIN;
+ CREATE ROLE faos_deletion_worker NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+ CREATE ROLE c2c_deletion_worker LOGIN INHERIT PASSWORD {lit(worker)} NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION;
+ GRANT faos_deletion_worker TO c2c_deletion_worker;
  CREATE DATABASE claim2car OWNER postgres;
  \\connect claim2car
  CREATE EXTENSION IF NOT EXISTS postgis;
@@ -57,10 +60,16 @@ def main():
  INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id,enabled)
  SELECT oid,rolname,{lit(tenant)}::uuid,true FROM pg_roles WHERE rolname='faos_app'
  ON CONFLICT(role_oid) DO UPDATE SET enabled=EXCLUDED.enabled WHERE faos.tenant_login_bindings.role_name=EXCLUDED.role_name AND faos.tenant_login_bindings.tenant_id=EXCLUDED.tenant_id;
- DO $$ BEGIN IF NOT EXISTS(SELECT 1 FROM faos.tenant_login_bindings WHERE role_name='faos_app' AND tenant_id={lit(tenant)}::uuid AND enabled) THEN RAISE EXCEPTION 'STAGING_ROLE_BINDING_CONFLICT'; END IF; END $$;
+ DO $ BEGIN IF NOT EXISTS(SELECT 1 FROM faos.tenant_login_bindings WHERE role_name='faos_app' AND tenant_id={lit(tenant)}::uuid AND enabled) THEN RAISE EXCEPTION 'STAGING_ROLE_BINDING_CONFLICT'; END IF; END $;
+ INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id,enabled)
+ SELECT oid,rolname,{lit(tenant)}::uuid,true FROM pg_roles WHERE rolname='c2c_deletion_worker'
+ ON CONFLICT(role_oid) DO UPDATE SET enabled=EXCLUDED.enabled WHERE faos.tenant_login_bindings.role_name=EXCLUDED.role_name AND faos.tenant_login_bindings.tenant_id=EXCLUDED.tenant_id;
+ DO $ BEGIN IF NOT EXISTS(SELECT 1 FROM faos.tenant_login_bindings WHERE role_name='c2c_deletion_worker' AND tenant_id={lit(tenant)}::uuid AND enabled) THEN RAISE EXCEPTION 'DELETION_WORKER_ROLE_BINDING_CONFLICT'; END IF; END $;
  """).lstrip())
   env={"PG_ADMIN_PASSWORD":admin,"PG_MIGRATOR_PASSWORD":mig,"PG_APP_PASSWORD":app,"APP_DATABASE_URL":dsn("faos_app",app),"MIGRATION_DATABASE_URL":dsn("faos_migrator",mig),"C2C_INTERNAL_SERVICE_TOKEN":service,"C2C_VIN_HMAC_PEPPER":pepper,"C2C_STAGING_TENANT_ID":tenant,"SQUARE_ENVIRONMENT":"","SQUARE_SANDBOX_ACCESS_TOKEN":"","SQUARE_SANDBOX_LOCATION_ID":"","SQUARE_SANDBOX_WEBHOOK_SIGNATURE_KEY":"","SQUARE_SANDBOX_WEBHOOK_URL":""}
   write(root/"runtime.env","\n".join("export "+k+"="+shlex.quote(v) for k,v in env.items())+"\n")
+  worker_env={"C2C_DELETION_WORKER_DATABASE_URL":dsn("c2c_deletion_worker",worker),"C2C_DELETION_WORKER_TENANT_ID":tenant,"C2C_ARTIFACT_STORAGE_ROOT":"/var/lib/claim2car/evidence","C2C_DELETION_WORKER_POLL_SECONDS":"15","C2C_DELETION_WORKER_BATCH_SIZE":"25","C2C_DELETION_WORKER_LEASE_SECONDS":"300"}
+  write(root/"deletion-worker.env","\n".join("export "+k+"="+shlex.quote(v) for k,v in worker_env.items())+"\n")
   write(root/"operator-tokens.txt","SYNTHETIC STAGING ONLY. Expiry: 180 days.\n"+"\n".join(tokens)+"\n")
   print("Generated secret files (0600) under",root,"; tenant",tenant)
  finally:
