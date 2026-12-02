@@ -526,6 +526,8 @@ class CaptureEvidenceService:
             else:
                 raise CaptureAuthorizationError("OWNER_OR_CAPTURE_OPERATOR_REQUIRED")
 
+            # Validate the complete consent contract before accepting a local purge report.
+            self._consent_state(history)
             latest_consent = next(
                 (item for item in reversed(history) if item[0] == "CONSENT_RECORDED"),
                 None,
