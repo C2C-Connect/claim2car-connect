@@ -78,6 +78,17 @@ def compare(first, second):
     if first != second:
         raise SystemExit('CANDIDATE_CHANGED_DURING_RUN')
 
+REQUIRED += ['authority_migrations/0029_manifest_root_chain_context_binding.sql','database/manifest_binding.py',
+            'authority_migrations/0030_runtime_manifest_registration.sql','authority_migrations/0031_faos_v2_manifest_root_protocol.sql',
+            'authority_migrations/0032_original_artifact_deletion_outbox.sql','authority_migrations/0033_damage_assessment_report_and_deletion.sql','authority_migrations/0034_gavel_12_v1_default.sql','authority_migrations/0035_consent_withdrawal_queue_ack.sql','authority_migrations/0036_consent_deletion_worker.sql','database/capture_evidence.py','app/consent_deletion_worker.py',
+            'tests/api/test_capture_evidence_service.py','tests/database/test_capture_http_integration.py','tests/database/test_consent_deletion_worker_integration.py','docs/runbooks/CONSENT_DELETION_WORKER.md']
+
+REQUIRED += ['tests/database/test_manifest_binding_hash_unit.py']
+
+REQUIRED += ['frontend/app/damage_report_builder.mjs','frontend/tests/damage_report_builder.test.mjs']
+
+REQUIRED += ['frontend/app/styles.css','.github/workflows/frontend-guided-capture.yml']
+
 if __name__ == '__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('mode',choices=['capture','compare'])
@@ -90,14 +101,3 @@ if __name__ == '__main__':
         if args.second is None:
             parser.error('compare requires two manifests')
         compare(json.loads(Path(args.first).read_text()), json.loads(Path(args.second).read_text()))
-
-REQUIRED += ['authority_migrations/0029_manifest_root_chain_context_binding.sql','database/manifest_binding.py',
-            'authority_migrations/0030_runtime_manifest_registration.sql','authority_migrations/0031_faos_v2_manifest_root_protocol.sql',
-            'authority_migrations/0032_original_artifact_deletion_outbox.sql','authority_migrations/0033_damage_assessment_report_and_deletion.sql','authority_migrations/0034_gavel_12_v1_default.sql','authority_migrations/0035_consent_withdrawal_queue_ack.sql','authority_migrations/0036_consent_deletion_worker.sql','database/capture_evidence.py','app/consent_deletion_worker.py',
-            'tests/api/test_capture_evidence_service.py','tests/database/test_capture_http_integration.py','tests/database/test_consent_deletion_worker_integration.py','docs/runbooks/CONSENT_DELETION_WORKER.md']
-
-REQUIRED += ['tests/database/test_manifest_binding_hash_unit.py']
-
-REQUIRED += ['frontend/app/damage_report_builder.mjs','frontend/tests/damage_report_builder.test.mjs']
-
-REQUIRED += ['frontend/app/styles.css','.github/workflows/frontend-guided-capture.yml']
