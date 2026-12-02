@@ -11,7 +11,6 @@ $$;
 
 ALTER TABLE faos.original_artifact_deletion_outbox
   ADD COLUMN next_attempt_at timestamptz NOT NULL DEFAULT clock_timestamp(),
-  ADD COLUMN last_attempt_at timestamptz,
   ADD COLUMN lease_token uuid,
   ADD COLUMN lease_expires_at timestamptz,
   ADD COLUMN attention_required_at timestamptz,
