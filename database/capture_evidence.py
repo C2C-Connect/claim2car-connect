@@ -521,7 +521,7 @@ class CaptureEvidenceService:
         with self.sessions._authorized(authorization) as (conn, actor):
             if actor.actor_role == "owner":
                 session, history = self._history(conn, actor, session_id, creator_required=False)
-            elif actor.actor_role == "operator":
+            elif actor.actor_role in ("operator", "supervisor"):
                 session, history = self._history(conn, actor, session_id, creator_required=True)
             else:
                 raise CaptureAuthorizationError("OWNER_OR_CAPTURE_OPERATOR_REQUIRED")
@@ -543,7 +543,7 @@ class CaptureEvidenceService:
                 raise CaptureSessionConflict("CONSENT_WITHDRAWAL_REQUIRED")
             if actor.actor_role == "owner" and actor.actor_id != consent_actor:
                 raise CaptureAuthorizationError("CONSENT_OWNER_REQUIRED")
-            if actor.actor_role == "operator" and session.created_by != actor.actor_id:
+            if actor.actor_role in ("operator", "supervisor") and session.created_by != actor.actor_id:
                 raise CaptureAuthorizationError("CAPTURE_AUTHORITY_DENIED")
 
             payload = {
