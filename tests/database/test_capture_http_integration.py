@@ -775,6 +775,33 @@ with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
                         json={"request_id": str(uuid.uuid4()), "accepted": False, "scope": "capture_review"},
                     )
                     self.assertEqual(withdrawn.status_code, 200, withdrawn.text)
+                    purge_report = {
+                        "request_id": str(uuid.UUID(int=9901)),
+                        "browser_instance_id": str(uuid.UUID(int=9902)),
+                        "purged_item_count": 3,
+                        "remaining_item_count": 0,
+                    }
+                    purge_ack = restarted.post(
+                        f"/v1/capture-sessions/{session_id}/consent-withdrawal-queue-ack",
+                        headers=operator_headers,
+                        json=purge_report,
+                    )
+                    self.assertEqual(purge_ack.status_code, 200, purge_ack.text)
+                    self.assertEqual(purge_ack.json()["acknowledgement_status"], "CLIENT_REPORTED")
+                    self.assertFalse(purge_ack.json()["verified"])
+                    purge_ack_replay = restarted.post(
+                        f"/v1/capture-sessions/{session_id}/consent-withdrawal-queue-ack",
+                        headers=operator_headers,
+                        json=purge_report,
+                    )
+                    self.assertEqual(purge_ack_replay.status_code, 200, purge_ack_replay.text)
+                    self.assertTrue(purge_ack_replay.json()["replayed"])
+                    purge_event_count = self.db.f.seed.execute(
+                        "SELECT count(*) FROM faos.events WHERE tenant_id=%s AND session_id=%s "
+                        "AND kind='CONSENT_WITHDRAWAL_QUEUE_PURGE_REPORTED'",
+                        (self.db.f.tenants[0], session_id),
+                    ).fetchone()[0]
+                    self.assertEqual(purge_event_count, 1)
                     self.assertFalse(stored_path.exists())
                     self.assertFalse(report_path.exists(), "CONSENT_WITHDRAWAL_DID_NOT_DELETE_REPORT_BYTES")
                     self.assertFalse(report_json_path.exists(), "CONSENT_WITHDRAWAL_DID_NOT_DELETE_REPORT_JSON_BYTES")
