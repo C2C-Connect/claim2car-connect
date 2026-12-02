@@ -260,7 +260,7 @@ def verify_db_01(context):
         database and database[0] == "claim2car_test"
         and "PostgreSQL" in str(database[1] if len(database) > 1 else "")
         and {"plpgsql", "postgis", "pgcrypto"}.issubset(extensions)
-        and len(inventory) == 34
+        and len(inventory) == 35
         and connections_ok
         and context.get("environment_is_synthetic") is True
     )
@@ -278,7 +278,7 @@ def verify_db_02(context):
     if len(names) != 35 or any(not name.startswith(prefix) for name, prefix in zip(names, expected)):
         result["status"] = "FAIL"
         result["failed_sql_checks"].append("ORDERED_COMPLETE_MIGRATION_INVENTORY")
-    if (len(inventory) != 34 or any(
+    if (len(inventory) != 35 or any(
             not isinstance(row, (list, tuple)) or len(row) != 2
             or not isinstance(row[1], str) or len(row[1]) != 64
             or any(character not in "0123456789abcdef" for character in row[1])
