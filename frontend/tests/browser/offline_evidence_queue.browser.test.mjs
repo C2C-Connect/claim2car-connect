@@ -153,6 +153,7 @@ try {
       "binary removal after acceptance",
       "tenant/actor isolation",
       "tenant/session purge",
+      "withdrawal tombstone blocks stale-tab requeue across reload",
       "prototype queue metadata authentication",
       "prototype legacy ciphertext migration",
     ],
