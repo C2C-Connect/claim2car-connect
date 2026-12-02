@@ -61,11 +61,11 @@ def main():
  INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id,enabled)
  SELECT oid,rolname,{lit(tenant)}::uuid,true FROM pg_roles WHERE rolname='faos_app'
  ON CONFLICT(role_oid) DO UPDATE SET enabled=EXCLUDED.enabled WHERE faos.tenant_login_bindings.role_name=EXCLUDED.role_name AND faos.tenant_login_bindings.tenant_id=EXCLUDED.tenant_id;
- DO $ BEGIN IF NOT EXISTS(SELECT 1 FROM faos.tenant_login_bindings WHERE role_name='faos_app' AND tenant_id={lit(tenant)}::uuid AND enabled) THEN RAISE EXCEPTION 'STAGING_ROLE_BINDING_CONFLICT'; END IF; END $;
+ DO $seed$ BEGIN IF NOT EXISTS(SELECT 1 FROM faos.tenant_login_bindings WHERE role_name='faos_app' AND tenant_id={lit(tenant)}::uuid AND enabled) THEN RAISE EXCEPTION 'STAGING_ROLE_BINDING_CONFLICT'; END IF; END $seed$;
  INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id,enabled)
  SELECT oid,rolname,{lit(tenant)}::uuid,true FROM pg_roles WHERE rolname='c2c_deletion_worker'
  ON CONFLICT(role_oid) DO UPDATE SET enabled=EXCLUDED.enabled WHERE faos.tenant_login_bindings.role_name=EXCLUDED.role_name AND faos.tenant_login_bindings.tenant_id=EXCLUDED.tenant_id;
- DO $ BEGIN IF NOT EXISTS(SELECT 1 FROM faos.tenant_login_bindings WHERE role_name='c2c_deletion_worker' AND tenant_id={lit(tenant)}::uuid AND enabled) THEN RAISE EXCEPTION 'DELETION_WORKER_ROLE_BINDING_CONFLICT'; END IF; END $;
+ DO $seed$ BEGIN IF NOT EXISTS(SELECT 1 FROM faos.tenant_login_bindings WHERE role_name='c2c_deletion_worker' AND tenant_id={lit(tenant)}::uuid AND enabled) THEN RAISE EXCEPTION 'DELETION_WORKER_ROLE_BINDING_CONFLICT'; END IF; END $seed$;
  """).lstrip())
   env={"PG_ADMIN_PASSWORD":admin,"PG_MIGRATOR_PASSWORD":mig,"PG_APP_PASSWORD":app,"APP_DATABASE_URL":dsn("faos_app",app),"MIGRATION_DATABASE_URL":dsn("faos_migrator",mig),"C2C_INTERNAL_SERVICE_TOKEN":service,"C2C_VIN_HMAC_PEPPER":pepper,"C2C_STAGING_TENANT_ID":tenant,"SQUARE_ENVIRONMENT":"","SQUARE_SANDBOX_ACCESS_TOKEN":"","SQUARE_SANDBOX_LOCATION_ID":"","SQUARE_SANDBOX_WEBHOOK_SIGNATURE_KEY":"","SQUARE_SANDBOX_WEBHOOK_URL":""}
   write(root/"runtime.env","\n".join("export "+k+"="+shlex.quote(v) for k,v in env.items())+"\n")
