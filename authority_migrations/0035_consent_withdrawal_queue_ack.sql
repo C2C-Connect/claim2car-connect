@@ -1,4 +1,4 @@
--- Record client-reported local queue purge after owner consent withdrawal.
+-- Record client-reported local queue purge after consent becomes inactive (declined or withdrawn).
 -- This event is an auditable report from a browser instance, not proof that every
 -- offline device or browser profile has acknowledged or erased its local copy.
 ALTER TABLE faos.events DROP CONSTRAINT events_kind_check;
@@ -11,5 +11,5 @@ ALTER TABLE faos.events ADD CONSTRAINT events_kind_check CHECK(kind IN (
  'CAPTURE_EXCEPTION_RECORDED','CAPTURE_EXCEPTION_RESOLVED',
  'CAPTURE_SESSION_PAUSED','CAPTURE_SESSION_RESUMED',
  'DAMAGE_ASSESSMENT_REPORT_GENERATED','ARTIFACT_INTEGRITY_FAILURE_RECORDED',
- 'CONSENT_WITHDRAWAL_QUEUE_PURGE_REPORTED'
+ 'CONSENT_INACTIVE_QUEUE_PURGE_REPORTED'
 ));
