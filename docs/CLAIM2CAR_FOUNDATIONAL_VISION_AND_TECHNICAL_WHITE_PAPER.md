@@ -33,7 +33,7 @@ Network effects and economic disruption are hypotheses to be measured through co
 2. Create an incident and capture session with stable identifiers and idempotency.
 3. Obtain purpose-specific consent and representative authority; record exact disclosure version and scope.
 4. Record VIN observations, source location, OCR candidates, check-digit applicability and decoder response separately.
-5. Execute a versioned 16-point capture protocol. Each required slot is captured or has a permitted, reasoned exception. Retakes are new revisions; originals are not overwritten. Safety pause/abort always wins.
+5. Execute the frozen, versioned claims2car-12-v1 Gavel capture protocol. Each required slot is captured or has a permitted, reasoned exception. Retakes are new revisions; originals are not overwritten. Historical 16-v1/16-v2 sessions remain readback-only. Safety pause/abort always wins.
 6. Preserve original bytes and available acquisition metadata. Create artifact references, digests and ordered custody events.
 7. Synchronize offline/online through durable, resumable and idempotent upload. Server independently verifies the received bytes and registered manifest/chain context.
 8. Allow an authorized reviewer to retrieve verified originals and record an attributable, reason-coded decision.
