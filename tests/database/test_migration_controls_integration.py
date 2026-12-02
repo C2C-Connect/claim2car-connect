@@ -134,6 +134,7 @@ class MigrationControlsIntegration(unittest.TestCase):
                 self.assertEqual(run_migrations(),(
                     '0033_damage_assessment_report_and_deletion.sql',
                     '0034_gavel_12_v1_default.sql',
+                    '0035_consent_withdrawal_queue_ack.sql',
                 ))
                 with patch.dict(os.environ,env):
                     with tenant_transaction(fixture.conn,fixture.tenant):
@@ -514,6 +515,6 @@ class MigrationControlsIntegration(unittest.TestCase):
         apply(self.conn,plan)
         before = self.history()
         changed = plan[:-1]+(replace(plan[-1],sha256='0'*64),)
-        with self.assertRaisesRegex(ValueError,'APPLIED_MIGRATION_CHANGED:0034_gavel_12_v1_default.sql'):
+        with self.assertRaisesRegex(ValueError,'APPLIED_MIGRATION_CHANGED:0035_consent_withdrawal_queue_ack.sql'):
             apply(self.conn,changed)
         self.assertEqual(self.history(),before)
