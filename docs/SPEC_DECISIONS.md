@@ -7,8 +7,14 @@
 
 ## Resolved
 
+> The 2026-12-01 owner decisions below supersede conflicting 2026-11-06 plan-v1.3 trigger and payout entries retained in this log for historical traceability.
+
 | Topic | Options | Decision | Date | Notes |
 |-------|---------|----------|------|-------|
+| Dealer lead fee (current owner decision) | Qualified-acquisition close vs accepted/delivered lead | **Flat $375 per accepted and delivered dealer lead** | 2026-12-01 | Founder Decision Register; supersedes v1.3 D-01 trigger. Obligation/invoice/provider charge/collection/refund/dispute remain distinct states. |
+| Repair-shop lead fee (current owner decision) | Recorded vehicle acceptance vs accepted/delivered lead | **Flat $275 per accepted and delivered repair-shop lead** | 2026-12-01 | Founder Decision Register; supersedes v1.3 D-02 trigger. Obligation/invoice/provider charge/collection/refund/dispute remain distinct states. |
+| Towing-operation compensation (current owner decision) | Historical $110 carry-forward vs approved split | **$100 total per completed tow, split $50 driver / $50 tow company; Pay to Play charged at destination delivery** | 2026-12-01 | Founder Decision Register; supersedes v1.3 D-04. No automated provider payout or settlement is authorized by this policy alone. |
+| Accident-participant incentive (current owner decision) | Cash/gift card/referral reward vs none | **Permanently prohibited at every amount and in every form** | 2026-12-01 | No compensation for consent, capture, referral or participation. The tow-driver $50 is compensation for completed towing work, not an accident-participant incentive. |
 | Owner / vehicle-owner cash incentive | Owner cash payout vs none | **Permanently excluded** | 2026-11-02 | Legal counsel: liability exposure. No owner-payout feature or active payout path is permitted in the data model, workflows, UI, APIs, reports, or settlement. Historical references in decision history, negative tests, denylist safeguards, and audit records are intentionally retained where needed to explain and enforce the prohibition. The broader repository/branch audit remains open until its scope and findings are recorded; do not claim every historical reference has been eradicated. |
 | Dealer acquisition fee (v1.3 D-01) | $175 vs $375–$425 range vs flat | **Flat $375, due on qualified-acquisition close** | 2026-11-06 | Plan v1.3. Single value in `config/forensic_constants.py` (`DEALER_ACQUISITION_FEE_USD`). |
 | Repair-shop fee (v1.3 D-02) | $250 auction floor vs flat | **Flat $275, due on recorded shop acceptance of the vehicle** | 2026-11-06 | Plan v1.3. Acceptance precedes tow dispatch to that shop. `SHOP_FEE_USD`. |
