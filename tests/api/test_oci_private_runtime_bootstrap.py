@@ -11,6 +11,12 @@ def test_bootstrap_credentials_and_permissions(tmp_path):
   assert f"export {name}=''" in runtime_env
  assert (out/"capture-runtime.json").stat().st_mode&0o777==0o640
  worker_env=(out/"deletion-worker.env").read_text()
+ worker_password=(out/"postgres-init.sql").read_text().split("CREATE ROLE c2c_deletion_worker LOGIN INHERIT PASSWORD '",1)[1].split("'",1)[0]
+ assert worker_password and worker_password in worker_env
+ assert worker_password not in result.stdout
+ assert worker_password not in (out/"runtime.env").read_text()
+ assert worker_password not in (out/"capture-runtime.json").read_text()
+ assert worker_password not in (out/"operator-tokens.txt").read_text()
  assert "C2C_DELETION_WORKER_DATABASE_URL=" in worker_env
  assert "C2C_DELETION_WORKER_TENANT_ID=" in worker_env
  assert "C2C_ARTIFACT_STORAGE_ROOT=/var/lib/claim2car/evidence" in worker_env
