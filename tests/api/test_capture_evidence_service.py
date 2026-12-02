@@ -1,5 +1,7 @@
 """Database-event contract tests for consent and HMAC vehicle references."""
 from contextlib import contextmanager
+from types import SimpleNamespace
+from psycopg.pq import TransactionStatus
 from dataclasses import dataclass
 import base64
 import hashlib
@@ -44,6 +46,7 @@ class FakeConnection:
         self.owner_bindings = {}
         self.deletion_jobs = {}
         self.autocommit = True
+        self.info = SimpleNamespace(transaction_status=TransactionStatus.IDLE)
         self._lease_sequence = 0
 
     @contextmanager
@@ -51,6 +54,8 @@ class FakeConnection:
         yield self
 
     def execute(self, sql, args=()):
+        if "current_setting('faos.tenant_id'" in sql:
+            return Result(one=(None,))
         if "set_config('faos.tenant_id'" in sql:
             return Result(one=(args[0],))
         if "faos.bind_claim_case_owner" in sql:
