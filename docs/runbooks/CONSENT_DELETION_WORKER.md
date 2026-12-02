@@ -16,8 +16,9 @@ A completed outbox row is evidence that the configured artifact store reported t
 
 - Run one worker identity per tenant. The database login is bound to exactly one tenant through `faos.tenant_login_bindings`.
 - The login is a member of `faos_deletion_worker`, not `faos_app` or `faos_writer`.
-- The worker role is non-superuser, non-BYPASSRLS, and has no direct SELECT/UPDATE privileges on the outbox table.
-- The worker can execute only the narrow tenant-scoped claim, completion, and event functions.
+- The worker role is non-superuser and non-BYPASSRLS. It has no direct privileges on the deletion outbox.
+- The worker has read-only access to its own tenant's event journal through an explicit RLS policy; it cannot INSERT, UPDATE, or DELETE journal events.
+- Claim, completion, and append-only event writes remain behind narrow tenant-scoped SECURITY DEFINER functions.
 - Never place the worker DSN in the API's `runtime.env` or capture-runtime JSON. Use the separate root-owned `deletion-worker.env` file (mode 0600).
 - Never run with a database administrator, migration, or table-owner credential.
 
