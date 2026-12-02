@@ -3,15 +3,17 @@
 > **Binding owner decisions:** [Founder Decision Register](FOUNDER_DECISIONS_2026-12-01.md). It supersedes conflicting historical commercial, device, and capture-protocol statements below.
 
 - **Canonical repository:** C2C-Connect/claim2car-connect; active branch: main.
-- **Current main:** e7cf343a77a749fec57bdca8357181fd6b25a158, merged PR #206.
+- **Current main:** f56e74c767e4290ba31bf80506c49a201298c0a8, squash-merged PR #208.
 - **Current commercial model:** dealer $375 per accepted/delivered lead; repair shop $275 per accepted/delivered lead; towing operation $100 total, split $50 driver / $50 tow company. Tow company/operator keeps a payment method on file; Pay to Play charge occurs at vehicle delivery.
 - **Accident-participant compensation:** prohibited at every amount and in every form.
 - **Device policy:** company-issued 11-inch iPad Pro with LiDAR; BYOD is not permitted.
 - **Gavel capture baseline:** frozen claims2car-12-v1. PR #206 aligns the 12-slot contract across the API, backend, frontends, manifests, and reviewer path. New Gavel claim cases cannot select 16-v1/16-v2; historical session readback remains supported.
-- **Latest code repair:** PR #206 merged the 12-v1 convergence and safe-default change. All 17 PR-head checks passed; full suite 1,098 passed/7 deselected; DB authority 420/420 counted tests and 14/14 gates. PR #204 estimate parsing fix also remains merged with 21/21 checks passed.
-- **Release truth:** M1 remains NOT ACCEPTED. No physical-device field qualification or persistent integrated staging deployment is established. Do not use real participant evidence or activate live payment/dispatch until their release prerequisites are satisfied.
+- **Latest code repair:** PR #208 adds the IndexedDB v3 tenant/session withdrawal tombstone, atomic local queue purge, stale-tab requeue rejection, and authenticated append-only `CONSENT_INACTIVE_QUEUE_PURGE_REPORTED` event. All 13 PR-head workflows passed; the full suite passed; DB authority passed 421/421 counted tests and 14/14 gates; Chromium verified tombstone persistence across reload. The event is a client report for one browser instance, not proof of global or cross-device erasure.
+- **Protocol baseline:** PR #206 remains the merged 12-v1 convergence and safe-default change. PR #204 estimate parsing fix remains merged with 21/21 checks passed.
+- **Release truth:** M1 remains NOT ACCEPTED. No physical-device/MDM field qualification, persistent integrated staging deployment, backup/PITR restore acceptance, or complete disconnected-device acknowledgement is established. Do not use real participant evidence or activate live payment/dispatch until their release prerequisites are satisfied.
+- **Next engineering focus:** server-side deletion outbox retry/alerting, backup/PITR retention and witnessed restore, original-byte recovery verification, device/MDM enrollment and disconnected-device completeness, then controlled end-to-end M1 acceptance evidence.
 
-The separate post-merge exact-main workflow for e7cf343a77a749fec57bdca8357181fd6b25a158 had 18/19 checks passed with no failures; IndexedDB browser verification remained pending. M1 remains NOT ACCEPTED; synthetic CI is not field qualification.
+PR #208 was squash-merged to main as f56e74c767e4290ba31bf80506c49a201298c0a8. No separate post-merge workflow run was surfaced; all 13 exact PR-head workflows passed. Synthetic CI is not field qualification.
 
 Older dated checkpoints and “next task” statements below are historical unless reaffirmed by this current checkpoint or the Founder Decision Register.
 
