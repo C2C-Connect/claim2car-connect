@@ -41,7 +41,7 @@ ALTER TABLE faos.events ADD CONSTRAINT events_kind_check CHECK(kind IN (
 ));
 
 GRANT USAGE ON SCHEMA faos TO faos_deletion_worker;
-DO $ BEGIN EXECUTE format('GRANT CONNECT ON DATABASE %I TO faos_deletion_worker',current_database()); END $;
+DO $worker_grant$ BEGIN EXECUTE format('GRANT CONNECT ON DATABASE %I TO faos_deletion_worker',current_database()); END $worker_grant$;
 GRANT EXECUTE ON FUNCTION faos.tenant_id() TO faos_deletion_worker;
 
 CREATE OR REPLACE FUNCTION faos.claim_original_artifact_deletions_for_owner(
