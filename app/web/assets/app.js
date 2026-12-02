@@ -34,6 +34,7 @@ async function reportConsentQueuePurge(sessionId, purgedItemCount) {
   let report = null;
   try { report = JSON.parse(localStorage.getItem(key) || "null"); } catch {}
   const validPendingReport = report && typeof report === "object" && !Array.isArray(report)
+    && Object.keys(report).sort().join(",") === "browser_instance_id,purged_item_count,remaining_item_count,request_id"
     && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(report.request_id || "")
     && report.browser_instance_id === browserInstanceId
     && Number.isInteger(report.purged_item_count) && report.purged_item_count >= 0 && report.purged_item_count <= 100000
