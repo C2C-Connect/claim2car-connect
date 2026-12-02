@@ -117,6 +117,7 @@ class ConsentRequest(BaseModel):
     request_id: UUID
     accepted: StrictBool
     scope: StrictStr = Field(min_length=1, max_length=128)
+    disclosure_version: StrictStr | None = Field(default=None, min_length=1, max_length=64)
     class Config:
         extra = 'forbid'
 
@@ -600,7 +601,8 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
         @api.post('/v1/capture-sessions/{session_id}/consent')
         def record_consent(session_id: UUID, body: ConsentRequest, authorization: str = Depends(authorize)):
             return invoke_evidence(evidence.record_consent, authorization, session_id,
-                                   request_id=body.request_id, accepted=body.accepted, scope=body.scope)
+                                   request_id=body.request_id, accepted=body.accepted, scope=body.scope,
+                                   disclosure_version=body.disclosure_version)
 
         @api.get('/v1/capture-sessions/{session_id}/incident-intake')
         def get_incident_intake(session_id: UUID, authorization: str = Depends(authorize)):
@@ -647,6 +649,15 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
                 disclosure = json.loads(path.read_text(encoding='utf-8'))
             except (OSError, ValueError):
                 _fail(503, 'VEHICLE_DECODE_DISCLOSURE_UNAVAILABLE')
+            return JSONResponse(disclosure, headers=dict(NO_STORE_HEADERS))
+
+        @api.get('/v1/capture-disclosure')
+        def capture_disclosure(authorization: str = Depends(authorize)):
+            path = Path(__file__).resolve().parents[1] / 'contracts' / 'disclosure-v2.json'
+            try:
+                disclosure = json.loads(path.read_text(encoding='utf-8'))
+            except (OSError, ValueError):
+                _fail(503, 'CAPTURE_DISCLOSURE_UNAVAILABLE')
             return JSONResponse(disclosure, headers=dict(NO_STORE_HEADERS))
 
         @api.post('/v1/capture-sessions/{session_id}/vehicle-profile')
