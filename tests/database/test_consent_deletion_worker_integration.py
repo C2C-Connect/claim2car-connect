@@ -317,6 +317,8 @@ class ConsentDeletionWorkerIntegration(unittest.TestCase):
         with tenant_transaction(self.worker_connections[0], self.f.tenants[0]):
             with self.assertRaises(psycopg.errors.InsufficientPrivilege):
                 self.worker_connections[0].execute("SELECT * FROM faos.original_artifact_deletion_outbox").fetchall()
+            with self.assertRaises(psycopg.errors.InsufficientPrivilege):
+                self.worker_connections[0].execute("SELECT * FROM faos.events").fetchall()
 
 
 if __name__ == "__main__":
