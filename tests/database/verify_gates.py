@@ -274,8 +274,8 @@ def verify_db_02(context):
     result = _gate(context, "DB-02")
     inventory = (context.get("diagnostics") or {}).get("migration_inventory") or []
     names = [row[0] for row in inventory if isinstance(row, (list, tuple)) and row]
-    expected = [f"{number:04d}_" for number in range(1, 35)]
-    if len(names) != 34 or any(not name.startswith(prefix) for name, prefix in zip(names, expected)):
+    expected = [f"{number:04d}_" for number in range(1, 36)]
+    if len(names) != 35 or any(not name.startswith(prefix) for name, prefix in zip(names, expected)):
         result["status"] = "FAIL"
         result["failed_sql_checks"].append("ORDERED_COMPLETE_MIGRATION_INVENTORY")
     if (len(inventory) != 34 or any(
@@ -344,7 +344,7 @@ def verify_db_14(context):
             or not diagnostics.get("commit")
             or not diagnostics.get("candidate_commit")
             or not diagnostics.get("tested_checkout_commit")
-            or len(diagnostics.get("migration_inventory") or []) != 34):
+            or len(diagnostics.get("migration_inventory") or []) != 35):
         result["status"] = "FAIL"
         result["failed_sql_checks"].append("SAME_RUN_COMPLETE_GATE_EVIDENCE_AND_FAILURE_ACCOUNTING")
     return result
