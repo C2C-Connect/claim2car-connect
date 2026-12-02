@@ -49,6 +49,7 @@ def main():
  CREATE ROLE c2c_deletion_worker LOGIN INHERIT PASSWORD {lit(worker)} NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION;
  GRANT faos_deletion_worker TO c2c_deletion_worker;
  CREATE DATABASE claim2car OWNER postgres;
+ GRANT CONNECT ON DATABASE claim2car TO faos_deletion_worker;
  \\connect claim2car
  CREATE EXTENSION IF NOT EXISTS postgis;
  GRANT USAGE, CREATE ON SCHEMA public TO faos_migrator;
