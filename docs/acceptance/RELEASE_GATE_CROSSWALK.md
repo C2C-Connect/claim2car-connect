@@ -67,7 +67,7 @@ A green workflow is not field qualification, acceptance, deployment or operation
 
 ## 6. Current implementation checkpoint — 2026-12-01
 
-- **Main:** `f56e74c767e4290ba31bf80506c49a201298c0a8`, following squash-merged PR #208.
+- **Current code baseline:** `f56e74c767e4290ba31bf80506c49a201298c0a8`, following squash-merged PR #208; PR #209 is documentation-only.
 - **PR #208:** 13/13 workflow checks passed on exact PR head `9b44321e6c86451217dc9b3c05f0d3b1ddac297d`; full suite passed; database authority 421/421 counted tests and DB-01–DB-14 14/14; Chromium verified the browser-local tombstone survives reload and blocks stale-tab requeue. No separate post-merge workflow run was surfaced.
 - **PR #206:** merged; frozen 12-v1 slot contract and safe default are aligned across active Gavel layers. Historical 16-v1/16-v2 remain readback-only.
 - **PR #195:** open/draft at `934f7cca7ff9d145d2a187f444c9bbcc4422c0f8`; contract validation is not sensor, metrology, model validation or M1 acceptance.
