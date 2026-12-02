@@ -3,7 +3,7 @@
 > **Binding owner decisions:** [Founder Decision Register](FOUNDER_DECISIONS_2026-12-01.md). It supersedes conflicting historical commercial, device, and capture-protocol statements below.
 
 - **Canonical repository:** C2C-Connect/claim2car-connect; active branch: main.
-- **Current main:** f56e74c767e4290ba31bf80506c49a201298c0a8, squash-merged PR #208.
+- **Current code baseline:** f56e74c767e4290ba31bf80506c49a201298c0a8, squash-merged PR #208; PR #209 is documentation-only.
 - **Current commercial model:** dealer $375 per accepted/delivered lead; repair shop $275 per accepted/delivered lead; towing operation $100 total, split $50 driver / $50 tow company. Tow company/operator keeps a payment method on file; Pay to Play charge occurs at vehicle delivery.
 - **Accident-participant compensation:** prohibited at every amount and in every form.
 - **Device policy:** company-issued 11-inch iPad Pro with LiDAR; BYOD is not permitted.
