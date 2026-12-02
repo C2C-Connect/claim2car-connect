@@ -56,11 +56,12 @@ The founder's current decisions are recorded in [Founder Decision Register — 1
 
 ## 5. Implementation checkpoint (2026-12-01)
 
-- PR #206 merged at main `e7cf343a77a749fec57bdca8357181fd6b25a158`.
-- New Gavel sessions use `claims2car-12-v1`; historical 16-v1/16-v2 contracts remain immutable and readable but are not selectable for new Gavel cases.
-- Database migration `0034_gavel_12_v1_default.sql` changes the future session default and guards new claim-case creation.
-- The operator controller no longer fills absent device model/OS values with invented defaults. Device/MDM qualification remains unverified outside CI.
-- PR #206 exact-head checks: 17/17 passed; full suite 1,098 passed, 7 deselected; DB authority 420/420 counted tests and DB-01–14 14/14 in synthetic isolated PostgreSQL. Gavel M1 remains NOT ACCEPTED.
+- PR #208 squash-merged at main `f56e74c767e4290ba31bf80506c49a201298c0a8`.
+- PR #208 exact-head verification: 13/13 workflow checks passed; full suite passed; database authority 421/421 counted tests and DB-01–14 14/14 in synthetic isolated PostgreSQL; Chromium verified the IndexedDB withdrawal tombstone survives reload and blocks stale-tab requeue.
+- PR #208 adds an authenticated, append-only `CONSENT_INACTIVE_QUEUE_PURGE_REPORTED` event. Its status is explicitly `CLIENT_REPORTED` and `verified=false`; it records one browser instance's report and does not attest to disconnected devices, other browser profiles, backups or PITR copies.
+- PR #206 aligned the frozen `claims2car-12-v1` contract and made it the default for new Gavel sessions; historical 16-v1/16-v2 contracts remain readable but are not selectable for new Gavel cases. Migration `0034_gavel_12_v1_default.sql` enforces the default and new-case guard.
+- The operator controller no longer fills absent device model/OS values with invented defaults. Physical device/MDM qualification remains unverified outside CI.
+- **Gavel M1 remains NOT ACCEPTED.** Server deletion retry/alerting, backup/PITR retention and witnessed restore, complete offline-device inventory/acknowledgement, persistent integrated staging, monitoring/runbooks and field qualification remain open.
 
 ## 6. Milestone Discipline
 

@@ -2,11 +2,13 @@
 
 > **Owner decision override (2026-12-01):** The [Founder Decision Register](FOUNDER_DECISIONS_2026-12-01.md) supersedes conflicting commercial, device, and capture-protocol decisions in this plan. Historical $110 tow-operator and 16-v1-default statements below are not current instructions.
 
-## Current execution checkpoint — 1 December 2026
+## Current execution checkpoint — 1 December 2026 (refreshed after PR #208)
 
-Current main is `5dae34e6ed82192b1ae99380b17e90797a12cec1`. PR #204 merged after all 21 PR-head checks passed; no separate post-merge check run was reported. M1 remains NOT ACCEPTED.
+Current code baseline is `f56e74c767e4290ba31bf80506c49a201298c0a8`, following squash-merged PR #208; PR #209 is documentation-only. PR #208 passed all 13 workflow checks on exact PR head `9b44321e6c86451217dc9b3c05f0d3b1ddac297d`; the full repository suite passed; database authority passed 421/421 counted tests and DB-01–DB-14 14/14; Chromium verified the browser-local IndexedDB tombstone survives reload and blocks stale-tab requeue. M1 remains NOT ACCEPTED.
 
-The current founder decisions and execution order are recorded in [Founder Decision Register](FOUNDER_DECISIONS_2026-12-01.md) and [Execution Status](EXECUTION_STATUS.md). The frozen Gavel capture baseline is 12-v1, the current commercial model is dealer $375 / shop $275 / tow operation $100 split $50/$50 with Pay to Play charged at delivery, and the capture-device policy is company-issued 11-inch iPad Pro with LiDAR only. Current code has not yet converged on the 12-v1 default or slot parity.
+The current founder decisions and execution order are recorded in [Founder Decision Register](FOUNDER_DECISIONS_2026-12-01.md) and [Execution Status](EXECUTION_STATUS.md). The frozen Gavel capture baseline is claims2car-12-v1; the current commercial model is dealer $375 / shop $275 / tow operation $100 split $50/$50 with Pay to Play charged at delivery; the capture-device policy is company-issued 11-inch iPad Pro with LiDAR only. PR #206 aligned the 12-v1 default and cross-layer slot contract. PR #208 adds a browser-scoped consent-inactive queue tombstone and append-only client-reported purge acknowledgement. That report is not a device/MDM attestation and does not establish deletion from disconnected devices, other browser profiles, backups or PITR copies.
+
+The immediate engineering focus remains consent/evidence recovery: durable server-side deletion retry/alerting, backup/PITR retention and witnessed restore, original-byte recovery verification, device/MDM enrollment and disconnected-device completeness, and controlled end-to-end M1 acceptance evidence. Keep dispatch, money movement, and commercial marketplace activity separately release-gated.
 
 The execution program below remains the long-range product plan. Conflicting commercial, device, and protocol decisions in this historical plan are superseded by the 1 December Founder Decision Register.
 
@@ -323,13 +325,13 @@ Reference target: Apple iPad Pro 11-inch M5, 512GB, Wi-Fi + Cellular; purchase i
 7. Test real routes with operators; synthetic Houston grid is not live routing proof.
 
 ### 5D — Payment and ledger
-1. Resolve $110 operator payout policy before implementing any obligation.
-2. Confirm payer/payee, eligibility, trigger, split, accounting, reversals, disputes, and reconciliation.
-3. Define dealer/shop obligations and payment lifecycle.
-4. Implement auditable ledger, integer minor units, idempotency, retries, uncertain-result handling, and reconciliation.
-5. Integrate provider only after authorization; test sandbox.
-6. Obtain legal/financial approval before live collection or settlement.
-7. Owner cash incentive remains prohibited.
+1. Apply the current owner-approved model: dealer $375 per accepted/delivered lead; repair shop $275 per accepted/delivered lead; towing operation $100 total per completed tow, split $50 to the driver and $50 to the tow company.
+2. Charge the tow-company/operator Pay to Play payment method upon vehicle delivery to its destination; distinguish the internal obligation from provider authorization, charge confirmation and reconciliation.
+3. Derive dealer/shop obligations from authoritative accepted-and-delivered events, with explicit idempotency, invoice, refund, dispute and reversal semantics.
+4. Use integer minor units, transactional ledger writes, retries, uncertain-result handling and reconciliation.
+5. Keep provider integration sandbox-only until separate legal, financial, security and release authorization.
+6. No cash, gift card, referral reward or other compensation to accident-involved participants. The tow-driver allocation is compensation for completed towing work, not accident participation.
+7. The 2026-12-01 Founder Decision Register supersedes the historical v1.3 D-01/D-02/D-04 trigger and $110 carry-forward entries.
 
 ### 5E — Carrier integration
 1. Obtain actual carrier schemas and partner requirements.

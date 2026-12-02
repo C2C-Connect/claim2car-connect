@@ -33,7 +33,7 @@ Network effects and economic disruption are hypotheses to be measured through co
 2. Create an incident and capture session with stable identifiers and idempotency.
 3. Obtain purpose-specific consent and representative authority; record exact disclosure version and scope.
 4. Record VIN observations, source location, OCR candidates, check-digit applicability and decoder response separately.
-5. Execute a versioned 16-point capture protocol. Each required slot is captured or has a permitted, reasoned exception. Retakes are new revisions; originals are not overwritten. Safety pause/abort always wins.
+5. Execute the frozen, versioned claims2car-12-v1 Gavel capture protocol. Each required slot is captured or has a permitted, reasoned exception. Retakes are new revisions; originals are not overwritten. Historical 16-v1/16-v2 sessions remain readback-only. Safety pause/abort always wins.
 6. Preserve original bytes and available acquisition metadata. Create artifact references, digests and ordered custody events.
 7. Synchronize offline/online through durable, resumable and idempotent upload. Server independently verifies the received bytes and registered manifest/chain context.
 8. Allow an authorized reviewer to retrieve verified originals and record an attributable, reason-coded decision.
@@ -112,7 +112,7 @@ Enforce tenant isolation, purpose-aware least privilege, encryption in transit/a
 
 ## Commercial and financial controls
 
-Planning figures: dealer acquisition fee $375 on qualified close; shop fee $275 on recorded acceptance under current planning; operator amount $110 carried forward with trigger/eligibility/reversal/ledger unresolved; owner cash incentive excluded. Financial states must separate obligation, invoice, authorization, capture, settlement, payout, reversal, refund, chargeback and reconciliation. Sandbox success is not live payment approval. No live transaction until separate release authorization.
+Current owner-approved commercial model: dealer fee $375 per accepted/delivered lead; repair-shop fee $275 per accepted/delivered lead; towing operation $100 total per completed tow, split $50 to the driver and $50 to the tow company; tow-company Pay to Play charge upon vehicle delivery to destination. No individual accident-participant incentive or payout. Financial states must separate obligation, invoice, provider authorization/charge, driver/company allocation, settlement, reversal, refund, chargeback and reconciliation. Sandbox success is not live payment approval. No live transaction until separate release authorization.
 
 ## Delivery and acceptance
 
@@ -126,4 +126,4 @@ No legally conclusive evidence claim, automatic admissibility, tamper-proof clai
 
 ## Current implementation boundary
 
-As of 27 November 2026, main is `3ee88aa022efb12a2d428ab31f91721eb41bfbcc`, with PR #185 merged. The exact-main combined-status query returned no entries, so post-merge M1 verification remains open. PR #195 and PR #196 are open drafts with all 13 workflow types green on their exact heads; the former is contract validation only, and the latter covers registered-original deletion with owner-triggered retries. M1 remains NOT ACCEPTED; field/device qualification, integrated staging, real-participant evidence, live payments and dispatch are not authorized. See [current status](EXECUTION_STATUS.md) and the [27 November audit checkpoint](audits/SYSTEM_WIDE_ENGINEERING_AUDIT_2026-11-27.md).
+As of 1 December 2026, the current code baseline is PR #208's squash merge `f56e74c767e4290ba31bf80506c49a201298c0a8`. PR #206 aligned frozen `claims2car-12-v1` capture identity and safe defaults across active Gavel layers; historical 16-v1/16-v2 are readback-only. PR #208 passed all 13 PR-head workflows, including the full suite, browser IndexedDB tombstone/reload verification, and database authority (421/421 counted tests; DB-01–DB-14 14/14). It adds a browser-scoped local queue tombstone and an authenticated `CONSENT_INACTIVE_QUEUE_PURGE_REPORTED` event. That event is client-reported and does not prove deletion on disconnected devices, other browser profiles, backups or PITR copies. M1 remains NOT ACCEPTED; physical device/MDM qualification, server deletion retry/alerting, backup/PITR restore, persistent staging, complete offline-device recovery and field validation remain open. See [current status](EXECUTION_STATUS.md) and the [release-gate crosswalk](acceptance/RELEASE_GATE_CROSSWALK.md).

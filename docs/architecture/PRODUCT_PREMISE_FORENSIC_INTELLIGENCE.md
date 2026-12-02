@@ -1,12 +1,14 @@
-# Current governing calibration — 27 November 2026
+# Governing calibration — refreshed 1 December 2026
 
-> **Authority notice:** This is the current project calibration. Older dated checkpoints and “next task” statements below this notice are retained as history only. They are not active instructions where they conflict with this notice, the Foundational Vision & Technical White Paper, the M1 acceptance matrix and draft registry in PR #187, or a newer exact-head verified checkpoint.
+> **Authority notice:** This is a design/reference document, not the live implementation-status ledger. Current implementation status, owner decisions and acceptance gates are governed by [Execution Status](../EXECUTION_STATUS.md), [Release Gate Crosswalk](../acceptance/RELEASE_GATE_CROSSWALK.md) and [Founder Decision Register](../FOUNDER_DECISIONS_2026-12-01.md). Dated checkpoints and “next task” statements below are historical unless reaffirmed in those current records.
+
+> **Current owner decisions (2026-12-01):** New Gavel cases use frozen `claims2car-12-v1`; historical 16-v1/16-v2 are readback-only. The approved capture-device class is company-issued 11-inch iPad Pro with LiDAR, with physical-device/MDM qualification still open. Current commercial policy is dealer $375 and repair shop $275 per accepted/delivered lead, plus $100 total towing-operation compensation split $50/$50 and Pay to Play charged at destination delivery; no individual accident-participant incentive. PR #208 adds a browser-scoped local queue tombstone and client-reported purge event, not proof of cross-device or global erasure. **M1 remains NOT ACCEPTED.**
 
 - **Canonical product repository:** `C2C-Connect/claim2car-connect`; `main` is the only active product line. Historical/prototype repositories and branches are reference material, not alternate sources of truth.
 - **Product:** a controlled evidence acquisition and substantiation platform for the accident-response ecosystem. Its differentiator is traceability from original observation through measurement and inference to an authorized decision.
 - **Governing evidence architecture:** **Acquisition → Measurement → Inference → Decision**. Preserve original bytes; make derivatives traceable; attach methods, versions, units, calibration and uncertainty; abstain when inputs are insufficient; human-authorize consequential decisions.
 - **Architecture direction:** React/Capacitor capture client; FastAPI modular monolith; PostgreSQL/PostGIS transactional authority; durable object storage; background workers/outbox. Do not introduce a parallel ledger or polyglot database without a demonstrated need.
-- **M1 boundary:** authorized intake, consent and actor attribution; versioned 16-point capture accounting with safety exceptions/retakes and legacy interpretation; original-byte preservation; offline synchronization; server-side verification; authorized reviewer retrieval and attributable human decision.
+- **M1 boundary:** authorized intake, consent and actor attribution; frozen claims2car-12-v1 capture accounting with safety exceptions/retakes; historical 16-v1/16-v2 are readback-only; original-byte preservation; offline synchronization; server-side verification; authorized reviewer retrieval and attributable human decision.
 - **M1 exclusions:** LiDAR volumetric crush measurement, autonomous structural/yield adjudication, CRASH3 outcome verdicts, collision causation, roadworthiness, repair authorization, total-loss decisions, payments, dispatch and marketplace. These remain separate research or release-gated workstreams.
 - **Live repository checkpoint (27 Nov 2026):** `C2C-Connect/claim2car-connect` main is `3ee88aa022efb12a2d428ab31f91721eb41bfbcc` (PR #198 merge). PR #185 is merged at `590724597a65395ece225128b40ec48fa6ece34b`.
 - **Post-merge verification:** the combined-status query for current main returned no entries; candidate PR checks do not establish exact-main verification. The post-merge M1 verification remains open.
@@ -29,7 +31,7 @@
 
 # Claim2Car Product Premise: Forensic Intelligence, Truth, and Resolution
 
-## Current implementation focus / handoff (2026-11-23)
+## Historical implementation focus / handoff (2026-11-23; superseded)
 
 Owner-directed focus is now forensic substantiation—not adjacent expansion. The first target is M1 persistent provenance and independently recomputed event-chain/manifest/artifact verification. PR #176 is a draft Python-only initial slice; 13/13 exact-head CI checks succeeded, but SQL persistence/parity, migration/backfill, server verifier, manifest chain-tip binding, tenant/adversarial/restart/concurrency tests and independent verifier agreement remain. See docs/THREAD_HANDOFF_2026-11-23.md and the forensic program for exact gaps and resume steps. This product premise does not authorize claims that target mechanics are implemented, field-validated, independently notarized, or certified.
 

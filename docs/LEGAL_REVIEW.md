@@ -26,9 +26,9 @@ Use qualified language such as “designed to support,” “intended to preserv
 | Original-byte preservation and SHA-256 verification | Software components implemented/tested; post-merge and operational storage verification remain | State exactly which bytes and verification boundary are covered. Hashes do not prove scene truth, capture time/location, identity or admissibility. |
 | Persistent event chain and manifest registration | PR #185 merged; current main is `3ee88aa022efb12a2d428ab31f91721eb41bfbcc`; the combined-status query returned no entries for that exact SHA | Describe as tamper-evident under stated threat model, not immutable or independently notarized. |
 | Evidence Measurement and Substantiation Contract v1.0.0 | PR #195 open/draft; exact-head automated contract checks reported green | Contract schema only; no claim of actual camera calibration, LiDAR accuracy, physical metrology or model validation. |
-| 16-point capture protocol | Versioned software contracts exist; field/device qualification absent | Describe completeness accounting, exceptions and retakes. Never claim every view is safe or obtainable. |
-| Browser offline queue encryption | Automated browser/CI evidence exists; no WORM/secure enclave or field qualification | Do not call IndexedDB immutable or physically tamper-proof. |
-| Consent withdrawal | PR #196 is open/draft at `5b6560082d509c597b1cce68f99c1781a10b80dc`; all 13 workflow types passed. Durable outbox/receipts cover registered originals; broader lifecycle remains incomplete | Do not promise global/immediate deletion across derivatives, backups and offline devices. |
+| Frozen Gavel 12-v1 capture protocol | PR #206 aligned the versioned 12-v1 contract/default across active software layers; physical-device/roadside qualification remains open | Describe exact 12-v1 slots, completeness accounting, exceptions and retakes. Historical 16-v1/16-v2 are readback-only; never claim every view is safe or obtainable. |
+| Browser offline queue encryption and consent purge | Browser/CI evidence exists; PR #208 adds atomic tenant/session tombstones and a client-reported purge acknowledgement. No WORM/secure enclave or field qualification | Do not call IndexedDB immutable or physically tamper-proof; a browser report is not proof of deletion on other devices, profiles or backups. |
+| Consent withdrawal and inactive-session purge | PR #196 is merged with durable original-artifact deletion intent/receipts; PR #201 adds report-carrier deletion; PR #208 adds browser-scoped local purge reporting. Server retry/alerting, derivatives, backup/PITR, other offline devices and legal holds remain open | Do not promise global/immediate deletion across derivatives, backups and offline devices. The PR #208 event is client-reported, not device attestation. |
 | Human review | Controlled software workflow exists; field/operational acceptance pending | State reviewer scope and evidence available; do not imply expert certification unless actually performed. |
 
 ## 3. AI, physics, measurement and vehicle claims
@@ -56,9 +56,9 @@ Use qualified language such as “designed to support,” “intended to preserv
 
 | Item | Planning position | Restriction |
 |---|---|---|
-| Dealer acquisition fee | $375 on qualified acquisition close | Not earned merely on packet receipt or expression of interest. Contract and close event must be defined. |
-| Repair-shop fee | $275 on recorded acceptance in current planning materials | Reconcile with Master Pilot Execution Plan and approved contract; define invoice/collection/refund/dispute semantics. |
-| Tow operator amount | $110 carried forward | Trigger, eligibility, split, reversals, disputes and ledger treatment unresolved; do not implement payout until approved. |
+| Dealer accepted/delivered lead fee | $375 per accepted and delivered dealer lead | Define contract, invoice, collection, refund and dispute semantics; do not infer implementation from the policy. |
+| Repair-shop accepted/delivered lead fee | $275 per accepted and delivered repair-shop lead | Define contract, invoice, collection, refund and dispute semantics; do not infer implementation from the policy. |
+| Towing-operation compensation | $100 total per completed tow, split $50 to driver and $50 to tow company; Pay to Play charge at destination delivery | Keep the internal obligation, provider charge, driver/company allocations, settlement and reconciliation distinct. Live payment remains unauthorized. |
 | Vehicle-owner cash incentive | PROHIBITED / permanently excluded | No owner payout field, UI, API, report or settlement behavior. Historical references may exist only to document the prohibition. |
 | Live Square/payment activity | NOT AUTHORIZED | Sandbox is not live readiness. Requires provider approval, ledger/reconciliation, security, legal and separate release authorization. |
 
