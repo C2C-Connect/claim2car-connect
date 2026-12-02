@@ -76,21 +76,30 @@ class ConsentDeletionWorker:
                        pg_has_role(session_user, 'faos_deletion_worker', 'MEMBER'),
                        faos.tenant_id()::text,
                        has_table_privilege(session_user, 'faos.original_artifact_deletion_outbox', 'SELECT'),
-                       has_table_privilege(session_user, 'faos.original_artifact_deletion_outbox', 'UPDATE')
+                       has_table_privilege(session_user, 'faos.original_artifact_deletion_outbox', 'INSERT'),
+                       has_table_privilege(session_user, 'faos.original_artifact_deletion_outbox', 'UPDATE'),
+                       has_table_privilege(session_user, 'faos.events', 'SELECT'),
+                       has_table_privilege(session_user, 'faos.events', 'INSERT')
                   FROM pg_roles role
                  WHERE role.rolname=session_user
                 """
             ).fetchone()
         if row is None:
             raise RuntimeError("DELETION_WORKER_DATABASE_ROLE_UNKNOWN")
-        user, superuser, bypass_rls, worker_member, bound_tenant, can_select, can_update = row
+        (
+            user, superuser, bypass_rls, worker_member, bound_tenant,
+            can_select, can_insert, can_update, can_read_events, can_write_events,
+        ) = row
         if (
             superuser
             or bypass_rls
             or not worker_member
             or bound_tenant != str(self.tenant_id)
             or can_select
+            or can_insert
             or can_update
+            or can_read_events
+            or can_write_events
         ):
             raise RuntimeError("DELETION_WORKER_DATABASE_PRIVILEGE_INVALID")
         _json_log(logging.INFO, "deletion_worker_identity_verified", database_role=user)
