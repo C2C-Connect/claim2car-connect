@@ -73,6 +73,7 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
                 '0033_damage_assessment_report_and_deletion.sql',
                 '0034_gavel_12_v1_default.sql',
             '0035_consent_withdrawal_queue_ack.sql',
+                '0036_consent_deletion_worker.sql',
             ]))
 
     def test_rejects_duplicate_authority_migration_names(self):
@@ -225,6 +226,7 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
                 '0033_damage_assessment_report_and_deletion.sql',
                 '0034_gavel_12_v1_default.sql',
             '0035_consent_withdrawal_queue_ack.sql',
+                '0036_consent_deletion_worker.sql',
             ]))
 
     def test_rejects_unreviewed_migration_after_0036(self):
