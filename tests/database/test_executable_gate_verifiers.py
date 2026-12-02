@@ -1,4 +1,4 @@
-"""Unit tests for 14-gate acceptance, 35 migrations, and versioned manifest-root binding."""
+"""Unit tests for 14-gate acceptance, 36 migrations, and versioned manifest-root binding."""
 import unittest
 
 from verify_gates import (
@@ -35,7 +35,7 @@ class ExecutableGateVerifierTests(unittest.TestCase):
         self.assertEqual(results[-1]["id"], "DB-14")
         self.assertEqual(results[-1]["status"], "NOT AWARDED")
 
-    def test_authority_migration_inventory_requires_all_thirty_five_ordered_files(self):
+    def test_authority_migration_inventory_requires_all_thirty_six_ordered_files(self):
         names = [
             '0001_tenant_registry.sql',
             '0002_event_journal.sql',
@@ -104,7 +104,7 @@ class ExecutableGateVerifierTests(unittest.TestCase):
         self.assertEqual(verify_db_01(context)['status'], 'PASS')
         self.assertEqual(verify_db_02(context)['status'], 'PASS')
 
-    def test_db14_requires_complete_35_migration_same_run_evidence(self):
+    def test_db14_requires_complete_36_migration_same_run_evidence(self):
         selectors = (
             "test_counted_runner.CountedRunnerTests.test_passing_case_is_recorded",
             "test_evidence_finalizer.EvidenceFinalizerTests.test_success_verifies_checksums",
