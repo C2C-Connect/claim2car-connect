@@ -16,10 +16,12 @@ function test(id, action) {
 }
 function makeStore() {
   const records = [];
+  const tombstones = new Set();
   let nextId = 1;
   return {
     records,
     async enqueue(record) {
+      if (tombstones.has(`${record.tenantId}:${record.sessionId}`)) throw new Error("CONSENT_WITHDRAWN_LOCAL_TOMBSTONE");
       const stored = { ...record, queueId: nextId++ };
       records.push(stored);
       return stored;
@@ -40,6 +42,7 @@ function makeStore() {
       return record;
     },
     async deleteSession(sessionId, { tenantId } = {}) {
+      tombstones.add(`${tenantId}:${sessionId}`);
       const before = records.length;
       for (let index = records.length - 1; index >= 0; index -= 1) {
         if (records[index].sessionId === sessionId && records[index].tenantId === tenantId) {
@@ -64,6 +67,18 @@ function makeQueue(store, ids = ["artifact-1", "request-1", "artifact-2", "reque
     now: () => "2026-11-10T12:00:00.000Z",
   });
 }
+
+await test("consent_withdrawal_tombstone_blocks_requeue_after_local_purge", async () => {
+  const store=makeStore(),queue=makeQueue(store);
+  await queue.queueFile({sessionId:"withdrawn-session",tenantId:"tenant-a",actorId:"actor-a",slot:"front",file:makeFile("queued-original"),keyMaterial});
+  assert.equal(await queue.deleteSession("withdrawn-session",{tenantId:"tenant-a"}),1);
+  assert.equal(store.records.length,0);
+  await assert.rejects(
+    queue.queueFile({sessionId:"withdrawn-session",tenantId:"tenant-a",actorId:"actor-a",slot:"front",file:makeFile("stale-tab-original"),keyMaterial}),
+    /CONSENT_WITHDRAWN_LOCAL_TOMBSTONE/,
+  );
+  assert.equal(store.records.length,0);
+});
 
 await test("canonical_queue_encrypts_originals_and_requires_same_token", async () => {
   const store = makeStore();
