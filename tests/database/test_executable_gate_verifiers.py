@@ -35,7 +35,7 @@ class ExecutableGateVerifierTests(unittest.TestCase):
         self.assertEqual(results[-1]["id"], "DB-14")
         self.assertEqual(results[-1]["status"], "NOT AWARDED")
 
-    def test_authority_migration_inventory_requires_all_thirty_four_ordered_files(self):
+    def test_authority_migration_inventory_requires_all_thirty_five_ordered_files(self):
         names = [
             '0001_tenant_registry.sql',
             '0002_event_journal.sql',
@@ -72,6 +72,7 @@ class ExecutableGateVerifierTests(unittest.TestCase):
             '0033_damage_assessment_report_and_deletion.sql',
             '0034_gavel_12_v1_default.sql',
             '0035_consent_withdrawal_queue_ack.sql',
+            '0036_consent_deletion_worker.sql',
         ]
         selectors = (
             'test_candidate_manifest.CandidateManifestTests.test_added_migration_detected',
@@ -121,7 +122,7 @@ class ExecutableGateVerifierTests(unittest.TestCase):
             "tested_checkout_commit": "checkout",
             "migration_inventory": [
                 (f"{number:04d}_migration.sql", "0" * 64)
-                for number in range(1, 36)
+                for number in range(1, 37)
             ],
         }
         context = {
