@@ -289,6 +289,15 @@ class ConsentDeletionWorkerIntegration(unittest.TestCase):
             "has_table_privilege('faos_writer','faos.events','INSERT')"
         ).fetchone()
         self.assertEqual(privileges, (True, True))
+        self.assertTrue(
+            self.f.seed.execute("SELECT has_schema_privilege('faos_writer','faos','USAGE')").fetchone()[0]
+        )
+        with tenant_transaction(self.f.seed, self.f.tenants[0]):
+            self.f.seed.execute("SET LOCAL ROLE faos_writer")
+            self.f.seed.execute(
+                "SELECT actor,payload_json FROM faos.events WHERE tenant_id=%s LIMIT 1",
+                (self.f.tenants[0],),
+            ).fetchall()
         owners = self.f.seed.execute(
             """
             SELECT p.proname,pg_get_userbyid(p.proowner),p.prosecdef
