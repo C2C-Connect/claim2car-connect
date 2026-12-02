@@ -78,8 +78,11 @@ class ConsentDeletionWorker:
                        has_table_privilege(session_user, 'faos.original_artifact_deletion_outbox', 'SELECT'),
                        has_table_privilege(session_user, 'faos.original_artifact_deletion_outbox', 'INSERT'),
                        has_table_privilege(session_user, 'faos.original_artifact_deletion_outbox', 'UPDATE'),
+                       has_table_privilege(session_user, 'faos.original_artifact_deletion_outbox', 'DELETE'),
                        has_table_privilege(session_user, 'faos.events', 'SELECT'),
-                       has_table_privilege(session_user, 'faos.events', 'INSERT')
+                       has_table_privilege(session_user, 'faos.events', 'INSERT'),
+                       has_table_privilege(session_user, 'faos.events', 'UPDATE'),
+                       has_table_privilege(session_user, 'faos.events', 'DELETE')
                   FROM pg_roles role
                  WHERE role.rolname=session_user
                 """
@@ -88,7 +91,8 @@ class ConsentDeletionWorker:
             raise RuntimeError("DELETION_WORKER_DATABASE_ROLE_UNKNOWN")
         (
             user, superuser, bypass_rls, worker_member, bound_tenant,
-            can_select, can_insert, can_update, can_read_events, can_write_events,
+            can_select, can_insert, can_update, can_delete,
+            can_read_events, can_write_events, can_update_events, can_delete_events,
         ) = row
         if (
             superuser
@@ -98,8 +102,11 @@ class ConsentDeletionWorker:
             or can_select
             or can_insert
             or can_update
-            or can_read_events
+            or can_delete
+            or not can_read_events
             or can_write_events
+            or can_update_events
+            or can_delete_events
         ):
             raise RuntimeError("DELETION_WORKER_DATABASE_PRIVILEGE_INVALID")
         _json_log(logging.INFO, "deletion_worker_identity_verified", database_role=user)
