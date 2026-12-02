@@ -48,7 +48,7 @@ async function reportConsentQueuePurge(sessionId, purgedItemCount) {
     };
     try { localStorage.setItem(key, JSON.stringify(report)); } catch {}
   }
-  const result = await api(`/api/v1/capture-sessions/${encodeURIComponent(sessionId)}/consent-withdrawal-queue-ack`, {
+  const result = await api(`/api/v1/capture-sessions/${encodeURIComponent(sessionId)}/consent-queue-purge-ack`, {
     method:"POST",
     headers:{"Content-Type":"application/json"},
     body:JSON.stringify(report),
