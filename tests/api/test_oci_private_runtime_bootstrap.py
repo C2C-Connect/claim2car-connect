@@ -74,11 +74,11 @@ def test_generated_database_init_is_single_connect_and_postgis(tmp_path):
     assert sql.count("\\connect claim2car")==1
     assert next(line for line in sql.splitlines() if "connect claim2car" in line)=="\\connect claim2car"
     assert "CREATE EXTENSION IF NOT EXISTS postgis" in sql
- assert "CREATE ROLE faos_deletion_worker NOLOGIN" in sql
- assert "CREATE ROLE c2c_deletion_worker LOGIN INHERIT" in sql
- assert "GRANT faos_deletion_worker TO c2c_deletion_worker" in sql
- seed=(out/"seed-tenant.sql").read_text()
- assert "role_name='c2c_deletion_worker'" in seed
+    assert "CREATE ROLE faos_deletion_worker NOLOGIN" in sql
+    assert "CREATE ROLE c2c_deletion_worker LOGIN INHERIT" in sql
+    assert "GRANT faos_deletion_worker TO c2c_deletion_worker" in sql
+    seed=(out/"seed-tenant.sql").read_text()
+    assert "role_name='c2c_deletion_worker'" in seed
 
 def test_deploy_script_shell_syntax_and_expanded_variables():
     script=ROOT/"scripts/oci_staging_runtime_deploy.sh"
