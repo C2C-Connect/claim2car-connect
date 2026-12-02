@@ -501,7 +501,7 @@ class CaptureEvidenceService:
         self, authorization, session_id, *, request_id, browser_instance_id,
         purged_item_count, remaining_item_count,
     ):
-        """Append a client-reported local queue purge after consent withdrawal.
+        """Append a client-reported local queue purge after consent becomes inactive.
 
         The event records an authenticated actor's report for one browser
         instance. It does not prove that disconnected devices, other browser
@@ -533,14 +533,14 @@ class CaptureEvidenceService:
                 None,
             )
             if latest_consent is None:
-                raise CaptureSessionConflict("CONSENT_WITHDRAWAL_REQUIRED")
+                raise CaptureSessionConflict("CONSENT_INACTIVE_REQUIRED")
             consent_actor, consent_payload, withdrawal_event_id = (
                 latest_consent[1], latest_consent[2], latest_consent[3]
             )
             if (type(consent_payload) is not dict
                     or consent_payload.get("accepted") is not False
                     or consent_payload.get("owner_actor_id") != consent_actor):
-                raise CaptureSessionConflict("CONSENT_WITHDRAWAL_REQUIRED")
+                raise CaptureSessionConflict("CONSENT_INACTIVE_REQUIRED")
             if actor.actor_role == "owner" and actor.actor_id != consent_actor:
                 raise CaptureAuthorizationError("CONSENT_OWNER_REQUIRED")
             if actor.actor_role in ("operator", "supervisor") and session.created_by != actor.actor_id:
@@ -556,7 +556,7 @@ class CaptureEvidenceService:
             }
             for kind, _event_actor, previous, previous_id in history:
                 if previous_id == event_id:
-                    if kind == "CONSENT_WITHDRAWAL_QUEUE_PURGE_REPORTED" and previous == payload:
+                    if kind == "CONSENT_INACTIVE_QUEUE_PURGE_REPORTED" and previous == payload:
                         return {
                             "session_id": session_id,
                             "browser_instance_id": browser_instance_id,
@@ -571,7 +571,7 @@ class CaptureEvidenceService:
             self._append(
                 conn, actor, session_id, history,
                 event_id=event_id,
-                kind="CONSENT_WITHDRAWAL_QUEUE_PURGE_REPORTED",
+                kind="CONSENT_INACTIVE_QUEUE_PURGE_REPORTED",
                 reason="browser instance reported local evidence queue purge after consent withdrawal",
                 payload=payload,
             )
