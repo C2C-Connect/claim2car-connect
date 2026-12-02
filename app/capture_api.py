@@ -21,7 +21,7 @@ from fastapi import Depends, Header, HTTPException, Query
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
-from pydantic import BaseModel, Field, StrictBool, StrictStr
+from pydantic import BaseModel, Field, StrictBool, StrictInt, StrictStr
 from psycopg import ProgrammingError
 from psycopg.conninfo import conninfo_to_dict
 
@@ -117,6 +117,14 @@ class ConsentRequest(BaseModel):
     request_id: UUID
     accepted: StrictBool
     scope: StrictStr = Field(min_length=1, max_length=128)
+    class Config:
+        extra = 'forbid'
+
+class ConsentQueuePurgeAckRequest(BaseModel):
+    request_id: UUID
+    browser_instance_id: UUID
+    purged_item_count: StrictInt = Field(ge=0, le=100000)
+    remaining_item_count: StrictInt = Field(ge=0, le=0)
     class Config:
         extra = 'forbid'
 
@@ -601,6 +609,18 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
         def record_consent(session_id: UUID, body: ConsentRequest, authorization: str = Depends(authorize)):
             return invoke_evidence(evidence.record_consent, authorization, session_id,
                                    request_id=body.request_id, accepted=body.accepted, scope=body.scope)
+
+        @api.post('/v1/capture-sessions/{session_id}/consent-queue-purge-ack')
+        def record_consent_queue_purge_ack(
+            session_id: UUID, body: ConsentQueuePurgeAckRequest,
+            authorization: str = Depends(authorize),
+        ):
+            return invoke_evidence(
+                evidence.record_consent_queue_purge_report, authorization, session_id,
+                request_id=body.request_id, browser_instance_id=body.browser_instance_id,
+                purged_item_count=body.purged_item_count,
+                remaining_item_count=body.remaining_item_count,
+            )
 
         @api.get('/v1/capture-sessions/{session_id}/incident-intake')
         def get_incident_intake(session_id: UUID, authorization: str = Depends(authorize)):

@@ -16,6 +16,9 @@ class EventContractRegression(unittest.TestCase):
             with self.subTest(kind=kind):
                 replace(self.event, kind=kind).validate()
 
+    def test_consent_withdrawal_queue_purge_report_is_a_valid_contract_event(self):
+        replace(self.event, kind='CONSENT_INACTIVE_QUEUE_PURGE_REPORTED').validate()
+
     def test_valid_history_reconstructs_independent_journal(self):
         second = replace(self.event, event_id='event-2', sequence=2, kind='CONSENT_RECORDED')
         source = [self.event, second]

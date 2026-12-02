@@ -79,6 +79,11 @@ try {
   assert.equal(await page.evaluate(() => window.c2cQueueHarness.purge()), 4);
   assert.equal((await page.evaluate(() => window.c2cQueueHarness.status())).total, 0);
   assert.equal((await page.evaluate(() => window.c2cQueueHarness.status("browser-test-other-actor"))).total, 0);
+  await page.reload();
+  await page.waitForFunction(() => Boolean(window.c2cQueueHarness));
+  const rootRequeue=await page.evaluate(() => window.c2cQueueHarness.requeueAfterPurge());
+  assert.deepEqual(rootRequeue,{accepted:false,error:"CONSENT_WITHDRAWN_LOCAL_TOMBSTONE"});
+  assert.equal((await page.evaluate(() => window.c2cQueueHarness.status())).total,0);
   // Separate prototype queue: verify compatibility but do not confuse it with the canonical root queue.
   await page.waitForFunction(() => Boolean(window.c2cIntegratedQueueHarness));
   await page.evaluate(() => window.c2cIntegratedQueueHarness.reset());
@@ -130,6 +135,11 @@ try {
   assert.equal(integratedStatus.records.find(record=>record.queueId===legacyCiphertext.queueId).encryptionAlgorithm,"AES-GCM-HKDF-SHA256-v2");
   assert.equal(await page.evaluate(() => window.c2cIntegratedQueueHarness.purge()),3);
   assert.equal((await page.evaluate(() => window.c2cIntegratedQueueHarness.status())).total,0);
+  await page.reload();
+  await page.waitForFunction(() => Boolean(window.c2cIntegratedQueueHarness));
+  const integratedRequeue=await page.evaluate(() => window.c2cIntegratedQueueHarness.requeueAfterPurge());
+  assert.deepEqual(integratedRequeue,{accepted:false,error:"CONSENT_WITHDRAWN_LOCAL_TOMBSTONE"});
+  assert.equal((await page.evaluate(() => window.c2cIntegratedQueueHarness.status())).total,0);
 
   assert.deepEqual(pageErrors, []);
   await context.close();
@@ -143,6 +153,7 @@ try {
       "binary removal after acceptance",
       "tenant/actor isolation",
       "tenant/session purge",
+      "withdrawal tombstone blocks stale-tab requeue across reload",
       "prototype queue metadata authentication",
       "prototype legacy ciphertext migration",
     ],

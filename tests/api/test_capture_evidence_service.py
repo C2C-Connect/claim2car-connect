@@ -231,6 +231,73 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
                 "operator-token", self.session_id, request_id=UUID(int=6), vin="1HGCM82633A004352",
             )
 
+    def test_withdrawal_queue_purge_report_is_idempotent_and_explicitly_unverified(self):
+        self.service.record_consent(
+            "owner-token", self.session_id, request_id=UUID(int=810),
+            accepted=True, scope="capture_review",
+        )
+        self.service.record_consent(
+            "owner-token", self.session_id, request_id=UUID(int=811),
+            accepted=False, scope="capture_review",
+        )
+        arguments = {
+            "request_id": UUID(int=812),
+            "browser_instance_id": UUID(int=813),
+            "purged_item_count": 2,
+            "remaining_item_count": 0,
+        }
+        result = self.service.record_consent_queue_purge_report(
+            "operator-token", self.session_id, **arguments,
+        )
+        self.assertEqual(result["acknowledgement_status"], "CLIENT_REPORTED")
+        self.assertFalse(result["verified"])
+        self.assertEqual(result["purged_item_count"], 2)
+        self.assertEqual(result["remaining_item_count"], 0)
+        event = next(item for item in self.sessions.conn.appended
+                     if item[0] == "CONSENT_INACTIVE_QUEUE_PURGE_REPORTED")
+        self.assertEqual(event[2]["report_type"], "CLIENT_REPORTED")
+        self.assertEqual(event[2]["browser_instance_id"], str(UUID(int=813)))
+        replay = self.service.record_consent_queue_purge_report(
+            "operator-token", self.session_id, **arguments,
+        )
+        self.assertTrue(replay["replayed"])
+        self.assertEqual(
+            len([item for item in self.sessions.conn.appended
+                 if item[0] == "CONSENT_INACTIVE_QUEUE_PURGE_REPORTED"]),
+            1,
+        )
+
+    def test_owner_can_report_local_purge_after_recording_withdrawal(self):
+        self.service.record_consent(
+            "owner-token", self.session_id, request_id=UUID(int=818),
+            accepted=True, scope="capture_review",
+        )
+        self.service.record_consent(
+            "owner-token", self.session_id, request_id=UUID(int=819),
+            accepted=False, scope="capture_review",
+        )
+        result = self.service.record_consent_queue_purge_report(
+            "owner-token", self.session_id,
+            request_id=UUID(int=820), browser_instance_id=UUID(int=821),
+            purged_item_count=0, remaining_item_count=0,
+        )
+        self.assertEqual(result["acknowledgement_status"], "CLIENT_REPORTED")
+        self.assertFalse(result["verified"])
+
+    def test_withdrawal_queue_purge_report_requires_withdrawal_and_capture_actor(self):
+        with self.assertRaisesRegex(CaptureSessionConflict, "CONSENT_INACTIVE_REQUIRED"):
+            self.service.record_consent_queue_purge_report(
+                "operator-token", self.session_id,
+                request_id=UUID(int=814), browser_instance_id=UUID(int=815),
+                purged_item_count=0, remaining_item_count=0,
+            )
+        with self.assertRaisesRegex(CaptureAuthorizationError, "OWNER_OR_CAPTURE_OPERATOR_REQUIRED"):
+            self.service.record_consent_queue_purge_report(
+                "reviewer-token", self.session_id,
+                request_id=UUID(int=816), browser_instance_id=UUID(int=817),
+                purged_item_count=0, remaining_item_count=0,
+            )
+
     def test_evidence_readiness_tracks_active_consent_and_vehicle_reference(self):
         initial = self.service.evidence_readiness("operator-token", self.session_id)
         self.assertFalse(initial["consent_active"])

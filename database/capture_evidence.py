@@ -497,6 +497,95 @@ class CaptureEvidenceService:
                 "pending_original_artifacts": pending,
                 "original_artifact_deletion_status": "NOT_REQUESTED" if accepted else "COMPLETE"}
 
+    def record_consent_queue_purge_report(
+        self, authorization, session_id, *, request_id, browser_instance_id,
+        purged_item_count, remaining_item_count,
+    ):
+        """Append a client-reported local queue purge after consent becomes inactive.
+
+        The event records an authenticated actor's report for one browser
+        instance. It does not prove that disconnected devices, other browser
+        profiles, or evicted storage have been erased.
+        """
+        session_id = self._session_id(session_id)
+        request_id = self._request_id(request_id)
+        try:
+            browser_instance_id = str(UUID(str(browser_instance_id)))
+        except (TypeError, ValueError, AttributeError):
+            raise ValueError("INVALID_BROWSER_INSTANCE_ID") from None
+        if (type(purged_item_count) is not int or not 0 <= purged_item_count <= 100000
+                or type(remaining_item_count) is not int or remaining_item_count != 0):
+            raise ValueError("INVALID_CONSENT_QUEUE_PURGE_REPORT")
+
+        event_id = "consent-queue-purge:" + request_id
+        with self.sessions._authorized(authorization) as (conn, actor):
+            if actor.actor_role == "owner":
+                session, history = self._history(conn, actor, session_id, creator_required=False)
+            elif actor.actor_role in ("operator", "supervisor"):
+                session, history = self._history(conn, actor, session_id, creator_required=True)
+            else:
+                raise CaptureAuthorizationError("OWNER_OR_CAPTURE_OPERATOR_REQUIRED")
+
+            # Validate the complete consent contract before accepting a local purge report.
+            self._consent_state(history)
+            latest_consent = next(
+                (item for item in reversed(history) if item[0] == "CONSENT_RECORDED"),
+                None,
+            )
+            if latest_consent is None:
+                raise CaptureSessionConflict("CONSENT_INACTIVE_REQUIRED")
+            consent_actor, consent_payload, withdrawal_event_id = (
+                latest_consent[1], latest_consent[2], latest_consent[3]
+            )
+            if (type(consent_payload) is not dict
+                    or consent_payload.get("accepted") is not False
+                    or consent_payload.get("owner_actor_id") != consent_actor):
+                raise CaptureSessionConflict("CONSENT_INACTIVE_REQUIRED")
+            if actor.actor_role == "owner" and actor.actor_id != consent_actor:
+                raise CaptureAuthorizationError("CONSENT_OWNER_REQUIRED")
+            if actor.actor_role in ("operator", "supervisor") and session.created_by != actor.actor_id:
+                raise CaptureAuthorizationError("CAPTURE_AUTHORITY_DENIED")
+
+            payload = {
+                "request_id": request_id,
+                "browser_instance_id": browser_instance_id,
+                "purged_item_count": purged_item_count,
+                "remaining_item_count": 0,
+                "withdrawal_event_id": withdrawal_event_id,
+                "report_type": "CLIENT_REPORTED",
+            }
+            for kind, _event_actor, previous, previous_id in history:
+                if previous_id == event_id:
+                    if kind == "CONSENT_INACTIVE_QUEUE_PURGE_REPORTED" and previous == payload:
+                        return {
+                            "session_id": session_id,
+                            "browser_instance_id": browser_instance_id,
+                            "purged_item_count": purged_item_count,
+                            "remaining_item_count": 0,
+                            "acknowledgement_status": "CLIENT_REPORTED",
+                            "verified": False,
+                            "replayed": True,
+                        }
+                    raise CaptureSessionConflict("IDEMPOTENCY_CONFLICT")
+
+            self._append(
+                conn, actor, session_id, history,
+                event_id=event_id,
+                kind="CONSENT_INACTIVE_QUEUE_PURGE_REPORTED",
+                reason="browser instance reported local evidence queue purge after consent withdrawal",
+                payload=payload,
+            )
+
+        return {
+            "session_id": session_id,
+            "browser_instance_id": browser_instance_id,
+            "purged_item_count": purged_item_count,
+            "remaining_item_count": 0,
+            "acknowledgement_status": "CLIENT_REPORTED",
+            "verified": False,
+            "replayed": False,
+        }
+
     def _process_pending_original_deletions(self, authorization, session_id):
         """Attempt queued original deletions outside the consent transaction.
 
