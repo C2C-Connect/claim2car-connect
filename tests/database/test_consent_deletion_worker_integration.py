@@ -283,6 +283,31 @@ class ConsentDeletionWorkerIntegration(unittest.TestCase):
         self.assertEqual(row[4], "ARTIFACT_STORAGE_UNAVAILABLE")
         self.assertEqual(worker.run_once()["claimed"], 0)
 
+    def test_definer_functions_use_writer_role_with_event_journal_access(self):
+        privileges = self.f.seed.execute(
+            "SELECT has_table_privilege('faos_writer','faos.events','SELECT'),"
+            "has_table_privilege('faos_writer','faos.events','INSERT')"
+        ).fetchone()
+        self.assertEqual(privileges, (True, True))
+        owners = self.f.seed.execute(
+            """
+            SELECT p.proname,pg_get_userbyid(p.proowner),p.prosecdef
+              FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+             WHERE n.nspname='faos' AND p.proname IN (
+               'claim_pending_original_artifact_deletions_for_worker',
+               'append_consent_deletion_event'
+             )
+             ORDER BY p.proname
+            """
+        ).fetchall()
+        self.assertEqual(
+            owners,
+            [
+                ("append_consent_deletion_event", "faos_writer", True),
+                ("claim_pending_original_artifact_deletions_for_worker", "faos_writer", True),
+            ],
+        )
+
     def test_worker_is_tenant_scoped_and_has_no_direct_outbox_access(self):
         store0 = self._make_store()
         store1 = self._make_store()
