@@ -112,7 +112,7 @@ Enforce tenant isolation, purpose-aware least privilege, encryption in transit/a
 
 ## Commercial and financial controls
 
-Planning figures: dealer acquisition fee $375 on qualified close; shop fee $275 on recorded acceptance under current planning; operator amount $110 carried forward with trigger/eligibility/reversal/ledger unresolved; owner cash incentive excluded. Financial states must separate obligation, invoice, authorization, capture, settlement, payout, reversal, refund, chargeback and reconciliation. Sandbox success is not live payment approval. No live transaction until separate release authorization.
+Current owner-approved commercial model: dealer fee $375 per accepted/delivered lead; repair-shop fee $275 per accepted/delivered lead; towing operation $100 total per completed tow, split $50 to the driver and $50 to the tow company; tow-company Pay to Play charge upon vehicle delivery to destination. No individual accident-participant incentive or payout. Financial states must separate obligation, invoice, provider authorization/charge, driver/company allocation, settlement, reversal, refund, chargeback and reconciliation. Sandbox success is not live payment approval. No live transaction until separate release authorization.
 
 ## Delivery and acceptance
 
