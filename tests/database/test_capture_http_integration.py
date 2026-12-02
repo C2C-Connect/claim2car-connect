@@ -782,7 +782,7 @@ with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
                         "remaining_item_count": 0,
                     }
                     purge_ack = restarted.post(
-                        f"/v1/capture-sessions/{session_id}/consent-withdrawal-queue-ack",
+                        f"/v1/capture-sessions/{session_id}/consent-queue-purge-ack",
                         headers=operator_headers,
                         json=purge_report,
                     )
@@ -790,7 +790,7 @@ with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
                     self.assertEqual(purge_ack.json()["acknowledgement_status"], "CLIENT_REPORTED")
                     self.assertFalse(purge_ack.json()["verified"])
                     purge_ack_replay = restarted.post(
-                        f"/v1/capture-sessions/{session_id}/consent-withdrawal-queue-ack",
+                        f"/v1/capture-sessions/{session_id}/consent-queue-purge-ack",
                         headers=operator_headers,
                         json=purge_report,
                     )
@@ -798,7 +798,7 @@ with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
                     self.assertTrue(purge_ack_replay.json()["replayed"])
                     purge_event_count = self.db.f.seed.execute(
                         "SELECT count(*) FROM faos.events WHERE tenant_id=%s AND session_id=%s "
-                        "AND kind='CONSENT_WITHDRAWAL_QUEUE_PURGE_REPORTED'",
+                        "AND kind='CONSENT_INACTIVE_QUEUE_PURGE_REPORTED'",
                         (self.db.f.tenants[0], session_id),
                     ).fetchone()[0]
                     self.assertEqual(purge_event_count, 1)
