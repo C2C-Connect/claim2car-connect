@@ -43,8 +43,16 @@ class FakeConnection:
         self.appended = []
         self.owner_bindings = {}
         self.deletion_jobs = {}
+        self.autocommit = True
+        self._lease_sequence = 0
+
+    @contextmanager
+    def transaction(self):
+        yield self
 
     def execute(self, sql, args=()):
+        if "set_config('faos.tenant_id'" in sql:
+            return Result(one=(args[0],))
         if "faos.bind_claim_case_owner" in sql:
             _tenant, session, owner = args
             current = self.owner_bindings.get(session)
@@ -72,6 +80,27 @@ class FakeConnection:
                     }
                     inserted += 1
             return Result(one=(inserted,))
+        if "faos.claim_original_artifact_deletions_for_owner" in sql:
+            _tenant, session, owner, _limit, _lease_seconds = args
+            jobs = []
+            for artifact_id, job in self.deletion_jobs.get(session, {}).items():
+                if job["owner"] != owner or job["status"] != "PENDING" or job.get("lease_token"):
+                    continue
+                self._lease_sequence += 1
+                lease_token = UUID(int=self._lease_sequence)
+                job["attempt_count"] += 1
+                job["lease_token"] = lease_token
+                jobs.append((UUID(artifact_id), job["attempt_count"], lease_token))
+            return Result(many=jobs)
+        if "faos.complete_original_artifact_deletion_attempt" in sql:
+            _tenant, session, artifact_id, lease_token, outcome, _error_code = args
+            job = self.deletion_jobs.get(session, {}).get(str(artifact_id))
+            if job is None or job.get("lease_token") != lease_token:
+                raise AssertionError("deletion completion must hold the current lease")
+            job["lease_token"] = None
+            if outcome in ("DELETED", "ALREADY_ABSENT"):
+                job["status"] = outcome
+            return Result(one=(job["status"], None, False))
         if "faos.pending_original_artifact_deletions" in sql:
             _tenant, session, owner = args
             jobs = [
@@ -80,18 +109,13 @@ class FakeConnection:
                 if job["owner"] == owner and job["status"] == "PENDING"
             ]
             return Result(many=jobs)
-        if "faos.record_original_artifact_deletion_attempt" in sql:
-            _tenant, session, artifact_id, owner, outcome, _error_code = args
-            job = self.deletion_jobs.get(session, {}).get(str(artifact_id))
-            if job is None or job["owner"] != owner:
-                raise AssertionError("artifact deletion job must be owner-bound")
-            if job["status"] == "PENDING":
-                job["attempt_count"] += 1
-                job["status"] = {
-                    "DELETED": "DELETED",
-                    "ALREADY_ABSENT": "ALREADY_ABSENT",
-                }.get(outcome, "PENDING")
-            return Result(one=(job["status"],))
+        if "faos.append_consent_deletion_event" in sql:
+            _tenant, session, event_id, kind, _reason, payload = args
+            sequence = len(self.rows) + 1
+            actor = "system:consent-deletion-worker"
+            self.rows.append((sequence, kind, actor, payload, event_id))
+            self.appended.append((kind, actor, json.loads(payload)))
+            return Result(one=("ACCEPTED",))
         if "faos.register_manifest_root_from_capture" in sql:
             return Result(one=("REGISTERED",))
         if "faos.verify_manifest_root_binding" in sql:
