@@ -21,6 +21,8 @@ class TenantAuthorityIntegration(unittest.TestCase):
             raise ValueError('EXPLICIT_SYNTHETIC_ADMIN_TARGET_REQUIRED')
         self.admin = psycopg.connect(url,autocommit=True,connect_timeout=5)
         self.addCleanup(self.admin.close)
+        if self.admin.execute("SELECT 1 FROM pg_roles WHERE rolname='faos_deletion_worker'").fetchone() is None:
+            self.admin.execute("CREATE ROLE faos_deletion_worker NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE")
         self.roles = ['tenant_integration_'+uuid.uuid4().hex for _ in range(2)]
         passwords = [uuid.uuid4().hex for _ in self.roles]
         for role,password in zip(self.roles,passwords):
