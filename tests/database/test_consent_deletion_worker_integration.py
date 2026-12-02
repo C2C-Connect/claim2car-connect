@@ -204,7 +204,7 @@ class ConsentDeletionWorkerIntegration(unittest.TestCase):
     def test_worker_lease_prevents_duplicate_claim_and_expired_lease_is_reclaimed(self):
         byte_store = self._make_store()
         session_id, artifact_id, key = self._create_withdrawn_artifact(0, byte_store, fail_owner_delete=True)
-        self.f.admin.execute(
+        self.f.seed.execute(
             """
             UPDATE faos.original_artifact_deletion_outbox
                SET next_attempt_at=clock_timestamp()-interval '1 second'
@@ -227,7 +227,7 @@ class ConsentDeletionWorkerIntegration(unittest.TestCase):
         second_worker = self._make_worker(0, byte_store)
         self.assertEqual(second_worker.run_once()["claimed"], 0)
 
-        self.f.admin.execute(
+        self.f.seed.execute(
             """
             UPDATE faos.original_artifact_deletion_outbox
                SET lease_expires_at=clock_timestamp()-interval '1 second'
@@ -254,7 +254,7 @@ class ConsentDeletionWorkerIntegration(unittest.TestCase):
     def test_worker_retries_storage_failure_with_backoff_and_attention_signal(self):
         byte_store = self._make_store()
         session_id, artifact_id, _key = self._create_withdrawn_artifact(0, byte_store, fail_owner_delete=True)
-        self.f.admin.execute(
+        self.f.seed.execute(
             """
             UPDATE faos.original_artifact_deletion_outbox
                SET attempt_count=4,next_attempt_at=clock_timestamp()-interval '1 second'
@@ -292,7 +292,7 @@ class ConsentDeletionWorkerIntegration(unittest.TestCase):
             (self.f.tenants[0], session0, artifact0),
             (self.f.tenants[1], session1, artifact1),
         ):
-            self.f.admin.execute(
+            self.f.seed.execute(
                 """
                 UPDATE faos.original_artifact_deletion_outbox
                    SET next_attempt_at=clock_timestamp()-interval '1 second'
