@@ -127,6 +127,11 @@ RETURNS TABLE(session_id text, artifact_id uuid, requested_by text, withdrawal_e
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,faos,public,pg_temp
 AS $function$
+DECLARE
+  v_session text;
+  v_claimed integer := 0;
+  v_rows integer := 0;
+  v_remaining integer;
 BEGIN
   IF faos.tenant_id() IS NULL OR p_tenant IS DISTINCT FROM faos.tenant_id() THEN
     RAISE EXCEPTION 'TENANT_CONTEXT_MISMATCH';
@@ -139,12 +144,11 @@ BEGIN
     RAISE EXCEPTION 'INVALID_DELETION_CLAIM';
   END IF;
 
-  RETURN QUERY
-  WITH candidates AS (
-    SELECT d.ctid
+  -- Lock each session before its outbox rows, matching the owner and completion
+  -- paths and avoiding an inverse lock order during consent withdrawal.
+  FOR v_session IN
+    SELECT d.session_id
       FROM faos.original_artifact_deletion_outbox d
-      JOIN faos.sessions s
-        ON s.tenant_id=d.tenant_id AND s.session_id=d.session_id
       JOIN LATERAL (
         SELECT e.actor,e.payload_json
           FROM faos.events e
@@ -164,20 +168,60 @@ BEGIN
             AND w.event_id=d.withdrawal_event_id AND w.kind='CONSENT_RECORDED'
             AND w.actor=d.requested_by AND (w.payload_json::jsonb->>'accepted')='false'
        )
-     ORDER BY d.next_attempt_at,d.requested_at,d.session_id,d.artifact_id
+     GROUP BY d.session_id
+     ORDER BY min(d.next_attempt_at),d.session_id
      LIMIT p_limit
-     FOR UPDATE OF s,d SKIP LOCKED
-  )
-  UPDATE faos.original_artifact_deletion_outbox d
-     SET lease_token=gen_random_uuid(),
-         lease_expires_at=clock_timestamp()+make_interval(secs=>p_lease_seconds),
-         attempt_count=d.attempt_count+1,
-         last_attempt_at=clock_timestamp(),
-         updated_at=clock_timestamp()
-    FROM candidates c
-   WHERE d.ctid=c.ctid
-  RETURNING d.session_id,d.artifact_id,d.requested_by,d.withdrawal_event_id,
-            d.attempt_count,d.lease_token,d.lease_expires_at;
+  LOOP
+    EXIT WHEN v_claimed>=p_limit;
+    PERFORM 1 FROM faos.sessions s
+     WHERE s.tenant_id=p_tenant AND s.session_id=v_session
+     FOR UPDATE SKIP LOCKED;
+    IF NOT FOUND THEN
+      CONTINUE;
+    END IF;
+
+    v_remaining := p_limit-v_claimed;
+    RETURN QUERY
+    WITH candidates AS (
+      SELECT d.ctid
+        FROM faos.original_artifact_deletion_outbox d
+        JOIN LATERAL (
+          SELECT e.actor,e.payload_json
+            FROM faos.events e
+           WHERE e.tenant_id=d.tenant_id AND e.session_id=d.session_id
+             AND e.kind='CONSENT_RECORDED'
+           ORDER BY e.sequence DESC LIMIT 1
+        ) latest_consent ON true
+       WHERE d.tenant_id=p_tenant
+         AND d.session_id=v_session
+         AND d.status='PENDING'
+         AND d.next_attempt_at<=clock_timestamp()
+         AND (d.lease_expires_at IS NULL OR d.lease_expires_at<=clock_timestamp())
+         AND latest_consent.actor=d.requested_by
+         AND (latest_consent.payload_json::jsonb->>'accepted')='false'
+         AND EXISTS (
+           SELECT 1 FROM faos.events w
+            WHERE w.tenant_id=d.tenant_id AND w.session_id=d.session_id
+              AND w.event_id=d.withdrawal_event_id AND w.kind='CONSENT_RECORDED'
+              AND w.actor=d.requested_by AND (w.payload_json::jsonb->>'accepted')='false'
+         )
+       ORDER BY d.next_attempt_at,d.requested_at,d.artifact_id
+       LIMIT v_remaining
+       FOR UPDATE SKIP LOCKED
+    )
+    UPDATE faos.original_artifact_deletion_outbox d
+       SET lease_token=gen_random_uuid(),
+           lease_expires_at=clock_timestamp()+make_interval(secs=>p_lease_seconds),
+           attempt_count=d.attempt_count+1,
+           last_attempt_at=clock_timestamp(),
+           updated_at=clock_timestamp()
+      FROM candidates c
+     WHERE d.ctid=c.ctid
+    RETURNING d.session_id,d.artifact_id,d.requested_by,d.withdrawal_event_id,
+              d.attempt_count,d.lease_token,d.lease_expires_at;
+    GET DIAGNOSTICS v_rows = ROW_COUNT;
+    v_claimed := v_claimed+v_rows;
+  END LOOP;
 END
 $function$;
 
