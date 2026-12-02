@@ -294,6 +294,7 @@ class ConsentDeletionWorkerIntegration(unittest.TestCase):
         )
         with tenant_transaction(self.f.seed, self.f.tenants[0]):
             self.f.seed.execute("SET LOCAL ROLE faos_writer")
+            self.assertEqual(self.f.seed.execute("SELECT current_user").fetchone()[0], "faos_writer")
             self.f.seed.execute(
                 "SELECT actor,payload_json FROM faos.events WHERE tenant_id=%s LIMIT 1",
                 (self.f.tenants[0],),
