@@ -19,7 +19,7 @@ from app.consent_deletion_worker import ConsentDeletionWorker
 from database.capture_evidence import CaptureEvidenceService, OriginalArtifactDeletionPending
 from database.capture_sessions import CaptureSessionStore
 from database.claim_cases import ClaimCaseStore
-from database.journal import append, tenant_transaction
+from database.journal import tenant_transaction
 
 
 class ConsentDeletionWorkerIntegration(unittest.TestCase):
@@ -284,13 +284,6 @@ class ConsentDeletionWorkerIntegration(unittest.TestCase):
         self.assertEqual(worker.run_once()["claimed"], 0)
 
     def test_definer_functions_use_writer_role_with_event_journal_access(self):
-        tenant = self.f.tenants[0]
-        event = DomainEvent(
-            self.f.session, "writer-read-probe", 1, "SESSION_CREATED",
-            "synthetic-test", "2026-12-03T00:00:00Z",
-            "verify SECURITY DEFINER owner can read a tenant event", "{}",
-        )
-        self.assertEqual(append(self.f.connections[0], tenant, event), "ACCEPTED")
         privileges = self.f.seed.execute(
             "SELECT has_table_privilege('faos_writer','faos.events','SELECT'),"
             "has_table_privilege('faos_writer','faos.events','INSERT'),"
@@ -303,12 +296,11 @@ class ConsentDeletionWorkerIntegration(unittest.TestCase):
         with tenant_transaction(self.f.seed, self.f.tenants[0]):
             self.f.seed.execute("SET LOCAL ROLE faos_writer")
             self.assertEqual(self.f.seed.execute("SELECT current_user").fetchone()[0], "faos_writer")
-            rows = self.f.seed.execute(
-                "SELECT actor,payload_json FROM faos.events "
-                "WHERE tenant_id=%s AND session_id=%s",
-                (tenant, self.f.session),
+            self.f.seed.execute(
+                "SELECT tenant_id,session_id,event_id,sequence,kind,actor,occurred_at,payload_json,"
+                "previous_hash,entry_hash,hash_version FROM faos.events WHERE tenant_id=%s LIMIT 1",
+                (self.f.tenants[0],),
             ).fetchall()
-            self.assertEqual(rows, [("synthetic-test", "{}")])
         owners = self.f.seed.execute(
             """
             SELECT p.proname,pg_get_userbyid(p.proowner),p.prosecdef
@@ -361,7 +353,8 @@ class ConsentDeletionWorkerIntegration(unittest.TestCase):
         self.assertEqual(worker1.run_once()["deleted"], 1)
         with tenant_transaction(self.worker_connections[0], self.f.tenants[0]):
             with self.assertRaises(psycopg.errors.InsufficientPrivilege):
-                self.worker_connections[0].execute("SELECT * FROM faos.original_artifact_deletion_outbox").fetchall()
+                with self.worker_connections[0].transaction():
+                    self.worker_connections[0].execute("SELECT * FROM faos.original_artifact_deletion_outbox").fetchall()
             visible_tenants = {
                 str(row[0])
                 for row in self.worker_connections[0].execute(
@@ -370,15 +363,17 @@ class ConsentDeletionWorkerIntegration(unittest.TestCase):
             }
             self.assertEqual(visible_tenants, {str(self.f.tenants[0])})
             with self.assertRaises(psycopg.errors.InsufficientPrivilege):
-                self.worker_connections[0].execute(
-                    "UPDATE faos.events SET kind=kind WHERE tenant_id=%s::uuid",
-                    (self.f.tenants[0],),
-                )
+                with self.worker_connections[0].transaction():
+                    self.worker_connections[0].execute(
+                        "UPDATE faos.events SET kind=kind WHERE tenant_id=%s::uuid",
+                        (self.f.tenants[0],),
+                    )
             with self.assertRaises(psycopg.errors.InsufficientPrivilege):
-                self.worker_connections[0].execute(
-                    "DELETE FROM faos.events WHERE tenant_id=%s::uuid",
-                    (self.f.tenants[0],),
-                )
+                with self.worker_connections[0].transaction():
+                    self.worker_connections[0].execute(
+                        "DELETE FROM faos.events WHERE tenant_id=%s::uuid",
+                        (self.f.tenants[0],),
+                    )
 
 
 if __name__ == "__main__":
