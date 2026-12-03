@@ -105,7 +105,7 @@ class ConsentDeletionWorker:
             or can_update
             or can_delete
             or not can_read_events
-            or not can_reference_events
+            or can_reference_events
             or can_write_events
             or can_update_events
             or can_delete_events
