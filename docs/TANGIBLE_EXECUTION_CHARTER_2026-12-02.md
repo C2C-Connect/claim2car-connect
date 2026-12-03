@@ -1,9 +1,10 @@
 # Claim2Car — Tangible Execution Charter & Thread Handoff
 
 **Effective:** 2 December 2026  
+**Last updated:** 3 December 2026  
 **Status:** Active execution authority  
 **Canonical repository:** `C2C-Connect/claim2car-connect`  
-**Current main:** `b0f3ec4795cb41010094826351e4d3ef40dab170`  
+**Current main:** `99fe2e972cb4f15bee984feb52d53dd2ae988ae6`  
 **Selected milestone:** **Gavel M1 Recovery & Field Qualification**
 
 > This document governs current engineering execution and continuity between ChatGPT work sessions. It does not override the Founder Decision Register on product, commercial, device, or protocol decisions. Where older plans conflict with this charter's execution order or evidence standard, this charter controls execution sequencing and status reporting. Historical records remain preserved but are not current instructions.
@@ -76,17 +77,15 @@ Execute in this order. Do not pivot to unrelated feature families while a blocki
 
 ### Step 1 — Verify and complete the consent deletion worker
 
-- Starting candidate branch: `gavel-consent-deletion-worker-2026-12-01`.
-- PR: [#210](https://github.com/C2C-Connect/claim2car-connect/pull/210).
-- Latest inspected branch head at charter creation: `62185f02b476135bbda90dedb137f04329363886`.
-- Verify the full branch diff against current main; remove accidental/unrelated changes only after identifying their origin and dependencies.
-- Fix every exact-head CI failure; run the full suite, PostgreSQL authority/migration tests, worker integration tests, API/container tests, and tenant-isolation/security tests.
-- Require current-head checks and retained evidence. Earlier green runs on older SHAs do not count.
-- Open/maintain a draft PR until verification is complete; do not merge on partial green checks.
-- Prove worker identity is non-superuser/non-BYPASSRLS, tenant-bound, has no direct outbox access, has only the minimum event-journal access required, and cannot mutate the journal or cross tenant boundaries.
-- Prove claim/lease/retry/backoff/expiry/reclaim/idempotency and append-only audit behavior against PostgreSQL.
-- Keep external storage I/O outside open database transactions; verify deletion and readback receipts.
-- The worker is not deployed/supervised merely because its code or OCI bootstrap exists.
+**Disposition — 3 December 2026: SOURCE IMPLEMENTATION MERGED AND TESTED; NOT DEPLOYED.**
+
+- PR [#210](https://github.com/C2C-Connect/claim2car-connect/pull/210) merged to `main` as `99fe2e972cb4f15bee984feb52d53dd2ae988ae6`.
+- Exact tested candidate head: `285ce6ae6e8a1d5b69c457c69ec825da482347c6`; 18/18 workflow runs passed.
+- Full suite: 1,110 passed, 229 subtests passed, 7 explicitly deselected. PostgreSQL post-cutover: 428 executed, 0 failures/errors/skips; DB-01–DB-14 14/14 technical PASS. Legacy pre-cutover: 420 executed, 0 failures/errors; 8 explicitly not applicable.
+- Root cause corrected: an unqualified `FOR UPDATE SKIP LOCKED` attempted to lock rows from the joined append-only event journal. Claim SQL now locks only outbox rows with `FOR UPDATE OF d SKIP LOCKED`; session locking explicitly targets `s`.
+- The worker uses a dedicated tenant-bound login with no direct outbox or event-journal table privileges; all database operations use narrow SECURITY DEFINER functions. The worker exits non-zero on database connection loss so an external supervisor can restart it.
+- This completes the source-code and synthetic-verification portion of Step 1. The OCI bootstrap provisions a separate worker credential/environment file but does not launch or supervise a worker container. Deployment, health/restart verification, persistent evidence storage, and backup/PITR reconciliation remain part of Step 6.
+- Do not interpret the 14/14 database technical-gate result as overall M1 acceptance. Do not claim global erasure from an outbox completion record.
 
 ### Step 2 — Server-enforced consent and disclosure binding
 
