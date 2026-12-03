@@ -15,7 +15,7 @@ from app.artifact_storage import ArtifactKey, ArtifactNotFound, ArtifactStorageU
 from app.domain_events import DomainEvent, EventJournal
 from app.evidence_manifest import CANONICAL_SLOTS
 from app.identity import ActorBinding, Credential, CredentialResolver
-from app.consent_deletion_worker import ConsentDeletionWorker
+from app.consent_deletion_worker import ConsentDeletionWorker, run_forever
 from database.capture_evidence import CaptureEvidenceService, OriginalArtifactDeletionPending
 from database.capture_sessions import CaptureSessionStore
 from database.claim_cases import ClaimCaseStore
@@ -156,6 +156,14 @@ class ConsentDeletionWorkerIntegration(unittest.TestCase):
         )
         worker.verify_runtime_identity()
         return worker
+
+    def test_run_forever_exits_on_database_connection_loss(self):
+        class BrokenWorker:
+            def run_once(self):
+                raise psycopg.OperationalError("synthetic connection loss")
+
+        with self.assertRaises(psycopg.OperationalError):
+            run_forever(BrokenWorker(), poll_seconds=0)
 
     def test_worker_retries_pending_deletion_and_records_append_only_events(self):
         byte_store = self._make_store()
