@@ -137,6 +137,8 @@ DECLARE
   v_claimed integer := 0;
   v_rows integer := 0;
   v_remaining integer;
+  v_error_context text;
+  v_error_state text;
 BEGIN
   IF faos.tenant_id() IS NULL OR p_tenant IS DISTINCT FROM faos.tenant_id() THEN
     RAISE EXCEPTION 'TENANT_CONTEXT_MISMATCH';
@@ -234,12 +236,15 @@ BEGIN
       RETURNING d.session_id,d.artifact_id,d.requested_by,d.withdrawal_event_id,
                 d.attempt_count,d.lease_token,d.lease_expires_at;
     EXCEPTION WHEN insufficient_privilege THEN
+      GET STACKED DIAGNOSTICS
+        v_error_context = PG_EXCEPTION_CONTEXT,
+        v_error_state = RETURNED_SQLSTATE;
       RAISE EXCEPTION
-        'DELETION_WORKER_CLAIM_ACCESS_FAILURE: current_user=%,session_user=%,events_select=%,events_references=%,detail=%',
+        'DELETION_WORKER_CLAIM_ACCESS_FAILURE: current_user=%,session_user=%,events_select=%,events_references=%,state=%,detail=%,context=%',
         current_user,session_user,
         has_table_privilege(current_user,'faos.events','SELECT'),
         has_table_privilege(current_user,'faos.events','REFERENCES'),
-        SQLERRM;
+        v_error_state,SQLERRM,v_error_context;
     END;
     GET DIAGNOSTICS v_rows = ROW_COUNT;
     v_claimed := v_claimed+v_rows;
