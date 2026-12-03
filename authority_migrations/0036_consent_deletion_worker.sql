@@ -108,7 +108,7 @@ BEGIN
        )
      ORDER BY d.next_attempt_at,d.requested_at,d.artifact_id
      LIMIT p_limit
-     FOR UPDATE SKIP LOCKED
+     FOR UPDATE OF d SKIP LOCKED
   )
   UPDATE faos.original_artifact_deletion_outbox d
      SET lease_token=gen_random_uuid(),
@@ -137,8 +137,6 @@ DECLARE
   v_claimed integer := 0;
   v_rows integer := 0;
   v_remaining integer;
-  v_error_context text;
-  v_error_state text;
 BEGIN
   IF faos.tenant_id() IS NULL OR p_tenant IS DISTINCT FROM faos.tenant_id() THEN
     RAISE EXCEPTION 'TENANT_CONTEXT_MISMATCH';
@@ -190,15 +188,14 @@ BEGIN
     EXIT WHEN v_claimed>=p_limit;
     PERFORM 1 FROM faos.sessions s
      WHERE s.tenant_id=p_tenant AND s.session_id=v_session
-     FOR UPDATE SKIP LOCKED;
+     FOR UPDATE OF s SKIP LOCKED;
     IF NOT FOUND THEN
       CONTINUE;
     END IF;
 
     v_remaining := p_limit-v_claimed;
-    BEGIN
-      RETURN QUERY
-      WITH candidates AS (
+    RETURN QUERY
+    WITH candidates AS (
       SELECT d.ctid
         FROM faos.original_artifact_deletion_outbox d
         JOIN LATERAL (
@@ -223,7 +220,7 @@ BEGIN
          )
        ORDER BY d.next_attempt_at,d.requested_at,d.artifact_id
        LIMIT v_remaining
-       FOR UPDATE SKIP LOCKED
+       FOR UPDATE OF d SKIP LOCKED
     )
     UPDATE faos.original_artifact_deletion_outbox d
        SET lease_token=gen_random_uuid(),
@@ -235,17 +232,6 @@ BEGIN
      WHERE d.ctid=c.ctid
       RETURNING d.session_id,d.artifact_id,d.requested_by,d.withdrawal_event_id,
                 d.attempt_count,d.lease_token,d.lease_expires_at;
-    EXCEPTION WHEN insufficient_privilege THEN
-      GET STACKED DIAGNOSTICS
-        v_error_context = PG_EXCEPTION_CONTEXT,
-        v_error_state = RETURNED_SQLSTATE;
-      RAISE EXCEPTION
-        'DELETION_WORKER_CLAIM_ACCESS_FAILURE: current_user=%,session_user=%,events_select=%,events_references=%,state=%,detail=%,context=%',
-        current_user,session_user,
-        has_table_privilege(current_user,'faos.events','SELECT'),
-        has_table_privilege(current_user,'faos.events','REFERENCES'),
-        v_error_state,SQLERRM,v_error_context;
-    END;
     GET DIAGNOSTICS v_rows = ROW_COUNT;
     v_claimed := v_claimed+v_rows;
   END LOOP;
