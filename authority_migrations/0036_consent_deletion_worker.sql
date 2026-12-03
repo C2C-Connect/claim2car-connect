@@ -41,10 +41,6 @@ ALTER TABLE faos.events ADD CONSTRAINT events_kind_check CHECK(kind IN (
 ));
 
 GRANT USAGE ON SCHEMA faos TO faos_deletion_worker;
-GRANT SELECT ON faos.events TO faos_deletion_worker;
-CREATE POLICY deletion_worker_event_read ON faos.events
-  FOR SELECT TO faos_deletion_worker
-  USING (tenant_id=faos.tenant_id());
 GRANT SELECT,INSERT,REFERENCES ON faos.events TO faos_writer;
 DO $worker_grant$ BEGIN EXECUTE format('GRANT CONNECT ON DATABASE %I TO faos_deletion_worker',current_database()); END $worker_grant$;
 GRANT EXECUTE ON FUNCTION faos.tenant_id() TO faos_deletion_worker;
