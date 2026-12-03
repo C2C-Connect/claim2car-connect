@@ -281,6 +281,13 @@ def run_forever(worker: ConsentDeletionWorker, *, poll_seconds: int = 15) -> Non
         except KeyboardInterrupt:
             _json_log(logging.INFO, "deletion_worker_stopping")
             return
+        except (psycopg.OperationalError, psycopg.InterfaceError) as error:
+            _json_log(
+                logging.ERROR,
+                "deletion_worker_database_connection_lost",
+                error_code=type(error).__name__,
+            )
+            raise
         except Exception as error:
             _json_log(
                 logging.ERROR,
