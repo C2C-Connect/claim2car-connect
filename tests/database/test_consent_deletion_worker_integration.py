@@ -157,6 +157,38 @@ class ConsentDeletionWorkerIntegration(unittest.TestCase):
         worker.verify_runtime_identity()
         return worker
 
+    def test_writer_role_can_read_events_under_tenant_rls(self):
+        tenant = self.f.tenants[0]
+        event = DomainEvent(
+            self.f.session, "writer-read-probe", 1, "SESSION_CREATED",
+            "synthetic-test", "2026-12-03T00:00:00Z",
+            "verify SECURITY DEFINER owner table access", "{}",
+        )
+        self.assertEqual(append(self.f.connections[0], tenant, event), "ACCEPTED")
+        with self.f.admin.transaction():
+            self.f.admin.execute("SET LOCAL ROLE faos_writer")
+            self.f.admin.execute(
+                "SELECT set_config('faos.tenant_id', %s, true)", (tenant,)
+            )
+            privileges = self.f.admin.execute(
+                """
+                SELECT current_user,
+                       has_table_privilege(current_user, 'faos.events', 'SELECT'),
+                       has_column_privilege(current_user, 'faos.events', 'actor', 'SELECT'),
+                       has_column_privilege(current_user, 'faos.events', 'payload_json', 'SELECT')
+                """
+            ).fetchone()
+            self.assertEqual(privileges, ("faos_writer", True, True, True))
+            rows = self.f.admin.execute(
+                """
+                SELECT actor, payload_json
+                  FROM faos.events
+                 WHERE tenant_id=%s::uuid AND session_id=%s
+                """,
+                (tenant, self.f.session),
+            ).fetchall()
+            self.assertEqual(rows, [("synthetic-test", "{}")])
+
     def test_worker_retries_pending_deletion_and_records_append_only_events(self):
         byte_store = self._make_store()
         session_id, artifact_id, key = self._create_withdrawn_artifact(0, byte_store, fail_owner_delete=True)
