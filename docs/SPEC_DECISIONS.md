@@ -1,9 +1,12 @@
 # SPEC_DECISIONS.md — Conflict Resolution Log
 
-**Rules (from Full Build Directive):**
-1. Prefer the most detailed and most recent version of each formula or threshold.
-2. Every constant, weight, and threshold lives in `config/forensic_constants.*` (versioned).
-3. Log every conflict and the choice made here.
+**Current authority (2 December 2026):**
+1. Binding product, commercial, device, and protocol decisions come from the [Founder Decision Register](FOUNDER_DECISIONS_2026-12-01.md).
+2. Current execution order and proof requirements come from the [Tangible Execution Charter](TANGIBLE_EXECUTION_CHARTER_2026-12-02.md).
+3. Technical conflicts are logged here with date, rationale, affected code/tests, and whether the choice is implemented.
+4. Historical values remain historical; do not revive them by choosing the most detailed or newest-looking stale document.
+5. A recorded decision or formula is a requirement, not evidence that its implementation is complete or validated.
+6. Version technical constants in the canonical configuration only where they are actually used; do not create constants merely to imply product behavior.
 
 ## Resolved
 
