@@ -174,7 +174,7 @@ When documents conflict, the higher authority wins. A document's age, length, co
 
 ## 9. Current checkpoint — 3 December 2026
 
-- Main: `99fe2e972cb4f15bee984feb52d53dd2ae988ae6`; PR #210 is merged.
+- Product-code baseline: `99fe2e972cb4f15bee984feb52d53dd2ae988ae6` (PR #210 merge; later documentation-only commits may advance main).
 - Exact tested PR #210 candidate: `285ce6ae6e8a1d5b69c457c69ec825da482347c6`; all 18 workflow runs succeeded.
 - Full suite: 1,110 passed, 229 subtests passed, 7 explicitly deselected. PostgreSQL post-cutover: 428 executed, 0 failures/errors/skips; DB-01–DB-14 14/14 technical PASS. Legacy pre-cutover: 420 executed, 0 failures/errors; 8 explicitly not applicable.
 - Deletion-worker source implementation and synthetic verification are complete. The worker login has no direct outbox or event-journal table privileges and uses only tenant-scoped SECURITY DEFINER functions.
