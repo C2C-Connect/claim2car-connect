@@ -1,8 +1,14 @@
-> **CURRENT EXECUTION OVERRIDE — 2 December 2026:** The active milestone and ordered work are governed by [Tangible Execution Charter](TANGIBLE_EXECUTION_CHARTER_2026-12-02.md) and [Execution Status](EXECUTION_STATUS.md). The former five-slice sequence below is retained as broader product scope/reference; it is not permission to skip the selected Gavel M1 Recovery & Field Qualification sequence. Historical next-task statements below are superseded unless reaffirmed in the live status. No planned, mocked, synthetic-only, or undeployed capability may be described as delivered or accepted.
+> **CURRENT EXECUTION OVERRIDE — 3 December 2026:** The active milestone and ordered work are governed by [Tangible Execution Charter](TANGIBLE_EXECUTION_CHARTER_2026-12-02.md) and [Execution Status](EXECUTION_STATUS.md). The former five-slice sequence below is retained as broader product scope/reference; it is not permission to skip the selected Gavel M1 Recovery & Field Qualification sequence. Historical next-task statements below are superseded unless reaffirmed in the live status. No planned, mocked, synthetic-only, or undeployed capability may be described as delivered or accepted.
 
 # Claim2Car Connect — CTO Master Execution Plan
 
 > **Owner decision override (2026-12-01):** The [Founder Decision Register](FOUNDER_DECISIONS_2026-12-01.md) supersedes conflicting commercial, device, and capture-protocol decisions in this plan. Historical $110 tow-operator and 16-v1-default statements below are not current instructions.
+
+## Current engineering checkpoint — 3 December 2026
+
+PR #210 (tenant-scoped consent deletion worker) is merged to `main` at `99fe2e972cb4f15bee984feb52d53dd2ae988ae6`. Its exact tested candidate head `285ce6ae6e8a1d5b69c457c69ec825da482347c6` passed 18/18 workflow runs: 1,110 full-suite passes, 428/428 post-cutover database tests, 420/420 legacy pre-cutover tests (8 explicitly not applicable), and DB-01–DB-14 14/14 technical PASS. The worker login has no direct outbox or event-journal table privileges. The worker is not yet deployed or supervised in staging; its bootstrap only provisions the dedicated credential/environment file.
+
+**Next executable task:** server-enforced consent/disclosure binding to the exact disclosure version, frozen capture protocol, purpose, and document scope. Resolve `doc_ocr` before broadening collection. Then proceed to backup/recovery, UI consolidation, M5 iPad qualification, guarded integrated staging (including supervised worker), and controlled M1 acceptance. **M1 remains NOT ACCEPTED.**
 
 ## Historical implementation checkpoint — 1 December 2026 (superseded by 2 December charter)
 
@@ -10,7 +16,7 @@ Current code baseline is `f56e74c767e4290ba31bf80506c49a201298c0a8`, following s
 
 The current founder decisions and execution order are recorded in [Founder Decision Register](FOUNDER_DECISIONS_2026-12-01.md) and [Execution Status](EXECUTION_STATUS.md). The frozen Gavel capture baseline is claims2car-12-v1; the current commercial model is dealer $375 / shop $275 / tow operation $100 split $50/$50 with Pay to Play charged at delivery; the capture-device policy is company-issued 11-inch iPad Pro with LiDAR only. PR #206 aligned the 12-v1 default and cross-layer slot contract. PR #208 adds a browser-scoped consent-inactive queue tombstone and append-only client-reported purge acknowledgement. That report is not a device/MDM attestation and does not establish deletion from disconnected devices, other browser profiles, backups or PITR copies.
 
-The immediate engineering focus remains consent/evidence recovery: durable server-side deletion retry/alerting, backup/PITR retention and witnessed restore, original-byte recovery verification, device/MDM enrollment and disconnected-device completeness, and controlled end-to-end M1 acceptance evidence. Keep dispatch, money movement, and commercial marketplace activity separately release-gated.
+The deletion-worker source implementation and synthetic verification are now complete. The immediate engineering focus is server-enforced consent/disclosure binding, followed by backup/PITR retention and witnessed restore, original-byte recovery verification, device/MDM enrollment and disconnected-device completeness, and controlled end-to-end M1 acceptance evidence. Keep dispatch, money movement, and commercial marketplace activity separately release-gated.
 
 The execution program below remains the long-range product plan. Conflicting commercial, device, and protocol decisions in this historical plan are superseded by the 1 December Founder Decision Register.
 
