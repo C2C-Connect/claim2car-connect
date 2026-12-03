@@ -194,8 +194,9 @@ BEGIN
     END IF;
 
     v_remaining := p_limit-v_claimed;
-    RETURN QUERY
-    WITH candidates AS (
+    BEGIN
+      RETURN QUERY
+      WITH candidates AS (
       SELECT d.ctid
         FROM faos.original_artifact_deletion_outbox d
         JOIN LATERAL (
@@ -230,8 +231,16 @@ BEGIN
            updated_at=clock_timestamp()
       FROM candidates c
      WHERE d.ctid=c.ctid
-    RETURNING d.session_id,d.artifact_id,d.requested_by,d.withdrawal_event_id,
-              d.attempt_count,d.lease_token,d.lease_expires_at;
+      RETURNING d.session_id,d.artifact_id,d.requested_by,d.withdrawal_event_id,
+                d.attempt_count,d.lease_token,d.lease_expires_at;
+    EXCEPTION WHEN insufficient_privilege THEN
+      RAISE EXCEPTION
+        'DELETION_WORKER_CLAIM_ACCESS_FAILURE: current_user=%,session_user=%,events_select=%,events_references=%,detail=%',
+        current_user,session_user,
+        has_table_privilege(current_user,'faos.events','SELECT'),
+        has_table_privilege(current_user,'faos.events','REFERENCES'),
+        SQLERRM;
+    END;
     GET DIAGNOSTICS v_rows = ROW_COUNT;
     v_claimed := v_claimed+v_rows;
   END LOOP;
