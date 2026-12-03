@@ -1,19 +1,13 @@
-# Claim2Car Connect — Governance
+# Claim2Car Connect — Governance Navigation
 
-**Authoritative version:** [`docs/GOVERNANCE.md`](docs/GOVERNANCE.md)
+This file is a navigation pointer only. The active governance and delivery rules are maintained in:
 
-This root file is a navigation pointer only. It does not preserve the superseded 2026-11-02 Full Build Directive as a competing source of authority. The current binding rules are recorded in `docs/GOVERNANCE.md`, `docs/SPEC_DECISIONS.md`, `docs/LEGAL_REVIEW.md`, and the Founder-approved five-slice execution plan.
+1. [Founder Decision Register](docs/FOUNDER_DECISIONS_2026-12-01.md) — binding product, commercial, device, and capture-protocol decisions.
+2. [Tangible Execution Charter](docs/TANGIBLE_EXECUTION_CHARTER_2026-12-02.md) — current milestone, execution order, no-vaporware mandate, evidence requirements, and thread handoff.
+3. [Project Governance](docs/GOVERNANCE.md) — authority, security, change control, and status discipline.
+4. [Execution Status](docs/EXECUTION_STATUS.md) — current verified repository state and blockers.
+5. [Acceptance Matrix](docs/acceptance/ACCEPTANCE_MATRIX.md) — acceptance gates and evidence.
 
-Current commercial guardrails:
-- Owner cash incentive: permanently prohibited at every amount and in every active product surface.
-- Operator payout: the $110 amount remains unresolved and disabled; no payout logic or active payout output is authorized.
-- Dealer fee: flat $375 on qualified-acquisition close.
-- Repair-shop fee: flat $275 on recorded vehicle acceptance; acceptance authorizes tow routing to that shop.
+**Do not use old commercial values, device rules, capture protocols, or next-task statements found in historical records as current instructions.** Historical documents are retained for auditability and are labeled superseded where applicable.
 
-Historical decision references and negative tests may be retained to document and enforce prohibitions. They are not evidence of active product functionality. See the canonical Slice 1 audit and current execution tracker for implementation status.
-
-See also:
-- `docs/LEGAL_REVIEW.md` — counsel review checklist and publication gates
-- `docs/SPEC_DECISIONS.md` — decision/conflict log
-- `docs/CTO_MASTER_EXECUTION_PLAN.md` — five-slice engineering sequence
-- `config/forensic_constants.py` — versioned technical constants
+**Delivery standard:** no mockups, placeholders, synthetic-only demonstrations, green CI badges, documentation, or undeployed scripts count as product completion. Require working product behavior, exact commits, reproducible verification, and deployment/field/acceptance evidence as applicable.
