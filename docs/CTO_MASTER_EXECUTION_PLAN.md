@@ -4,7 +4,7 @@
 
 > **Owner decision override (2026-12-01):** The [Founder Decision Register](FOUNDER_DECISIONS_2026-12-01.md) supersedes conflicting commercial, device, and capture-protocol decisions in this plan. Historical $110 tow-operator and 16-v1-default statements below are not current instructions.
 
-## Current execution checkpoint — 1 December 2026 (refreshed after PR #208)
+## Historical implementation checkpoint — 1 December 2026 (superseded by 2 December charter)
 
 Current code baseline is `f56e74c767e4290ba31bf80506c49a201298c0a8`, following squash-merged PR #208; PR #209 is documentation-only. PR #208 passed all 13 workflow checks on exact PR head `9b44321e6c86451217dc9b3c05f0d3b1ddac297d`; the full repository suite passed; database authority passed 421/421 counted tests and DB-01–DB-14 14/14; Chromium verified the browser-local IndexedDB tombstone survives reload and blocks stale-tab requeue. M1 remains NOT ACCEPTED.
 
