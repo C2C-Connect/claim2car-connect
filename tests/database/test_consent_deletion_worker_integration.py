@@ -328,7 +328,7 @@ class ConsentDeletionWorkerIntegration(unittest.TestCase):
             ],
         )
 
-    def test_worker_is_tenant_scoped_and_has_no_direct_outbox_access(self):
+    def test_worker_is_tenant_scoped_and_has_no_direct_table_access(self):
         store0 = self._make_store()
         store1 = self._make_store()
         session0, artifact0, _ = self._create_withdrawn_artifact(0, store0, fail_owner_delete=True)
@@ -363,13 +363,16 @@ class ConsentDeletionWorkerIntegration(unittest.TestCase):
             with self.assertRaises(psycopg.errors.InsufficientPrivilege):
                 with self.worker_connections[0].transaction():
                     self.worker_connections[0].execute("SELECT * FROM faos.original_artifact_deletion_outbox").fetchall()
-            visible_tenants = {
-                str(row[0])
-                for row in self.worker_connections[0].execute(
-                    "SELECT DISTINCT tenant_id FROM faos.events"
-                ).fetchall()
-            }
-            self.assertEqual(visible_tenants, {str(self.f.tenants[0])})
+            direct_event_privileges = self.worker_connections[0].execute(
+                """
+                SELECT has_table_privilege(session_user,'faos.events','SELECT'),
+                       has_table_privilege(session_user,'faos.events','REFERENCES')
+                """
+            ).fetchone()
+            self.assertEqual(direct_event_privileges, (False, False))
+            with self.assertRaises(psycopg.errors.InsufficientPrivilege):
+                with self.worker_connections[0].transaction():
+                    self.worker_connections[0].execute("SELECT * FROM faos.events").fetchall()
             with self.assertRaises(psycopg.errors.InsufficientPrivilege):
                 with self.worker_connections[0].transaction():
                     self.worker_connections[0].execute(
