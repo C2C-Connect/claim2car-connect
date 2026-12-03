@@ -2,8 +2,7 @@
 
 **Authority:** [Tangible Execution Charter & Thread Handoff](TANGIBLE_EXECUTION_CHARTER_2026-12-02.md)  
 **Canonical repository:** `C2C-Connect/claim2car-connect`  
-**Main SHA:** `99fe2e972cb4f15bee984feb52d53dd2ae988ae6`  
-**Product-code baseline:** `99fe2e972cb4f15bee984feb52d53dd2ae988ae6` (PR #210 merged)  
+**Product-code baseline:** `99fe2e972cb4f15bee984feb52d53dd2ae988ae6` (PR #210 merged; documentation-only commits may advance the main ref)  
 **Overall Gavel M1:** **NOT ACCEPTED**.
 
 ## Verified merge: deletion-worker software increment
