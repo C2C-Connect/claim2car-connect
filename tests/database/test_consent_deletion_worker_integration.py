@@ -165,29 +165,33 @@ class ConsentDeletionWorkerIntegration(unittest.TestCase):
             "verify SECURITY DEFINER owner table access", "{}",
         )
         self.assertEqual(append(self.f.connections[0], tenant, event), "ACCEPTED")
-        with self.f.admin.transaction():
-            self.f.admin.execute("SET LOCAL ROLE faos_writer")
-            self.f.admin.execute(
-                "SELECT set_config('faos.tenant_id', %s, true)", (tenant,)
-            )
-            privileges = self.f.admin.execute(
+        with psycopg.connect(
+            make_conninfo(self.f.admin.info.dsn, dbname=self.f.db),
+            autocommit=True, connect_timeout=5,
+        ) as admin:
+            with admin.transaction():
+                admin.execute("SET LOCAL ROLE faos_writer")
+                admin.execute(
+                    "SELECT set_config('faos.tenant_id', %s, true)", (tenant,)
+                )
+                privileges = admin.execute(
                 """
                 SELECT current_user,
                        has_table_privilege(current_user, 'faos.events', 'SELECT'),
                        has_column_privilege(current_user, 'faos.events', 'actor', 'SELECT'),
                        has_column_privilege(current_user, 'faos.events', 'payload_json', 'SELECT')
                 """
-            ).fetchone()
-            self.assertEqual(privileges, ("faos_writer", True, True, True))
-            rows = self.f.admin.execute(
+                ).fetchone()
+                self.assertEqual(privileges, ("faos_writer", True, True, True))
+                rows = admin.execute(
                 """
                 SELECT actor, payload_json
                   FROM faos.events
                  WHERE tenant_id=%s::uuid AND session_id=%s
                 """,
                 (tenant, self.f.session),
-            ).fetchall()
-            self.assertEqual(rows, [("synthetic-test", "{}")])
+                ).fetchall()
+                self.assertEqual(rows, [("synthetic-test", "{}")])
 
     def test_worker_retries_pending_deletion_and_records_append_only_events(self):
         byte_store = self._make_store()
