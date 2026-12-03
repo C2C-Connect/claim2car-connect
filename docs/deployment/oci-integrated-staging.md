@@ -1,3 +1,5 @@
+> **Current status — 2 December 2026:** OCI remains a selected target, not a completed deployment. The current M1 sequence requires deletion-worker verification, server-enforced consent binding, and witnessed backup/recovery before integrated staging. Follow the [Tangible Execution Charter](../TANGIBLE_EXECUTION_CHARTER_2026-12-02.md) and [Execution Status](../EXECUTION_STATUS.md); this runbook is deployment procedure/reference only.
+
 # OCI Integrated Staging Runbook
 
 **Status note (2026-11-27):** This runbook is a technical reference; integrated staging has not been deployed or accepted. Current priorities and verified repository state are in [Execution Handoff](../EXECUTION_HANDOFF.md) and [Execution Status](../EXECUTION_STATUS.md).

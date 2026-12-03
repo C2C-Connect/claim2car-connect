@@ -1,3 +1,5 @@
+> **Execution status override — 2 December 2026:** This document remains a forensic requirements and architecture reference. Its dated checkpoints, PR inventories, device-decision language, and “next task” instructions are historical and are not current execution authority. Follow the [Tangible Execution Charter](../TANGIBLE_EXECUTION_CHARTER_2026-12-02.md) and [Execution Status](../EXECUTION_STATUS.md) for the selected Gavel M1 Recovery & Field Qualification sequence and live implementation status. Do not treat a specification, model, or research roadmap as an implemented or validated capability.
+
 # Governing calibration — refreshed 1 December 2026
 
 > **Authority notice:** This is a design/reference document, not the live implementation-status ledger. Current implementation status, owner decisions and acceptance gates are governed by [Execution Status](../EXECUTION_STATUS.md), [Release Gate Crosswalk](../acceptance/RELEASE_GATE_CROSSWALK.md) and [Founder Decision Register](../FOUNDER_DECISIONS_2026-12-01.md). Dated checkpoints and “next task” statements below are historical unless reaffirmed in those current records.

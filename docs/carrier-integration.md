@@ -1,3 +1,5 @@
+> **Delivery status — 2 December 2026:** This document defines a future carrier-message contract/reference. It does not establish a deployed carrier integration, partner connectivity, live dispatch, or accepted delivery workflow. Commercial/dispatch activation remains separately gated. Current engineering sequence: [Tangible Execution Charter](TANGIBLE_EXECUTION_CHARTER_2026-12-02.md).
+
 # Carrier Integration — CIECA-Aligned Message Model
 
 **Status:** Slice 7 (2026-11-07) · **Owner decision:** D-11 (7-page carrier document: requirement, spec open)

@@ -1,3 +1,5 @@
+> **Historical audit record:** This review is pinned to the source/test revisions and branch named below. It is not the current repository status, current milestone, or release/field acceptance. Use the [Tangible Execution Charter](TANGIBLE_EXECUTION_CHARTER_2026-12-02.md) and [Execution Status](EXECUTION_STATUS.md) for current instructions and verified state.
+
 # Slice 1 — Architecture and Security Baseline
 
 **Document ID:** C2C-S1-ARCH-SEC-001  
