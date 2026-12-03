@@ -1,3 +1,5 @@
+> **CURRENT EXECUTION AUTHORITY — 2 December 2026:** [Tangible Execution Charter & Thread Handoff](docs/TANGIBLE_EXECUTION_CHARTER_2026-12-02.md). Active milestone: **Gavel M1 Recovery & Field Qualification**. Current status and exact blockers: [Execution Status](docs/EXECUTION_STATUS.md). Older checkpoint sections below are historical unless explicitly reaffirmed by those documents. No plan, mockup, placeholder, green CI run, synthetic demo, or un-deployed script counts as product completion. Require working product behavior, exact commit SHA, exact-head verification, deployment evidence where applicable, and retained acceptance artifacts.
+
 # Current owner decisions and execution checkpoint — 1 December 2026
 
 > **Binding owner decisions:** [Founder Decision Register](docs/FOUNDER_DECISIONS_2026-12-01.md). It supersedes conflicting historical commercial, device, and capture-protocol statements below.
