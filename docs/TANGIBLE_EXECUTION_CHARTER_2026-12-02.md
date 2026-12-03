@@ -4,7 +4,7 @@
 **Last updated:** 3 December 2026  
 **Status:** Active execution authority  
 **Canonical repository:** `C2C-Connect/claim2car-connect`  
-**Current main:** `99fe2e972cb4f15bee984feb52d53dd2ae988ae6`  
+**Product-code baseline:** `99fe2e972cb4f15bee984feb52d53dd2ae988ae6` (PR #210 merge; documentation-only commits may advance main)  
 **Selected milestone:** **Gavel M1 Recovery & Field Qualification**
 
 > This document governs current engineering execution and continuity between ChatGPT work sessions. It does not override the Founder Decision Register on product, commercial, device, or protocol decisions. Where older plans conflict with this charter's execution order or evidence standard, this charter controls execution sequencing and status reporting. Historical records remain preserved but are not current instructions.
