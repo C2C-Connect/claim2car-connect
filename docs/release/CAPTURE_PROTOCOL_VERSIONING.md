@@ -1,3 +1,5 @@
+> **Execution update — 2 December 2026:** The frozen new-case protocol remains `claims2car-12-v1`. The next required implementation is server-enforced binding of consent to the exact disclosure version, protocol version, purpose, and document-capture scope. Follow the [Tangible Execution Charter](../TANGIBLE_EXECUTION_CHARTER_2026-12-02.md); this versioning specification does not itself prove consent binding is complete.
+
 # Capture Protocol Versioning and Session Identity
 
 **Current owner decision (2026-12-01):** The frozen Gavel baseline is `claims2car-12-v1`. New Gavel capture must use this version. The earlier 16-v1 default decision recorded in the historical implementation record below is superseded. No 16-point protocol may be used for new Gavel sessions without a new explicit owner-approved version, disclosure and workflow changes, cross-layer contract parity, and device/operator qualification.
