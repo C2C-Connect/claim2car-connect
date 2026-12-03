@@ -1,3 +1,5 @@
+> **CURRENT EXECUTION OVERRIDE — 2 December 2026:** The active milestone and ordered work are governed by [Tangible Execution Charter](TANGIBLE_EXECUTION_CHARTER_2026-12-02.md) and [Execution Status](EXECUTION_STATUS.md). The former five-slice sequence below is retained as broader product scope/reference; it is not permission to skip the selected Gavel M1 Recovery & Field Qualification sequence. Historical next-task statements below are superseded unless reaffirmed in the live status. No planned, mocked, synthetic-only, or undeployed capability may be described as delivered or accepted.
+
 # Claim2Car Connect — CTO Master Execution Plan
 
 > **Owner decision override (2026-12-01):** The [Founder Decision Register](FOUNDER_DECISIONS_2026-12-01.md) supersedes conflicting commercial, device, and capture-protocol decisions in this plan. Historical $110 tow-operator and 16-v1-default statements below are not current instructions.
