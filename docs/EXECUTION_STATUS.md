@@ -6,6 +6,10 @@
 **Product-code baseline:** `f56e74c767e4290ba31bf80506c49a201298c0a8` (PR #208); PR #209 is documentation-only.  
 **Overall Gavel M1:** **NOT ACCEPTED**.
 
+## Mainline verification
+
+The current main checkpoint's latest inspected push workflow set was 12/12 successful. This is mainline software CI evidence only; it does not change M1 acceptance or establish deployment/field qualification.
+
 ## Current engineering milestone
 
 **Gavel M1 Recovery & Field Qualification.** The objective is one recoverable, demonstrable integrated application—not disconnected software-verified components.
