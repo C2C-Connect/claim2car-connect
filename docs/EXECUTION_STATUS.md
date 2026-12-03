@@ -1,55 +1,68 @@
-# Claim2Car Execution Status — 2 December 2026
+# Claim2Car Execution Status — 3 December 2026
 
 **Authority:** [Tangible Execution Charter & Thread Handoff](TANGIBLE_EXECUTION_CHARTER_2026-12-02.md)  
 **Canonical repository:** `C2C-Connect/claim2car-connect`  
-**Main SHA:** `b0f3ec4795cb41010094826351e4d3ef40dab170`  
-**Product-code baseline:** `f56e74c767e4290ba31bf80506c49a201298c0a8` (PR #208); PR #209 is documentation-only.  
+**Main SHA:** `99fe2e972cb4f15bee984feb52d53dd2ae988ae6`  
+**Product-code baseline:** `99fe2e972cb4f15bee984feb52d53dd2ae988ae6` (PR #210 merged)  
 **Overall Gavel M1:** **NOT ACCEPTED**.
 
-## Mainline verification
+## Verified merge: deletion-worker software increment
 
-The current main checkpoint's latest inspected push workflow set was 12/12 successful. This is mainline software CI evidence only; it does not change M1 acceptance or establish deployment/field qualification.
+- PR: [#210 — Gavel M1 tenant-scoped consent deletion worker](https://github.com/C2C-Connect/claim2car-connect/pull/210)
+- Merge commit on main: `99fe2e972cb4f15bee984feb52d53dd2ae988ae6`
+- Exact tested candidate head: `285ce6ae6e8a1d5b69c457c69ec825da482347c6`
+- State: **MERGED / TESTED** at source and synthetic-database level.
+- 18/18 exact-candidate workflow runs succeeded.
+- Full suite: **1,110 passed**, 229 subtests passed, 7 explicitly deselected; no failures.
+- PostgreSQL 16.4 post-cutover database suite: **428 executed, 0 failures, 0 errors, 0 skipped**.
+- Database technical gates: **DB-01 through DB-14, 14/14 PASS**.
+- Legacy pre-cutover database suite: **420 executed, 0 failures, 0 errors**; 8 explicitly not applicable.
+- Restricted-container, integrated-container smoke, API, frontend, offline-capture, and related workflows succeeded.
+
+These results establish the worker's source implementation and synthetic integration behavior. They do not establish persistent staging, deployment, field qualification, global erasure, or M1 acceptance.
+
+## Deletion-worker implementation facts
+
+- The worker uses a dedicated tenant-bound database login.
+- The worker login has **no direct privileges on the deletion outbox or event journal**; it receives EXECUTE only on narrow tenant-scoped SECURITY DEFINER functions.
+- Tenant identity is checked against the authenticated database login binding; a caller-supplied GUC alone is not trusted.
+- Claim queries lock only outbox rows (`FOR UPDATE OF d SKIP LOCKED`), not the append-only event journal.
+- The process exits non-zero on database connection loss; the external supervisor must restart it with bounded backoff.
+- The OCI bootstrap provisions a dedicated worker credential/environment file but **does not launch the worker container**.
+- A completed outbox record proves only that the configured artifact store reported the object deleted or already absent. It does not prove erasure from disconnected devices, backups/PITR, replicas, derivatives, or third-party copies.
 
 ## Current engineering milestone
 
-**Gavel M1 Recovery & Field Qualification.** The objective is one recoverable, demonstrable integrated application—not disconnected software-verified components.
+**Gavel M1 Recovery & Field Qualification.** The objective remains one recoverable, demonstrable integrated application—not disconnected software-verified components.
 
-Execution order:
-1. Verify and complete deletion worker (PR #210).
-2. Bind server consent to exact disclosure, protocol, and document scope.
-3. Prove database and original-evidence backup/restore plus deletion reconciliation.
-4. Consolidate operator/reviewer UI and move report generation into the canonical root application.
-5. Qualify the founder's 11-inch M5 iPad Pro, 512GB, on the complete 12-v1 workflow.
-6. Deploy integrated staging through the guarded OCI architecture.
-7. Execute controlled M1 acceptance with retained artifacts.
+The deletion-worker source/test increment is complete. Continue in this order:
 
-## Current deletion-worker increment
+1. **Next: server-enforced consent and disclosure binding.** Bind the exact disclosure version, frozen protocol, purpose, and document scope to server-side consent and enforce it across capture, sync, review, and withdrawal. Resolve the exact permitted meaning of `doc_ocr`; do not silently broaden document collection.
+2. Prove PostgreSQL and original-evidence backup/restore plus deletion reconciliation.
+3. Consolidate operator/reviewer UI and move report generation into the canonical root application.
+4. Qualify the founder's 11-inch M5 iPad Pro, 512GB, on the complete 12-v1 workflow.
+5. Deploy integrated staging through guarded OCI architecture, including the separately supervised deletion worker.
+6. Execute controlled M1 acceptance with retained artifacts.
 
-- PR: [#210 — Gavel M1 tenant-scoped consent deletion worker](https://github.com/C2C-Connect/claim2car-connect/pull/210)
-- Branch: `gavel-consent-deletion-worker-2026-12-01`
-- Latest inspected head: `62185f02b476135bbda90dedb137f04329363886`
-- State: **OPEN / DRAFT / NOT VERIFIED**.
-- Exact-head workflow inspection found failures in database-authority cutover, full test suite, and legacy database verification. Several frontend, FastAPI, browser queue, restricted-container, controlled synthetic, and integrated-container checks passed. Partial green checks do not make the PR ready.
-- Next action: inspect and fix the failing logs, rerun the required checks on the new exact head, and retain evidence. Do not merge until all required checks and the security review pass.
+## Remaining blockers and limits
 
-## Verified baseline facts and limits
-
-- Main's current product-code baseline includes the frozen `claims2car-12-v1` capture protocol, original-byte storage/readback mechanisms, server-side evidence integrity checks, encrypted browser queue, and browser-scoped withdrawal tombstone/acknowledgement.
-- The browser tombstone is local to the browser profile and is not proof of disconnected-device deletion, backup/PITR deletion, replica deletion, derivative deletion, or global erasure.
-- Capture consent is not yet fully bound server-side to the exact disclosure version, frozen protocol, and document-capture scope.
-- The root application and the separate `/prototype` workbench are not yet one consolidated operator/reviewer journey; the damage-report builder remains in the prototype surface.
-- The deletion worker is not established as running under a supervised staging service.
-- Backup/restore witness, integrated persistent OCI staging, and complete physical iPad field qualification are not established.
+- Capture consent is not yet fully bound server-side to exact disclosure version, protocol version, purpose, and document-capture scope.
+- The `doc_ocr` scope is not yet fully defined and authorized.
+- Backup/restore witness and deletion reconciliation against restored backups/PITR are not established.
+- The root application and separate `/prototype` workbench are not yet one consolidated operator/reviewer journey; the damage-report builder remains in the prototype surface.
+- The worker is not deployed or supervised in persistent staging.
+- Complete physical M5 iPad field qualification is not established.
+- No integrated persistent OCI staging deployment is recorded as completed.
 - LiDAR measurement, autonomous structural adjudication, live dispatch, and live payment activation are not M1 capabilities or accepted outcomes.
 
 ## Environment and acceptance truth
 
-- Mainline CI results are software verification only. They do not prove deployment, field qualification, or acceptance.
-- Database-authority test results on synthetic PostgreSQL do not prove a persistent production-like database has been deployed or recovered.
+- Exact-head CI and synthetic PostgreSQL results are software verification only.
+- The 14/14 DB technical-gate result is not overall Gavel M1 acceptance.
 - No integrated persistent OCI staging deployment is recorded as completed.
 - No complete M1 end-to-end field acceptance is recorded.
 - **M1 remains NOT ACCEPTED.** Do not upgrade this state without gate-by-gate artifacts in the required environment.
 
 ## Continuity instructions
 
-Read the [Tangible Execution Charter](TANGIBLE_EXECUTION_CHARTER_2026-12-02.md), then inspect live main, PR #210, exact-head workflows and failure logs before acting. Resume the last unfinished executable increment; do not restart planning or treat this status file as a substitute for live verification.
+Read the [Tangible Execution Charter](TANGIBLE_EXECUTION_CHARTER_2026-12-02.md), then inspect live main and resume at Step 2: server-enforced consent/disclosure binding. Do not restart planning or repeat the deletion-worker work already merged. Preserve exact SHAs, test logs, implementation evidence, and unresolved blockers in every handoff.
