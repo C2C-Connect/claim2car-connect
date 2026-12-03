@@ -159,7 +159,7 @@ Execute in this order. Do not pivot to unrelated feature families while a blocki
 
 When documents conflict, the higher authority wins. A document's age, length, confident wording, or previous approval does not make an unverified claim true.
 
-## 8. Current checkpoint at charter creation
+## 8. Historical checkpoint at charter creation — 2 December 2026 (superseded)
 
 - Main: `b0f3ec4795cb41010094826351e4d3ef40dab170`; PR #209 is documentation-only after product-code PR #208.
 - Product-code baseline: `f56e74c767e4290ba31bf80506c49a201298c0a8`.
@@ -169,4 +169,16 @@ When documents conflict, the higher authority wins. A document's age, length, co
 - Integrated persistent OCI staging, supervised deletion worker, backup/restore witness, and physical-device field qualification are not established by this checkpoint.
 - No production deployment, live payments, or dispatch activation is authorized by this charter.
 
-**Next action:** continue fixing the exact-head failures on PR #210; do not begin Step 2 until Step 1 has a verified, reviewable completion or a documented dependency justifies a narrowly scoped parallel change.
+**Next action at charter creation (superseded):** continue fixing the exact-head failures on PR #210; do not begin Step 2 until Step 1 has a verified, reviewable completion or a documented dependency justifies a narrowly scoped parallel change.
+
+
+## 9. Current checkpoint — 3 December 2026
+
+- Main: `99fe2e972cb4f15bee984feb52d53dd2ae988ae6`; PR #210 is merged.
+- Exact tested PR #210 candidate: `285ce6ae6e8a1d5b69c457c69ec825da482347c6`; all 18 workflow runs succeeded.
+- Full suite: 1,110 passed, 229 subtests passed, 7 explicitly deselected. PostgreSQL post-cutover: 428 executed, 0 failures/errors/skips; DB-01–DB-14 14/14 technical PASS. Legacy pre-cutover: 420 executed, 0 failures/errors; 8 explicitly not applicable.
+- Deletion-worker source implementation and synthetic verification are complete. The worker login has no direct outbox or event-journal table privileges and uses only tenant-scoped SECURITY DEFINER functions.
+- The worker is not deployed or supervised in staging. The OCI bootstrap provisions its separate credential/environment file only. Persistent staging, restart/health evidence, backup/PITR recovery, and deletion reconciliation remain open.
+- **Overall M1 remains NOT ACCEPTED.**
+
+**Next action:** execute Step 2 — server-enforced consent/disclosure binding to the exact disclosure version, frozen protocol, purpose, and document scope. Resolve `doc_ocr` before broadening document collection. Preserve the remaining sequence: backup/recovery → UI consolidation → M5 iPad qualification → guarded integrated staging with supervised worker → controlled M1 acceptance.
