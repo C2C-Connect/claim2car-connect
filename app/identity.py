@@ -42,7 +42,7 @@ class CredentialResolver:
                 or not isinstance(binding.tenant_id,UUID) or not isinstance(binding.actor_id,str)
                 or not 1<=len(binding.actor_id)<=128 or binding.actor_id.strip()!=binding.actor_id or not binding.actor_id.isprintable()
                 or not isinstance(binding.database_role,str) or re.fullmatch('[a-z][a-z0-9_]{0,62}',binding.database_role) is None
-                or binding.database_role in ('postgres','faos_app','faos_writer','faos_migrator','faos_fixture','faos_deletion_worker')
+                or binding.database_role in ('postgres','faos_app','faos_writer','faos_migrator','faos_fixture','faos_deletion_worker','c2c_deletion_worker')
                 or binding.database_role.startswith(('pg_','rds_'))):
                 raise ValueError('INVALID_IDENTITY_CONFIGURATION')
             if binding.actor_role not in ('owner', 'operator', 'reviewer', 'supervisor'):
