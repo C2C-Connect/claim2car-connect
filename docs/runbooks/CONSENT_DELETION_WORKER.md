@@ -45,7 +45,7 @@ Continuous polling, for a separately supervised worker process:
 python -m app.consent_deletion_worker --loop
 ```
 
-The current OCI staging deploy script provisions the worker credential file but does not launch a worker container. Do not describe retries as active in staging until a separately supervised process is deployed and its health is verified.
+The process exits non-zero if its database connection is lost. Configure the external supervisor/container runtime with restart-on-failure and bounded backoff, and alert on repeated restarts. The current OCI staging deploy script provisions the worker credential file but does not launch a worker container. Do not describe retries as active in staging until a separately supervised process is deployed and its health is verified.
 
 ## Processing and retry behavior
 
