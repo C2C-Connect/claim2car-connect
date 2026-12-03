@@ -5,8 +5,7 @@
 ## Current state
 
 - Canonical repository: `C2C-Connect/claim2car-connect`.
-- Main: `99fe2e972cb4f15bee984feb52d53dd2ae988ae6`.
-- Product-code baseline: `99fe2e972cb4f15bee984feb52d53dd2ae988ae6`.
+- Product-code baseline: `99fe2e972cb4f15bee984feb52d53dd2ae988ae6` (PR #210 merge; later documentation-only commits may advance the main ref).
 - Active milestone: **Gavel M1 Recovery & Field Qualification**.
 - Overall M1 disposition: **NOT ACCEPTED**.
 - PR [#210](https://github.com/C2C-Connect/claim2car-connect/pull/210), tenant-scoped consent deletion worker, is merged at `99fe2e9`; exact candidate head `285ce6ae6e8a1d5b69c457c69ec825da482347c6` passed 18/18 workflow runs.
