@@ -1,3 +1,5 @@
+> **Current execution authority — 2 December 2026:** This guide describes intended architecture and implementation patterns. It is not evidence that every described engine, model, formula, measurement, or workflow is implemented or validated. Historical status and next-task statements are superseded by the [Tangible Execution Charter](../TANGIBLE_EXECUTION_CHARTER_2026-12-02.md) and [Execution Status](../EXECUTION_STATUS.md). Do not present research or design targets as shipped product capabilities.
+
 # Governing calibration — refreshed 1 December 2026
 
 > **Authority notice:** This is a design/reference document, not the live implementation-status ledger. Current implementation status, owner decisions and acceptance gates are governed by [Execution Status](../EXECUTION_STATUS.md), [Release Gate Crosswalk](../acceptance/RELEASE_GATE_CROSSWALK.md) and [Founder Decision Register](../FOUNDER_DECISIONS_2026-12-01.md). Dated checkpoints and “next task” statements below are historical unless reaffirmed in those current records.

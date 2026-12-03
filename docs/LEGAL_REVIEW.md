@@ -1,3 +1,5 @@
+> **Implementation/evidence boundary — 2 December 2026:** The [Tangible Execution Charter](TANGIBLE_EXECUTION_CHARTER_2026-12-02.md) governs delivery and proof. This legal/publication register remains the source for external-claim controls; implementation, CI, synthetic tests, or a generated report do not establish counsel approval, field validity, admissibility, or production authorization.
+
 # Claim2Car Claims, Legal Review & Publication Register
 
 **Effective:** 27 November 2026  

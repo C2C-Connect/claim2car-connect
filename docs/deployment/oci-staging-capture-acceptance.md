@@ -1,37 +1,9 @@
-# Synthetic OCI staging capture acceptance
+# Historical OCI Capture Acceptance Harness — Superseded
 
-This acceptance harness is for an initialized **private synthetic staging** host only. It creates a synthetic collision/claim/session, grants owner capture-review consent, registers synthetic vehicle context, uploads all 16 protocol slots, records advisory quality, seals a manifest, and has the reviewer retrieve and SHA-256-verify every original byte.
+> **DO NOT USE AS THE CURRENT GAVEL ACCEPTANCE PROCEDURE.** This document describes an earlier 16-slot synthetic harness. The current Gavel new-case protocol is frozen at `claims2car-12-v1`. The script and this procedure must be reconciled with the current API, consent/disclosure binding, deletion worker, and acceptance charter before any use.
 
-It then records a NOTE_ONLY review, restarts the single application container, repeats reviewer manifest/original retrieval checks, intentionally modifies one **synthetic test artifact** to prove integrity failure is detected, and withdraws capture-review consent to verify the synthetic original is removed.
+This document is retained to explain the historical harness and its assumptions. Its 16-slot count and prior pass conditions are not current acceptance criteria.
 
-**Do not run against production or real claimant data.** The restart causes a short staging interruption. This is a backend/persistence acceptance test—not camera authenticity, device qualification, physical-scene validation, claim adjudication, or production readiness.
+Current execution order and required evidence: [Tangible Execution Charter](../TANGIBLE_EXECUTION_CHARTER_2026-12-02.md). Current release status: [Execution Status](../EXECUTION_STATUS.md). Overall M1 is **NOT ACCEPTED**.
 
-## Prerequisites
-
-- Deployed integrated image with `/health/ready` and `/health/build` healthy.
-- Persistent PostgreSQL and evidence volumes mounted and preflighted.
-- Synthetic staging tenant initialized with owner/operator/reviewer credentials.
-- Execute on the host as root; the harness targets loopback only and does not transmit bearer tokens to remote URLs.
-- Run in a root shell with tracing disabled (`set +x`). Never put credentials in shared logs.
-
-The one-time bootstrap creates `operator-tokens.txt`. Use the role-specific tokens to set these environment variables in the root shell, then securely delete the token file according to the bootstrap runbook:
-
-```bash
-export C2C_ACCEPTANCE_OPERATOR_TOKEN='<synthetic operator token>'
-export C2C_ACCEPTANCE_OWNER_TOKEN='<synthetic owner token>'
-export C2C_ACCEPTANCE_REVIEWER_TOKEN='<synthetic reviewer token>'
-```
-
-## Run
-
-From the matching source checkout (must match the published image SHA):
-
-```bash
-python3 scripts/oci_staging_capture_acceptance.py --confirm-synthetic
-```
-
-The default target is `http://127.0.0.1:8000`. If accessing through an OCI Bastion/SSH port-forward, keep the tunnel local and use a loopback base URL. A successful report includes `status=PASS`, the capture session, revision, sealed manifest digest, 16-slot count, restart verification, reviewer retrieval, tamper rejection, and consent-withdrawal deletion.
-
-The optional `--skip-container-restart` mode is diagnostic only and does **not** satisfy the restart-persistence acceptance gate.
-
-If the script fails mid-run, the synthetic case may remain in staging. Inspect the reported session and revoke capture-review consent using the owner credential to remove registered original bytes before rerunning. Do not reuse identifiers; the harness generates new UUIDs on each attempt.
+Do not run the historical script against production or real participant data. A synthetic harness, even when it passes, does not prove physical-device qualification, field validity, global deletion, backup recovery, production readiness, or M1 acceptance.
