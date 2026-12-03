@@ -2,15 +2,15 @@
 
 **Working product mandate:** build a functioning, recoverable, demonstrable product. No vaporware, house-of-cards integrations, placeholders presented as features, or status-only deliverables.
 
-## Current execution authority — 2 December 2026
+## Current execution authority — 3 December 2026
 
 - **Execution charter:** [Tangible Execution Charter & Thread Handoff](docs/TANGIBLE_EXECUTION_CHARTER_2026-12-02.md)
 - **Current verified status:** [Execution Status](docs/EXECUTION_STATUS.md)
 - **Active engineering milestone:** **Gavel M1 Recovery & Field Qualification**
-- **Current main:** `b0f3ec4795cb41010094826351e4d3ef40dab170`
-- **Product-code baseline:** `f56e74c767e4290ba31bf80506c49a201298c0a8` (PR #208; PR #209 is documentation-only)
+- **Product-code baseline:** `99fe2e972cb4f15bee984feb52d53dd2ae988ae6` (PR #210 merge; later documentation-only commits may advance the main ref)
 - **Overall M1 disposition:** **NOT ACCEPTED**
-- **Current implementation increment:** [PR #210 — tenant-scoped consent deletion worker](https://github.com/C2C-Connect/claim2car-connect/pull/210), draft and not yet verified. Its latest inspected head `62185f02b476135bbda90dedb137f04329363886` has failing database-authority, full-suite, and legacy database workflow results. Fix exact-head failures before merge.
+- **Completed software increment:** [PR #210 — tenant-scoped consent deletion worker](https://github.com/C2C-Connect/claim2car-connect/pull/210), merged as `99fe2e9`. Its exact candidate head `285ce6ae6e8a1d5b69c457c69ec825da482347c6` passed 18/18 workflow runs. The worker is not yet deployed or supervised in staging.
+- **Next implementation increment:** server-enforced consent/disclosure binding.
 
 ## What counts as progress
 
@@ -29,17 +29,16 @@ A plan, specification, mockup, placeholder, synthetic demonstration, green CI ba
 - Human review remains authoritative. Do not claim images alone prove fault, severity, hidden damage, safety, or repair outcomes.
 - No live dispatch or payment activation without separate authorization and completed gates.
 
-## Active execution order
+## Remaining execution order
 
-1. Verify and complete the deletion worker (PR #210).
-2. Bind server consent to disclosure/protocol/document scope.
-3. Prove backup, restore, and deletion reconciliation.
-4. Consolidate operator/reviewer UI; bring report functionality into the canonical root application.
-5. Qualify the founder's 11-inch M5 iPad Pro, 512GB, on the full workflow.
-6. Deploy integrated staging through the guarded OCI architecture.
-7. Execute controlled M1 acceptance with retained artifacts.
+1. Bind server consent to exact disclosure version, protocol, purpose, and document scope.
+2. Prove backup, restore, and deletion reconciliation.
+3. Consolidate operator/reviewer UI; bring report functionality into the canonical root application.
+4. Qualify the founder's 11-inch M5 iPad Pro, 512GB, on the full workflow.
+5. Deploy integrated staging through the guarded OCI architecture, including a separately supervised deletion worker.
+6. Execute controlled M1 acceptance with retained artifacts.
 
-The [Tangible Execution Charter](docs/TANGIBLE_EXECUTION_CHARTER_2026-12-02.md) defines each step's exit criteria and hard boundaries.
+The deletion-worker source implementation and synthetic verification are complete; its staging deployment and supervision remain part of the integrated-staging step. The [Tangible Execution Charter](docs/TANGIBLE_EXECUTION_CHARTER_2026-12-02.md) defines each step's exit criteria and hard boundaries.
 
 ## Authoritative references
 
