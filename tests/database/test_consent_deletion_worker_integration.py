@@ -19,7 +19,7 @@ from app.consent_deletion_worker import ConsentDeletionWorker
 from database.capture_evidence import CaptureEvidenceService, OriginalArtifactDeletionPending
 from database.capture_sessions import CaptureSessionStore
 from database.claim_cases import ClaimCaseStore
-from database.journal import tenant_transaction
+from database.journal import append, tenant_transaction
 
 
 class ConsentDeletionWorkerIntegration(unittest.TestCase):
@@ -157,42 +157,6 @@ class ConsentDeletionWorkerIntegration(unittest.TestCase):
         worker.verify_runtime_identity()
         return worker
 
-    def test_writer_role_can_read_events_under_tenant_rls(self):
-        tenant = self.f.tenants[0]
-        event = DomainEvent(
-            self.f.session, "writer-read-probe", 1, "SESSION_CREATED",
-            "synthetic-test", "2026-12-03T00:00:00Z",
-            "verify SECURITY DEFINER owner table access", "{}",
-        )
-        self.assertEqual(append(self.f.connections[0], tenant, event), "ACCEPTED")
-        with psycopg.connect(
-            make_conninfo(self.f.admin.info.dsn, dbname=self.f.db),
-            autocommit=True, connect_timeout=5,
-        ) as admin:
-            with admin.transaction():
-                admin.execute("SET LOCAL ROLE faos_writer")
-                admin.execute(
-                    "SELECT set_config('faos.tenant_id', %s, true)", (tenant,)
-                )
-                privileges = admin.execute(
-                """
-                SELECT current_user,
-                       has_table_privilege(current_user, 'faos.events', 'SELECT'),
-                       has_column_privilege(current_user, 'faos.events', 'actor', 'SELECT'),
-                       has_column_privilege(current_user, 'faos.events', 'payload_json', 'SELECT')
-                """
-                ).fetchone()
-                self.assertEqual(privileges, ("faos_writer", True, True, True))
-                rows = admin.execute(
-                """
-                SELECT actor, payload_json
-                  FROM faos.events
-                 WHERE tenant_id=%s::uuid AND session_id=%s
-                """,
-                (tenant, self.f.session),
-                ).fetchall()
-                self.assertEqual(rows, [("synthetic-test", "{}")])
-
     def test_worker_retries_pending_deletion_and_records_append_only_events(self):
         byte_store = self._make_store()
         session_id, artifact_id, key = self._create_withdrawn_artifact(0, byte_store, fail_owner_delete=True)
@@ -320,6 +284,13 @@ class ConsentDeletionWorkerIntegration(unittest.TestCase):
         self.assertEqual(worker.run_once()["claimed"], 0)
 
     def test_definer_functions_use_writer_role_with_event_journal_access(self):
+        tenant = self.f.tenants[0]
+        event = DomainEvent(
+            self.f.session, "writer-read-probe", 1, "SESSION_CREATED",
+            "synthetic-test", "2026-12-03T00:00:00Z",
+            "verify SECURITY DEFINER owner can read a tenant event", "{}",
+        )
+        self.assertEqual(append(self.f.connections[0], tenant, event), "ACCEPTED")
         privileges = self.f.seed.execute(
             "SELECT has_table_privilege('faos_writer','faos.events','SELECT'),"
             "has_table_privilege('faos_writer','faos.events','INSERT'),"
@@ -332,11 +303,12 @@ class ConsentDeletionWorkerIntegration(unittest.TestCase):
         with tenant_transaction(self.f.seed, self.f.tenants[0]):
             self.f.seed.execute("SET LOCAL ROLE faos_writer")
             self.assertEqual(self.f.seed.execute("SELECT current_user").fetchone()[0], "faos_writer")
-            self.f.seed.execute(
-                "SELECT tenant_id,session_id,event_id,sequence,kind,actor,occurred_at,payload_json,"
-                "previous_hash,entry_hash,hash_version FROM faos.events WHERE tenant_id=%s LIMIT 1",
-                (self.f.tenants[0],),
+            rows = self.f.seed.execute(
+                "SELECT actor,payload_json FROM faos.events "
+                "WHERE tenant_id=%s AND session_id=%s",
+                (tenant, self.f.session),
             ).fetchall()
+            self.assertEqual(rows, [("synthetic-test", "{}")])
         owners = self.f.seed.execute(
             """
             SELECT p.proname,pg_get_userbyid(p.proowner),p.prosecdef
