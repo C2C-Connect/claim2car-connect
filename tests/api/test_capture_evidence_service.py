@@ -1,6 +1,7 @@
 """Database-event contract tests for consent and HMAC vehicle references."""
 from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 import base64
 import hashlib
 from pathlib import Path
@@ -9,12 +10,13 @@ import tempfile
 import unittest
 from unittest.mock import patch
 from types import SimpleNamespace
+from psycopg.pq import TransactionStatus
 from uuid import UUID
 
-from app.artifact_storage import OriginalByteStore
+from app.artifact_storage import ArtifactStorageUnavailable, OriginalByteStore
 from app.evidence_manifest import LEGACY_CANONICAL_SLOTS as CANONICAL_SLOTS
 from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL, HISTORICAL_16_V1_CAPTURE_PROTOCOL, LEGACY_CAPTURE_PROTOCOL, resolve_capture_protocol
-from database.capture_evidence import CaptureEvidenceService
+from database.capture_evidence import CaptureEvidenceService, OriginalArtifactDeletionPending
 from database.capture_sessions import (
     CaptureAuthorizationError, CaptureSession, CaptureSessionConflict, CaptureSessionStore,
 )
@@ -43,8 +45,19 @@ class FakeConnection:
         self.appended = []
         self.owner_bindings = {}
         self.deletion_jobs = {}
+        self.autocommit = True
+        self.info = SimpleNamespace(transaction_status=TransactionStatus.IDLE)
+        self._lease_sequence = 0
+
+    @contextmanager
+    def transaction(self):
+        yield self
 
     def execute(self, sql, args=()):
+        if "current_setting('faos.tenant_id'" in sql:
+            return Result(one=(None,))
+        if "set_config('faos.tenant_id'" in sql:
+            return Result(one=(args[0],))
         if "faos.bind_claim_case_owner" in sql:
             _tenant, session, owner = args
             current = self.owner_bindings.get(session)
@@ -72,6 +85,32 @@ class FakeConnection:
                     }
                     inserted += 1
             return Result(one=(inserted,))
+        if "faos.claim_original_artifact_deletions_for_owner" in sql:
+            _tenant, session, owner, _limit, _lease_seconds = args
+            jobs = []
+            for artifact_id, job in self.deletion_jobs.get(session, {}).items():
+                if job["owner"] != owner or job["status"] != "PENDING" or job.get("lease_token"):
+                    continue
+                self._lease_sequence += 1
+                lease_token = UUID(int=self._lease_sequence)
+                job["attempt_count"] += 1
+                job["lease_token"] = lease_token
+                jobs.append((UUID(artifact_id), job["attempt_count"], lease_token))
+            return Result(many=jobs)
+        if "faos.complete_original_artifact_deletion_attempt" in sql:
+            _tenant, session, artifact_id, lease_token, outcome, _error_code = args
+            job = self.deletion_jobs.get(session, {}).get(str(artifact_id))
+            if job is None or job.get("lease_token") != lease_token:
+                raise AssertionError("deletion completion must hold the current lease")
+            job["lease_token"] = None
+            if outcome in ("DELETED", "ALREADY_ABSENT"):
+                job["status"] = outcome
+                next_attempt_at = None
+            else:
+                job["status"] = "PENDING"
+                job["last_error_code"] = _error_code
+                next_attempt_at = datetime.now(timezone.utc) + timedelta(seconds=30)
+            return Result(one=(job["status"], next_attempt_at, False))
         if "faos.pending_original_artifact_deletions" in sql:
             _tenant, session, owner = args
             jobs = [
@@ -80,18 +119,13 @@ class FakeConnection:
                 if job["owner"] == owner and job["status"] == "PENDING"
             ]
             return Result(many=jobs)
-        if "faos.record_original_artifact_deletion_attempt" in sql:
-            _tenant, session, artifact_id, owner, outcome, _error_code = args
-            job = self.deletion_jobs.get(session, {}).get(str(artifact_id))
-            if job is None or job["owner"] != owner:
-                raise AssertionError("artifact deletion job must be owner-bound")
-            if job["status"] == "PENDING":
-                job["attempt_count"] += 1
-                job["status"] = {
-                    "DELETED": "DELETED",
-                    "ALREADY_ABSENT": "ALREADY_ABSENT",
-                }.get(outcome, "PENDING")
-            return Result(one=(job["status"],))
+        if "faos.append_consent_deletion_event" in sql:
+            _tenant, session, event_id, kind, _reason, payload = args
+            sequence = len(self.rows) + 1
+            actor = "system:consent-deletion-worker"
+            self.rows.append((sequence, kind, actor, payload, event_id))
+            self.appended.append((kind, actor, json.loads(payload)))
+            return Result(one=("ACCEPTED",))
         if "faos.register_manifest_root_from_capture" in sql:
             return Result(one=("REGISTERED",))
         if "faos.verify_manifest_root_binding" in sql:
@@ -145,6 +179,11 @@ class RecordingByteStore(OriginalByteStore):
         return self.originals.pop(key, None) is not None
 
 
+class FailingByteStore(RecordingByteStore):
+    def delete(self, key):
+        raise ArtifactStorageUnavailable("synthetic storage outage")
+
+
 class CaptureEvidenceServiceTests(unittest.TestCase):
     def setUp(self):
         self.session_id = str(UUID(int=2))
@@ -165,6 +204,7 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         }
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
+        self.tempdir = Path(temp.name).resolve()
         # This suite does not write the byte store; POSIX byte publication has
         # dedicated Linux integration coverage in the repository.
         self.byte_store = RecordingByteStore(Path(temp.name).resolve())
@@ -380,6 +420,9 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
             accepted=False, scope="capture_review",
         )
         self.assertEqual(len(self.byte_store.originals), 0)
+        deletion_kinds = [event[0] for event in self.sessions.conn.appended]
+        self.assertIn("CONSENT_ARTIFACT_DELETION_ATTEMPT_RECORDED", deletion_kinds)
+        self.assertIn("CONSENT_ARTIFACT_DELETION_COMPLETED", deletion_kinds)
         with self.assertRaisesRegex(CaptureSessionConflict, "ACTIVE_OWNER_CONSENT_REQUIRED"):
             self.service.register_artifact(
                 "operator-token", self.session_id, request_id=UUID(int=14),
@@ -387,6 +430,37 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
                 sha256_hex=digest,
             )
         self.assertEqual(len(self.byte_store.originals), 0)
+
+    def test_failed_server_deletion_is_scheduled_for_background_retry(self):
+        failing_store = FailingByteStore(self.tempdir)
+        self.service.byte_store = failing_store
+        self.byte_store = failing_store
+        self.service.record_consent(
+            "owner-token", self.session_id, request_id=UUID(int=17),
+            accepted=True, scope="capture_review",
+        )
+        self.service.record_vehicle(
+            "operator-token", self.session_id, request_id=UUID(int=18), vin="1HGCM82633A004352",
+        )
+        original = b"synthetic-original-image-bytes"
+        digest = hashlib.sha256(original).hexdigest()
+        self.service.register_artifact(
+            "operator-token", self.session_id, request_id=UUID(int=19),
+            artifact_id=UUID(int=20), slot="front", payload_base64=base64.b64encode(original).decode("ascii"),
+            sha256_hex=digest,
+        )
+        with self.assertRaises(OriginalArtifactDeletionPending):
+            self.service.record_consent(
+                "owner-token", self.session_id, request_id=UUID(int=21),
+                accepted=False, scope="capture_review",
+            )
+        job = self.sessions.conn.deletion_jobs[self.session_id][str(UUID(int=20))]
+        self.assertEqual(job["status"], "PENDING")
+        self.assertEqual(job["attempt_count"], 1)
+        self.assertIsNone(job["lease_token"])
+        deletion_events = [event[0] for event in self.sessions.conn.appended]
+        self.assertIn("CONSENT_ARTIFACT_DELETION_ATTEMPT_RECORDED", deletion_events)
+        self.assertIn("CONSENT_ARTIFACT_DELETION_RETRY_SCHEDULED", deletion_events)
 
     def test_quality_is_advisory_then_integrity_seal_and_human_review(self):
         self.service.record_consent(
