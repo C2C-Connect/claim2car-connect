@@ -7,8 +7,7 @@
 - **Execution charter:** [Tangible Execution Charter & Thread Handoff](docs/TANGIBLE_EXECUTION_CHARTER_2026-12-02.md)
 - **Current verified status:** [Execution Status](docs/EXECUTION_STATUS.md)
 - **Active engineering milestone:** **Gavel M1 Recovery & Field Qualification**
-- **Current main:** `99fe2e972cb4f15bee984feb52d53dd2ae988ae6`
-- **Product-code baseline:** `99fe2e972cb4f15bee984feb52d53dd2ae988ae6` (PR #210 merged)
+- **Product-code baseline:** `99fe2e972cb4f15bee984feb52d53dd2ae988ae6` (PR #210 merge; later documentation-only commits may advance the main ref)
 - **Overall M1 disposition:** **NOT ACCEPTED**
 - **Completed software increment:** [PR #210 — tenant-scoped consent deletion worker](https://github.com/C2C-Connect/claim2car-connect/pull/210), merged as `99fe2e9`. Its exact candidate head `285ce6ae6e8a1d5b69c457c69ec825da482347c6` passed 18/18 workflow runs. The worker is not yet deployed or supervised in staging.
 - **Next implementation increment:** server-enforced consent/disclosure binding.
