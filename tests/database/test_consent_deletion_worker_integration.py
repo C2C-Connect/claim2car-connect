@@ -163,7 +163,7 @@ class ConsentDeletionWorkerIntegration(unittest.TestCase):
                 raise psycopg.OperationalError("synthetic connection loss")
 
         with self.assertRaises(psycopg.OperationalError):
-            run_forever(BrokenWorker(), poll_seconds=0)
+            run_forever(BrokenWorker(), poll_seconds=1)
 
     def test_worker_retries_pending_deletion_and_records_append_only_events(self):
         byte_store = self._make_store()
