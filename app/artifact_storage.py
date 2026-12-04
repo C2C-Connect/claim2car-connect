@@ -51,10 +51,6 @@ class ArtifactKey:
         """Stable logical key, independent of the host filesystem root."""
         return f"{self.tenant_id}/{self.session_id}/{self.storage_name}"
 
-    @property
-    def storage_key(self):
-        """Stable logical key, independent of the host filesystem root."""
-        return f"{self.tenant_id}/{self.session_id}/{self.artifact_id}.original"
 
 @dataclass(frozen=True)
 class ArtifactReceipt:
