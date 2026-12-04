@@ -65,3 +65,13 @@ The deletion-worker source/test increment is complete. Continue in this order:
 ## Continuity instructions
 
 Read the [Tangible Execution Charter](TANGIBLE_EXECUTION_CHARTER_2026-12-02.md), then inspect live main and resume at Step 2: server-enforced consent/disclosure binding. Do not restart planning or repeat the deletion-worker work already merged. Preserve exact SHAs, test logs, implementation evidence, and unresolved blockers in every handoff.
+
+
+## Owner-directed immediate workstream update — 3 December 2026
+
+- Immediate implementation vehicle: [PR #213 — M1 evidence substantiation contract v1.1](https://github.com/C2C-Connect/claim2car-connect/pull/213), based on current main.
+- PR #213 is open/draft; exact-head workflows were queued at initial inspection. No test pass or merge is claimed yet.
+- This owner-directed sequencing update places the evidence contract ahead of the previously listed consent-binding implementation. Consent/disclosure binding remains the next required implementation after the contract is reviewed and merged; it is not waived.
+- M1 capture remains frozen at `claims2car-12-v1`; historical 16-point protocols are readback compatibility only.
+- Contract rules explicitly represent unavailable calibration as null with uncertainty flags; append-only client/server ledgers are not cloud WORM.
+- Overall Gavel M1 remains **NOT ACCEPTED**.
