@@ -22,7 +22,6 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field, StrictBool, StrictFloat, StrictInt, StrictStr, field_validator
-from pydantic import BaseModel, Field, StrictBool, StrictInt, StrictStr
 from psycopg import ProgrammingError
 from psycopg.conninfo import conninfo_to_dict
 
@@ -208,7 +207,6 @@ class DamageFindingRequest(BaseModel):
     observation: StrictStr = Field(min_length=1, max_length=1200)
     evidence_artifact_id: UUID
     bbox_normalized: tuple[StrictInt | StrictFloat, StrictInt | StrictFloat, StrictInt | StrictFloat, StrictInt | StrictFloat]
-    bbox_normalized: tuple[float, float, float, float]
     status: Literal["CONFIRMED_BY_REVIEWER", "PROVISIONAL", "INCONCLUSIVE", "REJECTED"] = "PROVISIONAL"
     limitations: StrictStr = Field(default="", max_length=1200)
     class Config:
@@ -219,9 +217,6 @@ class CameraAngleRequest(BaseModel):
     yaw_degrees: StrictInt | StrictFloat | None = Field(default=None, ge=-360, le=360)
     pitch_degrees: StrictInt | StrictFloat | None = Field(default=None, ge=-360, le=360)
     roll_degrees: StrictInt | StrictFloat | None = Field(default=None, ge=-360, le=360)
-    yaw_degrees: float | None = Field(default=None, ge=-360, le=360)
-    pitch_degrees: float | None = Field(default=None, ge=-360, le=360)
-    roll_degrees: float | None = Field(default=None, ge=-360, le=360)
     class Config:
         extra = "forbid"
 
@@ -241,8 +236,6 @@ class RepairEstimateLineRequest(BaseModel):
 
     unit: StrictStr = Field(min_length=1, max_length=24)
     unit_price_cents: StrictInt = Field(ge=0, le=1000000000)
-    unit: StrictStr = Field(min_length=1, max_length=24)
-    unit_price_cents: int = Field(ge=0, le=1000000000)
     source_name: StrictStr = Field(min_length=1, max_length=120)
     source_reference: StrictStr = Field(min_length=1, max_length=160)
     effective_date: StrictStr = Field(min_length=10, max_length=10)
@@ -883,6 +876,10 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
                     manifest_digest=details["manifest_digest"],
                     seal_event_id=details["seal_event_id"],
                     capture_protocol_version=details["capture_protocol_version"],
+                    reviewer_actor_id=review["actor_id"],
+                    reviewer_disposition=review["disposition"],
+                    reviewer_reason_code=review["reason"],
+                    reviewed_at=review["reviewed_at"],
                 )
                 pdf_bytes = render_damage_assessment_pdf(assessment)
                 report_sha256 = sha256(pdf_bytes).hexdigest()

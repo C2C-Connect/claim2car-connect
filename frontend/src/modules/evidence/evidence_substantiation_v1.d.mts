@@ -1,5 +1,4 @@
-/** TypeScript mirror of app/evidence_substantiation.py (contract 1.1.0).
-/** TypeScript mirror of app/evidence_substantiation.py (contract 1.0.0).
+/** TypeScript mirror of app/evidence_substantiation.py (contract 1.2.0).
  * Raw media bytes are stored as immutable artifacts, never embedded in this JSON envelope.
  * This file is a compile-time contract; server Pydantic validation remains authoritative.
  */
@@ -87,6 +86,7 @@ export interface InferenceRecord {
   proposition: string;
   result: string;
   status: "PROVISIONAL" | "SUPPORTED" | "INCONCLUSIVE" | "CONTRADICTED" | "ABSTAINED";
+  decision_eligibility: "M1_ELIGIBLE" | "RESEARCH_ONLY";
   /** Present only when empirically calibrated for the declared task/population. */
   confidence?: number | null;
   confidence_calibrated: boolean;
@@ -106,6 +106,7 @@ export interface DecisionRecord {
   reason_codes: string[];
   decided_by: string;
   decided_at_utc: UtcTimestamp;
+  time_source: "DEVICE_CLOCK" | "SERVER_RECEIPT" | "GPS_TIME" | "EXTERNAL_TRUSTED_TIME";
 }
 
 export interface CustodyAttestation {
@@ -120,8 +121,8 @@ export interface CustodyAttestation {
   serialization_version: string;
   /** Application-level ledger only; cloud WORM is verified separately by infrastructure controls. */
   storage_claim: "APPEND_ONLY_EVENT_LEDGER";
-  /** WORM_VERIFIED is allowed only after independent storage-control verification. */
-  storage_claim: "DURABLE_STORAGE" | "APPEND_ONLY_POLICY";
+  /** Cloud WORM is a separately provisioned and independently verified control. */
+
   immutability_verification_ref?: string | null;
   certification_status: "NOT_CERTIFIED" | "PENDING_QUALIFIED_CERTIFIER" | "CERTIFIED_BY_QUALIFIED_PERSON";
   certification_basis?: "FRE_902_13" | "FRE_902_14" | null;
@@ -140,13 +141,10 @@ export interface CaptureSlotRecord {
 }
 
 export interface EvidenceSubstantiationContractV1 {
-  contract_version: "1.1.0";
+  contract_version: "1.2.0";
   session_id: UUID;
   capture_protocol_version: "claims2car-12-v1";
   capture_slots: CaptureSlotRecord[];
-export interface EvidenceSubstantiationContractV1 {
-  contract_version: "1.0.0";
-  session_id: UUID;
   acquisitions: AcquisitionRecord[];
   quality_assessments: QualityAssessment[];
   measurements: MeasurementRecord[];

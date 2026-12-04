@@ -173,6 +173,10 @@ class DamageAssessment:
     manifest_digest: str = ""
     seal_event_id: str = ""
     capture_protocol_version: str = ""
+    reviewer_actor_id: str = ""
+    reviewer_disposition: str = ""
+    reviewer_reason_code: str = ""
+    reviewed_at: str = ""
 
     def __post_init__(self):
         if not self.session_id.strip() or not self.vehicle_description.strip() or self.report_revision < 1:
@@ -250,6 +254,13 @@ def build_damage_assessment_carrier_payload(assessment: DamageAssessment) -> dic
         "schema_version": "damage-assessment-carrier-v1",
         "session_id": assessment.session_id,
         "capture_protocol_version": assessment.capture_protocol_version,
+        "manifest_digest": assessment.manifest_digest,
+        "seal_event_id": assessment.seal_event_id,
+        "report_revision": assessment.report_revision,
+        "reviewer_actor_id": assessment.reviewer_actor_id,
+        "reviewer_disposition": assessment.reviewer_disposition,
+        "reviewer_reason_code": assessment.reviewer_reason_code,
+        "reviewed_at": assessment.reviewed_at or assessment.prepared_at,
         "vehicle_description": assessment.vehicle_description,
         "report_revision": assessment.report_revision,
         "manifest_digest": assessment.manifest_digest,

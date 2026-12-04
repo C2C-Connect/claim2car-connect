@@ -69,8 +69,8 @@ class CaptureHttpIntegration(unittest.TestCase):
                 "C2C_ARTIFACT_STORAGE_ROOT": str(storage_root),
                 "C2C_VIN_HMAC_PEPPER": "P" * 43,
             }
-            runtime = CaptureRuntime(resolver, store, Settings(), claim_cases)
             with patch.dict(os.environ, environment, clear=False):
+                runtime = CaptureRuntime(resolver, store, Settings(), claim_cases)
                 with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
                     collision_id = str(uuid.uuid4())
                     collision_created = client.post(
@@ -230,20 +230,15 @@ class CaptureHttpIntegration(unittest.TestCase):
                     self.assertEqual(collision_view_with_vehicle.json()["vehicles"][0]["source_consent_status"], "ACTIVE")
 
                     originals = {}
-                    for index, slot in enumerate(CANONICAL_SLOTS):
-                        if slot == CANONICAL_SLOTS[0]:
-                            image_buffer = BytesIO()
-                            Image.new("RGB", (320, 240), "silver").save(image_buffer, format="JPEG")
-                            raw = image_buffer.getvalue()
-                        else:
-                            raw = ("synthetic-http-original:" + slot).encode("ascii")
                     first_mime_artifact_id = None
-                    png_buffer = BytesIO()
-                    Image.new("RGB", (64, 64), (128, 132, 136)).save(png_buffer, format="PNG")
-                    valid_png = png_buffer.getvalue()
+                    jpeg_buffer = BytesIO()
+                    Image.new("RGB", (64, 64), (128, 132, 136)).save(jpeg_buffer, format="JPEG")
+                    valid_jpeg = jpeg_buffer.getvalue()
                     for index, slot in enumerate(CANONICAL_SLOTS):
-                        raw = valid_png if index == 0 else ("synthetic-http-original:" + slot).encode("ascii")
+                        raw = valid_jpeg if index == 0 else ("synthetic-http-original:" + slot).encode("ascii")
                         artifact_id = str(uuid.uuid4())
+                        if index == 0:
+                            first_mime_artifact_id = artifact_id
                         originals[artifact_id] = raw
                         upload_body = {
                             "request_id": str(uuid.uuid4()),
@@ -475,12 +470,20 @@ with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
                     self.assertTrue(report.content.startswith(b"%PDF-"))
                     self.assertEqual(report.headers["content-type"], "application/pdf")
                     report_artifact_id = report.headers["x-report-artifact-id"]
+                    first_report_artifact_id = report_artifact_id
+                    first_report_json_artifact_id = report.headers["x-report-json-artifact-id"]
                     report_sha = report.headers["x-report-sha256"]
                     report_path = storage_root / self.db.f.tenants[0] / session_id / (report_artifact_id + ".report-pdf")
                     report_json_artifact_id = report.headers["x-report-json-artifact-id"]
                     report_json_sha = report.headers["x-report-json-sha256"]
                     report_json_path = storage_root / self.db.f.tenants[0] / session_id / (report_json_artifact_id + ".report-json")
-                    self.assertTrue(report_path.exists(), "DAMAGE_REPORT_BYTES_NOT_PERSISTED")
+                    self.assertTrue(
+                        report_path.exists(),
+                        "DAMAGE_REPORT_BYTES_NOT_PERSISTED expected="
+                        + str(report_path)
+                        + " stored_files="
+                        + repr(sorted(str(item.relative_to(storage_root)) for item in storage_root.rglob("*") if item.is_file())),
+                    )
                     self.assertTrue(report_json_path.exists(), "DAMAGE_REPORT_JSON_BYTES_NOT_PERSISTED")
                     self.assertNotIn(first_bytes, report.content, "REPORT_EMBEDDED_ORIGINAL_BYTES_INSTEAD_OF_REFERENCING_IMMUTABLE_KEY")
                     self.assertEqual(hashlib.sha256(report.content).hexdigest(), report_sha)
@@ -703,10 +706,10 @@ with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
                     self.assertEqual(report.headers["content-type"], "application/pdf")
                     report_artifact_id = report.headers["x-report-artifact-id"]
                     report_sha = report.headers["x-report-sha256"]
-                    report_path = storage_root / self.db.f.tenants[0] / session_id / (report_artifact_id + ".original")
+                    report_path = storage_root / self.db.f.tenants[0] / session_id / (report_artifact_id + ".report-pdf")
                     report_json_artifact_id = report.headers["x-report-json-artifact-id"]
                     report_json_sha = report.headers["x-report-json-sha256"]
-                    report_json_path = storage_root / self.db.f.tenants[0] / session_id / (report_json_artifact_id + ".original")
+                    report_json_path = storage_root / self.db.f.tenants[0] / session_id / (report_json_artifact_id + ".report-json")
                     self.assertTrue(report_path.exists(), "DAMAGE_REPORT_BYTES_NOT_PERSISTED")
                     self.assertTrue(report_json_path.exists(), "DAMAGE_REPORT_JSON_BYTES_NOT_PERSISTED")
                     self.assertNotIn(first_bytes, report.content, "REPORT_EMBEDDED_ORIGINAL_BYTES_INSTEAD_OF_REFERENCING_IMMUTABLE_KEY")
@@ -949,25 +952,20 @@ with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
                     self.assertEqual(tampered.json(), {"detail": "EVIDENCE_ARTIFACT_INTEGRITY_FAILURE"})
                     integrity_audit = self.db.f.seed.execute(
                         "SELECT payload_json FROM faos.events "
-                        "WHERE tenant_id=%s AND session_id=%s AND kind='ARTIFACT_INTEGRITY_FAILURE_RECORDED' "
-                        "AND payload_json::jsonb->>'artifact_id'=%s",
-                        (self.db.f.tenants[0], session_id, first_artifact_id),
+                        "WHERE tenant_id=%s AND session_id=%s AND kind='ARTIFACT_INTEGRITY_FAILURE_RECORDED'",
+                        (self.db.f.tenants[0], session_id),
                     ).fetchall()
-                    self.assertEqual(len(integrity_audit), 1, "INTEGRITY_FAILURE_AUDIT_NOT_DURABLE")
-                    audit_payload = json.loads(integrity_audit[0][0])
-                    self.assertEqual(audit_payload["artifact_id"], first_artifact_id)
-                    self.assertEqual(len(integrity_audit), 2, "INTEGRITY_FAILURE_AUDIT_NOT_DURABLE")
-                    audit_payloads = [json.loads(row[1]) for row in integrity_audit]
+                    self.assertEqual(len(integrity_audit), 3, "INTEGRITY_FAILURE_AUDIT_NOT_DURABLE")
+                    audit_payloads = [json.loads(row[0]) for row in integrity_audit]
                     self.assertEqual(
                         {payload["artifact_id"] for payload in audit_payloads},
-                        {first_mime_artifact_id, report_artifact_id},
-                        "REPORT_AND_ORIGINAL_INTEGRITY_FAILURES_MUST_BOTH_BE_AUDITED",
+                        {first_mime_artifact_id, first_report_artifact_id, report_artifact_id},
+                        "ALL_ORIGINAL_AND_REPORT_INTEGRITY_FAILURES_MUST_BE_AUDITED",
                     )
                     audit_payload = next(
                         payload for payload in audit_payloads
                         if payload["artifact_id"] == first_mime_artifact_id
                     )
-                    self.assertEqual(integrity_audit[0][0], "ARTIFACT_INTEGRITY_FAILURE_RECORDED")
                     self.assertEqual(audit_payload["artifact_id"], first_mime_artifact_id)
                     self.assertEqual(audit_payload["expected_sha256"], hashlib.sha256(first_bytes).hexdigest())
                     self.assertEqual(audit_payload["failure_code"], "ARTIFACT_HASH_MISMATCH")
@@ -983,12 +981,14 @@ with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
                         "AND payload_json::jsonb->>'artifact_id'=%s",
                         (self.db.f.tenants[0], session_id, first_artifact_id),
                     ).fetchone()[0]
-                    self.assertEqual(repeated_audit_count, 2, "INTEGRITY_FAILURE_AUDIT_NOT_IDEMPOTENT")
+                    self.assertEqual(repeated_audit_count, 1, "INTEGRITY_FAILURE_AUDIT_NOT_IDEMPOTENT")
 
                     real_delete = OriginalByteStore.delete
                     fail_report_pdf_once = {"failed": False}
                     def flaky_report_delete(store, key):
-                        if key.artifact_kind == "REPORT_PDF" and not fail_report_pdf_once["failed"]:
+                        if (key.artifact_kind == "REPORT_PDF"
+                                and str(key.artifact_id) == report_artifact_id
+                                and not fail_report_pdf_once["failed"]):
                             fail_report_pdf_once["failed"] = True
                             raise ArtifactStorageUnavailable("synthetic report deletion interruption")
                         return real_delete(store, key)
@@ -1004,15 +1004,22 @@ with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
                     self.assertFalse(stored_path.exists())
                     self.assertTrue(report_path.exists(), "FAILED_REPORT_DELETE_WAS_NOT_RETAINED_FOR_RETRY")
                     self.assertFalse(report_json_path.exists(), "REPORT_JSON_DELETE_DID_NOT_COMPLETE")
-                    outbox_after_failure = self.db.f.seed.execute(
-                        "SELECT artifact_kind,status,attempt_count FROM faos.derived_artifact_deletion_outbox "
-                        "WHERE tenant_id=%s AND session_id=%s ORDER BY artifact_kind",
+                    outbox_after_failure_rows = self.db.f.seed.execute(
+                        "SELECT artifact_id,artifact_kind,status,attempt_count "
+                        "FROM faos.derived_artifact_deletion_outbox "
+                        "WHERE tenant_id=%s AND session_id=%s",
                         (self.db.f.tenants[0], session_id),
                     ).fetchall()
-                    self.assertEqual(
-                        outbox_after_failure,
-                        [("REPORT_JSON", "DELETED", 1), ("REPORT_PDF", "PENDING", 1)],
-                    )
+                    outbox_after_failure = {
+                        (str(artifact_id), kind): (status, attempts)
+                        for artifact_id, kind, status, attempts in outbox_after_failure_rows
+                    }
+                    self.assertEqual(outbox_after_failure, {
+                        (first_report_json_artifact_id, "REPORT_JSON"): ("DELETED", 1),
+                        (report_json_artifact_id, "REPORT_JSON"): ("DELETED", 1),
+                        (first_report_artifact_id, "REPORT_PDF"): ("DELETED", 1),
+                        (report_artifact_id, "REPORT_PDF"): ("PENDING", 1),
+                    })
 
                     withdrawal_retry = restarted.post(
                         f"/v1/capture-sessions/{session_id}/consent",
@@ -1024,16 +1031,22 @@ with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
                     self.assertEqual(withdrawal_retry.json()["deleted_derived_artifacts"], 1)
                     self.assertFalse(report_path.exists(), "CONSENT_WITHDRAWAL_DID_NOT_RETRY_REPORT_PDF_DELETE")
                     self.assertFalse(report_json_path.exists(), "CONSENT_WITHDRAWAL_DID_NOT_DELETE_REPORT_JSON_BYTES")
-                    outbox_after_retry = self.db.f.seed.execute(
-                        "SELECT artifact_kind,status,attempt_count FROM faos.derived_artifact_deletion_outbox "
-                        "WHERE tenant_id=%s AND session_id=%s ORDER BY artifact_kind",
+                    outbox_after_retry_rows = self.db.f.seed.execute(
+                        "SELECT artifact_id,artifact_kind,status,attempt_count "
+                        "FROM faos.derived_artifact_deletion_outbox "
+                        "WHERE tenant_id=%s AND session_id=%s",
                         (self.db.f.tenants[0], session_id),
                     ).fetchall()
-                    self.assertEqual(
-                        outbox_after_retry,
-                        [("REPORT_JSON", "DELETED", 1), ("REPORT_PDF", "DELETED", 2)],
-                    )
-                    self.assertEqual(withdrawn.status_code, 200, withdrawn.text)
+                    outbox_after_retry = {
+                        (str(artifact_id), kind): (status, attempts)
+                        for artifact_id, kind, status, attempts in outbox_after_retry_rows
+                    }
+                    self.assertEqual(outbox_after_retry, {
+                        (first_report_json_artifact_id, "REPORT_JSON"): ("DELETED", 1),
+                        (report_json_artifact_id, "REPORT_JSON"): ("DELETED", 1),
+                        (first_report_artifact_id, "REPORT_PDF"): ("DELETED", 1),
+                        (report_artifact_id, "REPORT_PDF"): ("DELETED", 2),
+                    })
                     purge_report = {
                         "request_id": str(uuid.UUID(int=9901)),
                         "browser_instance_id": str(uuid.UUID(int=9902)),
