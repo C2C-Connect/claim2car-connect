@@ -876,6 +876,10 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
                     manifest_digest=details["manifest_digest"],
                     seal_event_id=details["seal_event_id"],
                     capture_protocol_version=details["capture_protocol_version"],
+                    reviewer_actor_id=review["actor_id"],
+                    reviewer_disposition=review["disposition"],
+                    reviewer_reason_code=review["reason"],
+                    reviewed_at=review["reviewed_at"],
                 )
                 pdf_bytes = render_damage_assessment_pdf(assessment)
                 report_sha256 = sha256(pdf_bytes).hexdigest()
