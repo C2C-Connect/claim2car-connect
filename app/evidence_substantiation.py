@@ -82,7 +82,7 @@ class AcquisitionRecord(ContractModel):
     raw_unmodified: StrictBool
     sensor_metadata: dict = Field(default_factory=dict)
     camera_calibration: CameraCalibration | None = None
-    camera_calibration_status: Literal["PRESENT", "UNAVAILABLE_NATIVE_API", "UNAVAILABLE_BROWSER_SANDBOX", "UNAVAILABLE_DEVICE_CAPABILITY", "NOT_APPLICABLE"] = "NOT_APPLICABLE"
+    camera_calibration_status: Literal["PRESENT", "UNAVAILABLE_NATIVE_API", "UNAVAILABLE_BROWSER_SANDBOX", "UNAVAILABLE_DEVICE_CAPABILITY", "NOT_APPLICABLE"]
     camera_calibration_uncertainty_flags: list[StrictStr] = Field(default_factory=list)
 
     @validator("captured_at_utc")
@@ -100,6 +100,8 @@ class AcquisitionRecord(ContractModel):
         calibration = values.get("camera_calibration")
         status = values.get("camera_calibration_status")
         flags = values.get("camera_calibration_uncertainty_flags") or []
+        if values.get("modality") in {"IMAGE", "VIN_IMAGE"} and status == "NOT_APPLICABLE":
+            raise ValueError("CAMERA_CALIBRATION_STATUS_REQUIRED_FOR_IMAGE_ACQUISITION")
         if status == "PRESENT" and calibration is None:
             raise ValueError("CALIBRATION_PRESENT_REQUIRES_SENSOR_PAYLOAD")
         if status != "PRESENT" and calibration is not None:
@@ -224,8 +226,7 @@ class CustodyAttestation(ContractModel):
     merkle_leaf_count: int | None = Field(default=None, gt=0)
     hash_algorithm: Literal["SHA-256"] = "SHA-256"
     serialization_version: StrictStr = Field(min_length=1, max_length=64)
-    storage_claim: Literal["APPEND_ONLY_EVENT_LEDGER", "CLOUD_WORM_VERIFIED"] = "APPEND_ONLY_EVENT_LEDGER"
-    immutability_verification_ref: StrictStr | None = Field(default=None, max_length=512)
+    storage_claim: Literal["APPEND_ONLY_EVENT_LEDGER"] = "APPEND_ONLY_EVENT_LEDGER"
     certification_status: Literal["NOT_CERTIFIED", "PENDING_QUALIFIED_CERTIFIER", "CERTIFIED_BY_QUALIFIED_PERSON"] = "NOT_CERTIFIED"
     certification_basis: Literal["FRE_902_13", "FRE_902_14"] | None = None
     certifier_identity: StrictStr | None = Field(default=None, max_length=256)
@@ -238,8 +239,6 @@ class CustodyAttestation(ContractModel):
         merkle_parts = (values.get("merkle_root_sha256"), values.get("merkle_tree_version"), values.get("merkle_leaf_count"))
         if any(part is not None for part in merkle_parts) and not all(part is not None for part in merkle_parts):
             raise ValueError("MERKLE_ROOT_REQUIRES_TREE_VERSION_AND_LEAF_COUNT")
-        if values.get("storage_claim") == "CLOUD_WORM_VERIFIED" and not values.get("immutability_verification_ref"):
-            raise ValueError("CLOUD_WORM_REQUIRES_INDEPENDENT_VERIFICATION_REFERENCE")
         if values.get("certification_status") == "CERTIFIED_BY_QUALIFIED_PERSON":
             required = (values.get("certification_basis"), values.get("certifier_identity"), values.get("certificate_artifact_id"), values.get("certifier_qualification_reference"), values.get("certified_at_utc"))
             if not all(required):
