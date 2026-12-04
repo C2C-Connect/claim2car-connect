@@ -236,7 +236,9 @@ class CaptureSessionIntegration(unittest.TestCase):
                 self.owner_auth(), case.capture_session_id,
                 request_id=uuid.uuid4(), accepted=False, scope="capture_review",
             )
-            self.assertEqual(withdrawn["deleted_original_artifacts"], len(originals) + 2)
+            self.assertEqual(withdrawn["deleted_original_artifacts"], len(originals))
+            self.assertEqual(withdrawn["deleted_derived_artifacts"], 2)
+            self.assertEqual(withdrawn["pending_derived_artifacts"], 0)
             with self.assertRaises(CaptureSessionConflict):
                 service.retrieve_damage_assessment_report(
                     self.reviewer_auth(), case.capture_session_id, report["report_artifact_id"],
