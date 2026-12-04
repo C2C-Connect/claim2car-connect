@@ -38,7 +38,7 @@ def validate_authority_migration_inventory(inventory):
     expect('0030_runtime_manifest_registration.sql' in names,'RUNTIME_MANIFEST_REGISTRATION_MIGRATION_REQUIRED')
     expect('0031_faos_v2_manifest_root_protocol.sql' in names,'FAOS_V2_MANIFEST_ROOT_PROTOCOL_MIGRATION_REQUIRED')
     expect('0032_original_artifact_deletion_outbox.sql' in names,'ORIGINAL_ARTIFACT_DELETION_OUTBOX_MIGRATION_REQUIRED')
-    expect('0033_damage_assessment_reports_and_derived_deletion.sql' in names,'DERIVED_ARTIFACT_DELETION_OUTBOX_MIGRATION_REQUIRED')
+    expect('0037_damage_assessment_reports_and_derived_deletion.sql' in names,'DERIVED_ARTIFACT_DELETION_OUTBOX_MIGRATION_REQUIRED')
     expect('0033_damage_assessment_report_and_deletion.sql' in names,'DAMAGE_ASSESSMENT_REPORT_MIGRATION_REQUIRED')
     expect('0034_gavel_12_v1_default.sql' in names,'GAVEL_12_V1_DEFAULT_MIGRATION_REQUIRED')
     expect('0035_consent_withdrawal_queue_ack.sql' in names,'CONSENT_WITHDRAWAL_QUEUE_ACK_MIGRATION_REQUIRED')
@@ -47,8 +47,8 @@ def validate_authority_migration_inventory(inventory):
            'AUTHORITY_MIGRATION_ORDER_INVALID')
     expect(names.index('0024_audited_capture_exceptions_pause_resume.sql') < names.index('0025_square_sandbox_payment_intents.sql') < names.index('0026_square_sandbox_webhook_reconciliation.sql') < names.index('0027_capture_protocol_16_v2.sql'),
            'AUTHORITY_MIGRATION_ORDER_INVALID')
-    expect(names.index('0027_capture_protocol_16_v2.sql') < names.index('0028_persistent_event_hash_chain.sql') < names.index('0029_manifest_root_chain_context_binding.sql') < names.index('0030_runtime_manifest_registration.sql') < names.index('0031_faos_v2_manifest_root_protocol.sql') < names.index('0032_original_artifact_deletion_outbox.sql') < names.index('0033_damage_assessment_report_and_deletion.sql') < names.index('0034_gavel_12_v1_default.sql') < names.index('0035_consent_withdrawal_queue_ack.sql') < names.index('0036_consent_deletion_worker.sql'),'AUTHORITY_MIGRATION_ORDER_INVALID')
-    expect(names[-1]=='0036_consent_deletion_worker.sql','UNEXPECTED_AUTHORITY_MIGRATION_AFTER_0036')
+    expect(names.index('0027_capture_protocol_16_v2.sql') < names.index('0028_persistent_event_hash_chain.sql') < names.index('0029_manifest_root_chain_context_binding.sql') < names.index('0030_runtime_manifest_registration.sql') < names.index('0031_faos_v2_manifest_root_protocol.sql') < names.index('0032_original_artifact_deletion_outbox.sql') < names.index('0033_damage_assessment_report_and_deletion.sql') < names.index('0034_gavel_12_v1_default.sql') < names.index('0035_consent_withdrawal_queue_ack.sql') < names.index('0036_consent_deletion_worker.sql') < names.index('0037_damage_assessment_reports_and_derived_deletion.sql'),'AUTHORITY_MIGRATION_ORDER_INVALID')
+    expect(names[-1]=='0037_damage_assessment_reports_and_derived_deletion.sql','UNEXPECTED_AUTHORITY_MIGRATION_AFTER_0037')
 
 def denied(conn,tenant,event):
     with tenant_transaction(conn,tenant):
