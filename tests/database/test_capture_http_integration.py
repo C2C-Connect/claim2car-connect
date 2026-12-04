@@ -980,7 +980,7 @@ with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
                         "AND payload_json::jsonb->>'artifact_id'=%s",
                         (self.db.f.tenants[0], session_id, first_artifact_id),
                     ).fetchone()[0]
-                    self.assertEqual(repeated_audit_count, 2, "INTEGRITY_FAILURE_AUDIT_NOT_IDEMPOTENT")
+                    self.assertEqual(repeated_audit_count, 1, "INTEGRITY_FAILURE_AUDIT_NOT_IDEMPOTENT")
 
                     real_delete = OriginalByteStore.delete
                     fail_report_pdf_once = {"failed": False}
