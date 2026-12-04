@@ -471,6 +471,7 @@ with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
                     self.assertEqual(report.headers["content-type"], "application/pdf")
                     report_artifact_id = report.headers["x-report-artifact-id"]
                     first_report_artifact_id = report_artifact_id
+                    first_report_json_artifact_id = report.headers["x-report-json-artifact-id"]
                     report_sha = report.headers["x-report-sha256"]
                     report_path = storage_root / self.db.f.tenants[0] / session_id / (report_artifact_id + ".report-pdf")
                     report_json_artifact_id = report.headers["x-report-json-artifact-id"]
@@ -985,7 +986,9 @@ with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
                     real_delete = OriginalByteStore.delete
                     fail_report_pdf_once = {"failed": False}
                     def flaky_report_delete(store, key):
-                        if key.artifact_kind == "REPORT_PDF" and not fail_report_pdf_once["failed"]:
+                        if (key.artifact_kind == "REPORT_PDF"
+                                and str(key.artifact_id) == report_artifact_id
+                                and not fail_report_pdf_once["failed"]):
                             fail_report_pdf_once["failed"] = True
                             raise ArtifactStorageUnavailable("synthetic report deletion interruption")
                         return real_delete(store, key)
@@ -1001,15 +1004,22 @@ with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
                     self.assertFalse(stored_path.exists())
                     self.assertTrue(report_path.exists(), "FAILED_REPORT_DELETE_WAS_NOT_RETAINED_FOR_RETRY")
                     self.assertFalse(report_json_path.exists(), "REPORT_JSON_DELETE_DID_NOT_COMPLETE")
-                    outbox_after_failure = self.db.f.seed.execute(
-                        "SELECT artifact_kind,status,attempt_count FROM faos.derived_artifact_deletion_outbox "
-                        "WHERE tenant_id=%s AND session_id=%s ORDER BY artifact_kind",
+                    outbox_after_failure_rows = self.db.f.seed.execute(
+                        "SELECT artifact_id,artifact_kind,status,attempt_count "
+                        "FROM faos.derived_artifact_deletion_outbox "
+                        "WHERE tenant_id=%s AND session_id=%s",
                         (self.db.f.tenants[0], session_id),
                     ).fetchall()
-                    self.assertEqual(
-                        outbox_after_failure,
-                        [("REPORT_JSON", "DELETED", 1), ("REPORT_PDF", "PENDING", 1)],
-                    )
+                    outbox_after_failure = {
+                        (str(artifact_id), kind): (status, attempts)
+                        for artifact_id, kind, status, attempts in outbox_after_failure_rows
+                    }
+                    self.assertEqual(outbox_after_failure, {
+                        (first_report_json_artifact_id, "REPORT_JSON"): ("DELETED", 1),
+                        (report_json_artifact_id, "REPORT_JSON"): ("DELETED", 1),
+                        (first_report_artifact_id, "REPORT_PDF"): ("DELETED", 1),
+                        (report_artifact_id, "REPORT_PDF"): ("PENDING", 1),
+                    })
 
                     withdrawal_retry = restarted.post(
                         f"/v1/capture-sessions/{session_id}/consent",
@@ -1021,16 +1031,22 @@ with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
                     self.assertEqual(withdrawal_retry.json()["deleted_derived_artifacts"], 1)
                     self.assertFalse(report_path.exists(), "CONSENT_WITHDRAWAL_DID_NOT_RETRY_REPORT_PDF_DELETE")
                     self.assertFalse(report_json_path.exists(), "CONSENT_WITHDRAWAL_DID_NOT_DELETE_REPORT_JSON_BYTES")
-                    outbox_after_retry = self.db.f.seed.execute(
-                        "SELECT artifact_kind,status,attempt_count FROM faos.derived_artifact_deletion_outbox "
-                        "WHERE tenant_id=%s AND session_id=%s ORDER BY artifact_kind",
+                    outbox_after_retry_rows = self.db.f.seed.execute(
+                        "SELECT artifact_id,artifact_kind,status,attempt_count "
+                        "FROM faos.derived_artifact_deletion_outbox "
+                        "WHERE tenant_id=%s AND session_id=%s",
                         (self.db.f.tenants[0], session_id),
                     ).fetchall()
-                    self.assertEqual(
-                        outbox_after_retry,
-                        [("REPORT_JSON", "DELETED", 1), ("REPORT_PDF", "DELETED", 2)],
-                    )
-                    self.assertEqual(withdrawn.status_code, 200, withdrawn.text)
+                    outbox_after_retry = {
+                        (str(artifact_id), kind): (status, attempts)
+                        for artifact_id, kind, status, attempts in outbox_after_retry_rows
+                    }
+                    self.assertEqual(outbox_after_retry, {
+                        (first_report_json_artifact_id, "REPORT_JSON"): ("DELETED", 1),
+                        (report_json_artifact_id, "REPORT_JSON"): ("DELETED", 1),
+                        (first_report_artifact_id, "REPORT_PDF"): ("DELETED", 1),
+                        (report_artifact_id, "REPORT_PDF"): ("DELETED", 2),
+                    })
                     purge_report = {
                         "request_id": str(uuid.UUID(int=9901)),
                         "browser_instance_id": str(uuid.UUID(int=9902)),
