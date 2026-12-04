@@ -217,6 +217,7 @@ class EvidenceSubstantiationContractTests(TestCase):
         data = envelope()
         artifact = data["acquisitions"][0]["artifact"]
         artifact.update({"role": "DERIVATIVE", "parent_artifact_id": str(uuid4()), "transformation_id": "rectify-v1"})
+        data["acquisitions"][0]["raw_unmodified"] = False
         self.assert_contract_error(data, "DERIVATIVE_PARENT_ARTIFACT_NOT_REGISTERED")
 
     def test_contract_and_protocol_versions_are_required(self):
