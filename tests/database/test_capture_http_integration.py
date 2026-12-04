@@ -238,11 +238,11 @@ class CaptureHttpIntegration(unittest.TestCase):
                         else:
                             raw = ("synthetic-http-original:" + slot).encode("ascii")
                     first_mime_artifact_id = None
-                    png_buffer = BytesIO()
-                    Image.new("RGB", (64, 64), (128, 132, 136)).save(png_buffer, format="PNG")
-                    valid_png = png_buffer.getvalue()
+                    jpeg_buffer = BytesIO()
+                    Image.new("RGB", (64, 64), (128, 132, 136)).save(jpeg_buffer, format="JPEG")
+                    valid_jpeg = jpeg_buffer.getvalue()
                     for index, slot in enumerate(CANONICAL_SLOTS):
-                        raw = valid_png if index == 0 else ("synthetic-http-original:" + slot).encode("ascii")
+                        raw = valid_jpeg if index == 0 else ("synthetic-http-original:" + slot).encode("ascii")
                         artifact_id = str(uuid.uuid4())
                         originals[artifact_id] = raw
                         upload_body = {
