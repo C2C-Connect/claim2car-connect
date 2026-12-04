@@ -704,10 +704,10 @@ with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
                     self.assertEqual(report.headers["content-type"], "application/pdf")
                     report_artifact_id = report.headers["x-report-artifact-id"]
                     report_sha = report.headers["x-report-sha256"]
-                    report_path = storage_root / self.db.f.tenants[0] / session_id / (report_artifact_id + ".original")
+                    report_path = storage_root / self.db.f.tenants[0] / session_id / (report_artifact_id + ".report-pdf")
                     report_json_artifact_id = report.headers["x-report-json-artifact-id"]
                     report_json_sha = report.headers["x-report-json-sha256"]
-                    report_json_path = storage_root / self.db.f.tenants[0] / session_id / (report_json_artifact_id + ".original")
+                    report_json_path = storage_root / self.db.f.tenants[0] / session_id / (report_json_artifact_id + ".report-json")
                     self.assertTrue(report_path.exists(), "DAMAGE_REPORT_BYTES_NOT_PERSISTED")
                     self.assertTrue(report_json_path.exists(), "DAMAGE_REPORT_JSON_BYTES_NOT_PERSISTED")
                     self.assertNotIn(first_bytes, report.content, "REPORT_EMBEDDED_ORIGINAL_BYTES_INSTEAD_OF_REFERENCING_IMMUTABLE_KEY")
