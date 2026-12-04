@@ -470,6 +470,7 @@ with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
                     self.assertTrue(report.content.startswith(b"%PDF-"))
                     self.assertEqual(report.headers["content-type"], "application/pdf")
                     report_artifact_id = report.headers["x-report-artifact-id"]
+                    first_report_artifact_id = report_artifact_id
                     report_sha = report.headers["x-report-sha256"]
                     report_path = storage_root / self.db.f.tenants[0] / session_id / (report_artifact_id + ".report-pdf")
                     report_json_artifact_id = report.headers["x-report-json-artifact-id"]
@@ -953,12 +954,12 @@ with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
                         "WHERE tenant_id=%s AND session_id=%s AND kind='ARTIFACT_INTEGRITY_FAILURE_RECORDED'",
                         (self.db.f.tenants[0], session_id),
                     ).fetchall()
-                    self.assertEqual(len(integrity_audit), 2, "INTEGRITY_FAILURE_AUDIT_NOT_DURABLE")
+                    self.assertEqual(len(integrity_audit), 3, "INTEGRITY_FAILURE_AUDIT_NOT_DURABLE")
                     audit_payloads = [json.loads(row[0]) for row in integrity_audit]
                     self.assertEqual(
                         {payload["artifact_id"] for payload in audit_payloads},
-                        {first_mime_artifact_id, report_artifact_id},
-                        "REPORT_AND_ORIGINAL_INTEGRITY_FAILURES_MUST_BOTH_BE_AUDITED",
+                        {first_mime_artifact_id, first_report_artifact_id, report_artifact_id},
+                        "ALL_ORIGINAL_AND_REPORT_INTEGRITY_FAILURES_MUST_BE_AUDITED",
                     )
                     audit_payload = next(
                         payload for payload in audit_payloads
