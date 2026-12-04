@@ -188,9 +188,14 @@ class EvidenceSubstantiationContractTests(TestCase):
         with self.assertRaisesRegex(ValidationError, "CAPTURE_SLOT_REFERENCES_UNKNOWN_ARTIFACT"):
             EvidenceSubstantiationContract.model_validate(data)
 
-    def test_cloud_worm_claim_requires_independent_verification_reference(self):
+    def test_cloud_worm_claim_is_not_available_in_application_contract(self):
         data = envelope()
         data["custody"]["storage_claim"] = "CLOUD_WORM_VERIFIED"
-        data["custody"]["immutability_verification_ref"] = None
-        with self.assertRaisesRegex(ValidationError, "CLOUD_WORM_REQUIRES_INDEPENDENT_VERIFICATION_REFERENCE"):
+        with self.assertRaises(ValidationError):
+            EvidenceSubstantiationContract.model_validate(data)
+
+    def test_image_acquisition_must_explicitly_state_calibration_availability(self):
+        data = envelope()
+        data["acquisitions"][0]["camera_calibration_status"] = "NOT_APPLICABLE"
+        with self.assertRaisesRegex(ValidationError, "CAMERA_CALIBRATION_STATUS_REQUIRED_FOR_IMAGE_ACQUISITION"):
             EvidenceSubstantiationContract.model_validate(data)
