@@ -164,11 +164,11 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
             '0030_runtime_manifest_registration.sql',
             '0031_faos_v2_manifest_root_protocol.sql',
             '0032_original_artifact_deletion_outbox.sql',
-            '0037_damage_assessment_reports_and_derived_deletion.sql',
             '0033_damage_assessment_report_and_deletion.sql',
             '0034_gavel_12_v1_default.sql',
             '0035_consent_withdrawal_queue_ack.sql',
             '0036_consent_deletion_worker.sql',
+            '0037_damage_assessment_reports_and_derived_deletion.sql',
         ]
         selectors = (
             'test_migration_plan.MigrationPlanTests.test_order',
