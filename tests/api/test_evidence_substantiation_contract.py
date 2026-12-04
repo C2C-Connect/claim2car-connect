@@ -29,7 +29,7 @@ def envelope():
                 "camera_model": "qualified-camera-profile", "image_width_px": 4032, "image_height_px": 3024,
                 "intrinsics_3x3": [1, 0, 0, 0, 1, 0, 0, 0, 1],
                 "distortion_coefficients": [0.01, -0.02], "calibration_source": "device-capture-api",
-                "source_api": "AVCameraCalibrationData", "calibration_error_px": 0.2,
+                "source_api": "AVFoundation.AVCameraCalibrationData", "calibration_error_px": 0.2,
             },
         }],
         "quality_assessments": [{
@@ -65,7 +65,7 @@ def envelope():
             "hash_chain_version": "faos-chain-v1", "manifest_sha256": "c" * 64,
             "merkle_root_sha256": "d" * 64, "merkle_tree_version": "faos-merkle-v1",
             "merkle_leaf_count": 16, "hash_algorithm": "SHA-256",
-            "serialization_version": "faos-event-v1", "storage_claim": "DURABLE_STORAGE",
+            "serialization_version": "faos-event-v1", "storage_claim": "APPEND_ONLY_EVENT_LEDGER",
             "certification_status": "NOT_CERTIFIED",
         },
     }
@@ -186,4 +186,11 @@ class EvidenceSubstantiationContractTests(TestCase):
         data = envelope()
         data["capture_slots"][0] = {"slot_id": "vin_ocr", "status": "CAPTURED", "artifact_id": str(uuid4())}
         with self.assertRaisesRegex(ValidationError, "CAPTURE_SLOT_REFERENCES_UNKNOWN_ARTIFACT"):
+            EvidenceSubstantiationContract.model_validate(data)
+
+    def test_cloud_worm_claim_requires_independent_verification_reference(self):
+        data = envelope()
+        data["custody"]["storage_claim"] = "CLOUD_WORM_VERIFIED"
+        data["custody"]["immutability_verification_ref"] = None
+        with self.assertRaisesRegex(ValidationError, "CLOUD_WORM_REQUIRES_INDEPENDENT_VERIFICATION_REFERENCE"):
             EvidenceSubstantiationContract.model_validate(data)
