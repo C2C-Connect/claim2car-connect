@@ -16,6 +16,8 @@ from hashlib import sha256
 from typing import Any, Dict, List, Optional, Sequence
 from uuid import UUID
 
+from backend.app.reports.damage_assessment import DamageAssessment
+
 from backend.app.anchor.ledger import (
     DEALER_ACQUISITION_FEE_CENTS,
     REPAIR_SHOP_ACCEPTANCE_FEE_CENTS,
@@ -196,6 +198,7 @@ DOCUMENT_TYPES = frozenset({
     "DEALER_DOSSIER",
     "REPAIR_SHOP_PACKET",
     "CARRIER_SEVEN_PAGE_REPORT",
+    "DAMAGE_ASSESSMENT_REPORT",
 })
 
 AUTHORIZED_RECIPIENT_ROLES: dict[str, frozenset[str]] = {
@@ -203,6 +206,7 @@ AUTHORIZED_RECIPIENT_ROLES: dict[str, frozenset[str]] = {
     "DEALER_DOSSIER": frozenset({"dealer", "reviewer", "supervisor"}),
     "REPAIR_SHOP_PACKET": frozenset({"shop", "reviewer", "supervisor"}),
     "CARRIER_SEVEN_PAGE_REPORT": frozenset({"carrier", "reviewer", "supervisor"}),
+    "DAMAGE_ASSESSMENT_REPORT": frozenset({"owner", "shop", "carrier", "reviewer", "supervisor"}),
 }
 
 PROHIBITED_OUTPUT_SUBSTRINGS = (
@@ -356,7 +360,7 @@ class FourTierDossierService:
                 "UNSEALED_OR_UNREVIEWED_EVIDENCE",
                 "Documents require a sealed manifest and an attributed human reviewer decision",
             )
-        if document_type in ("DEALER_DOSSIER", "REPAIR_SHOP_PACKET", "CARRIER_SEVEN_PAGE_REPORT"):
+        if document_type in ("DEALER_DOSSIER", "REPAIR_SHOP_PACKET", "CARRIER_SEVEN_PAGE_REPORT", "DAMAGE_ASSESSMENT_REPORT"):
             if "withdrawn" in consent.scope.lower() or "none" in consent.scope.lower():
                 raise DossierGenerationError("INSUFFICIENT_CONSENT_SCOPE", consent.scope)
 
@@ -533,6 +537,13 @@ class FourTierDossierService:
             binding=binding, document_type="CARRIER_SEVEN_PAGE_REPORT", pages=pages,
             ledger_entry=None, generated_by=generated_by, now_iso=now_iso,
         )
+
+    def generate_damage_assessment_report(
+        self, *, consent: ConsentSnapshot, binding: SourceEvidenceBinding,
+        assessment: DamageAssessment, generated_by: str, now_iso: str | None = None,
+    ) -> GeneratedDocumentVersion:
+        """Refuse process-local report versioning; use the durable capture API registry."""
+        raise DossierGenerationError("DURABLE_DAMAGE_REPORT_API_REQUIRED")
 
     def retrieve_and_audit_download(
         self, *, session_id: str, document_type: str, recipient_actor_id: str,

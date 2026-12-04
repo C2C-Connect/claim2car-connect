@@ -38,6 +38,7 @@ def validate_authority_migration_inventory(inventory):
     expect('0030_runtime_manifest_registration.sql' in names,'RUNTIME_MANIFEST_REGISTRATION_MIGRATION_REQUIRED')
     expect('0031_faos_v2_manifest_root_protocol.sql' in names,'FAOS_V2_MANIFEST_ROOT_PROTOCOL_MIGRATION_REQUIRED')
     expect('0032_original_artifact_deletion_outbox.sql' in names,'ORIGINAL_ARTIFACT_DELETION_OUTBOX_MIGRATION_REQUIRED')
+    expect('0033_damage_assessment_reports_and_derived_deletion.sql' in names,'DERIVED_ARTIFACT_DELETION_OUTBOX_MIGRATION_REQUIRED')
     expect('0033_damage_assessment_report_and_deletion.sql' in names,'DAMAGE_ASSESSMENT_REPORT_MIGRATION_REQUIRED')
     expect('0034_gavel_12_v1_default.sql' in names,'GAVEL_12_V1_DEFAULT_MIGRATION_REQUIRED')
     expect('0035_consent_withdrawal_queue_ack.sql' in names,'CONSENT_WITHDRAWAL_QUEUE_ACK_MIGRATION_REQUIRED')
@@ -61,7 +62,7 @@ def denied(conn,tenant,event):
     else:
         raise AssertionError('UNAUTHORIZED_APPEND_ALLOWED')
 
-TABLES = ('organizations','users','memberships','dealer_groups','dealer_locations','location_brands','sessions','events','manifest_roots','completion_receipts','financial_ledger_entries','financial_ledger_postings','claim_cases','claim_case_incident_intake','square_sandbox_payment_intents','square_sandbox_payment_reconciliations','square_sandbox_webhook_receipts','original_artifact_deletion_outbox')
+TABLES = ('organizations','users','memberships','dealer_groups','dealer_locations','location_brands','sessions','events','manifest_roots','completion_receipts','financial_ledger_entries','financial_ledger_postings','claim_cases','claim_case_incident_intake','square_sandbox_payment_intents','square_sandbox_payment_reconciliations','square_sandbox_webhook_receipts','original_artifact_deletion_outbox','derived_artifact_deletion_outbox')
 CHECKS = ('rls_flags','own_read','cross_read','cross_insert','cross_update','cross_delete','tenant_reassignment','spoofed_context','missing_context','malformed_context')
 
 def reject_mutation(conn,tenant,statement,parameters):
@@ -108,6 +109,7 @@ def verify(report,admin,connections,fixture_connections,tenants,session):
             expect(registration in ('REGISTERED','DUPLICATE'),'SYNTHETIC_MANIFEST_ROOT_REGISTRATION_FAILED')
             admin.execute('INSERT INTO faos.completion_receipts(tenant_id,session_id,request_id,seal_event_id,event_sequence) VALUES (%s,%s,%s,%s,%s)',(tenant,session,ids['request'],seal,sequence))
             admin.execute('INSERT INTO faos.original_artifact_deletion_outbox(tenant_id,session_id,artifact_id,withdrawal_event_id,requested_by) VALUES (%s,%s,%s,%s,%s)',(tenant,session,uuid.uuid4(),seal,'synthetic-matrix'))
+            admin.execute('INSERT INTO faos.derived_artifact_deletion_outbox(tenant_id,session_id,artifact_id,artifact_kind,withdrawal_event_id,requested_by) VALUES (%s,%s,%s,%s,%s,%s)',(tenant,session,uuid.uuid4(),'REPORT_PDF',seal,'synthetic-matrix'))
             ledger_id='matrix-ledger-'+uuid.uuid4().hex
             admin.execute('INSERT INTO faos.financial_ledger_entries(tenant_id,entry_id,sequence,idempotency_key,session_id,entry_kind,fee_type,partner_org_id,acceptance_id,amount_cents,currency,actor_id,occurred_at,reason,previous_hash,entry_hash) VALUES (%s,%s,1,%s,%s,%s,%s,%s,%s,37500,%s,%s,%s,%s,%s,%s)',
                 (tenant,ledger_id,'matrix-ledger-idem-'+uuid.uuid4().hex,session,'OBLIGATION_BOOKED','DEALER_ACQUISITION_FEE','matrix-partner','matrix-acceptance','USD_CENTS','diagnostics','2026-01-01T00:00:00Z','diagnostic storage fixture','0'*64,'1'*64))
@@ -240,6 +242,7 @@ def verify(report,admin,connections,fixture_connections,tenants,session):
         matrix['status'] = 'PASS'
     finally:
         for tenant in tenants:
+            admin.execute('DELETE FROM faos.derived_artifact_deletion_outbox WHERE tenant_id=%s AND session_id=%s AND requested_by=%s',(tenant,session,'synthetic-matrix'))
             admin.execute('DELETE FROM faos.original_artifact_deletion_outbox WHERE tenant_id=%s AND session_id=%s AND requested_by=%s',(tenant,session,'synthetic-matrix'))
             admin.execute('DELETE FROM faos.square_sandbox_webhook_receipts WHERE tenant_id=%s AND provider_event_id LIKE %s',(tenant,'matrix-webhook-%'))
             admin.execute('DELETE FROM faos.square_sandbox_payment_reconciliations WHERE tenant_id=%s AND provider_payment_id LIKE %s',(tenant,'matrix-payment-%'))

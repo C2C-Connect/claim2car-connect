@@ -21,6 +21,7 @@ from fastapi import Depends, Header, HTTPException, Query
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
+from pydantic import BaseModel, Field, StrictBool, StrictFloat, StrictInt, StrictStr, field_validator
 from pydantic import BaseModel, Field, StrictBool, StrictInt, StrictStr
 from psycopg import ProgrammingError
 from psycopg.conninfo import conninfo_to_dict
@@ -51,7 +52,7 @@ from backend.app.reports.damage_assessment import (
     build_damage_assessment_carrier_payload,
 )
 
-NO_STORE_HEADERS = {'Cache-Control': 'no-store'}
+NO_STORE_HEADERS = {'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'}
 CONFIGURATION_SIZE_LIMIT = 65536
 MAX_CREDENTIALS = 128
 _vpic_client = VpicClient()
@@ -206,6 +207,7 @@ class DamageFindingRequest(BaseModel):
     damage_type: StrictStr = Field(min_length=1, max_length=96)
     observation: StrictStr = Field(min_length=1, max_length=1200)
     evidence_artifact_id: UUID
+    bbox_normalized: tuple[StrictInt | StrictFloat, StrictInt | StrictFloat, StrictInt | StrictFloat, StrictInt | StrictFloat]
     bbox_normalized: tuple[float, float, float, float]
     status: Literal["CONFIRMED_BY_REVIEWER", "PROVISIONAL", "INCONCLUSIVE", "REJECTED"] = "PROVISIONAL"
     limitations: StrictStr = Field(default="", max_length=1200)
@@ -214,6 +216,9 @@ class DamageFindingRequest(BaseModel):
 
 
 class CameraAngleRequest(BaseModel):
+    yaw_degrees: StrictInt | StrictFloat | None = Field(default=None, ge=-360, le=360)
+    pitch_degrees: StrictInt | StrictFloat | None = Field(default=None, ge=-360, le=360)
+    roll_degrees: StrictInt | StrictFloat | None = Field(default=None, ge=-360, le=360)
     yaw_degrees: float | None = Field(default=None, ge=-360, le=360)
     pitch_degrees: float | None = Field(default=None, ge=-360, le=360)
     roll_degrees: float | None = Field(default=None, ge=-360, le=360)
@@ -226,6 +231,16 @@ class RepairEstimateLineRequest(BaseModel):
     category: Literal["PART", "BODY_LABOR", "PAINT_LABOR", "MATERIAL", "DIAGNOSTIC", "CALIBRATION", "SUBLET", "TAX", "OTHER"]
     description: StrictStr = Field(min_length=1, max_length=240)
     quantity: Decimal = Field(gt=0, le=100000)
+
+    @field_validator("quantity", mode="before")
+    @classmethod
+    def reject_boolean_quantity(cls, value):
+        if isinstance(value, bool):
+            raise ValueError("INVALID_ESTIMATE_QUANTITY")
+        return value
+
+    unit: StrictStr = Field(min_length=1, max_length=24)
+    unit_price_cents: StrictInt = Field(ge=0, le=1000000000)
     unit: StrictStr = Field(min_length=1, max_length=24)
     unit_price_cents: int = Field(ge=0, le=1000000000)
     source_name: StrictStr = Field(min_length=1, max_length=120)
@@ -592,7 +607,7 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
             except CaptureSessionNotFound:
                 _fail(404, 'CAPTURE_SESSION_NOT_FOUND')
             except OriginalArtifactDeletionPending:
-                _fail(503, 'ORIGINAL_ARTIFACT_DELETION_PENDING')
+                _fail(503, 'CONSENT_ARTIFACT_DELETION_PENDING')
             except (CaptureStorageUnavailable, ArtifactStorageUnavailable):
                 _fail(503, 'CAPTURE_STORAGE_UNAVAILABLE')
             except (ArtifactConflict, ArtifactIntegrityError, ArtifactNotFound):

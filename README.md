@@ -1,3 +1,7 @@
+# Current governing calibration — 30 November 2026
+
+> **Authority notice:** This is the current project calibration. Older dated checkpoints and “next task” statements below this notice are retained as history only. They are not active instructions where they conflict with this notice, the Foundational Vision & Technical White Paper, the M1 acceptance matrix, the merged acceptance registry and the current [Release Gate Crosswalk](docs/acceptance/RELEASE_GATE_CROSSWALK.md), or a newer exact-head verified checkpoint.
+# Current owner decisions and execution checkpoint — 1 December 2026
 # Claim2Car Connect
 
 **Working product mandate:** build a functioning, recoverable, demonstrable product. No vaporware, house-of-cards integrations, placeholders presented as features, or status-only deliverables.
@@ -18,6 +22,22 @@ A plan, specification, mockup, placeholder, synthetic demonstration, green CI ba
 
 **Tests verify product behavior; they are not the product.** NOT RUN is not PASS. Synthetic is not field acceptance. A passing component test is not an integrated workflow. M1 remains NOT ACCEPTED until all applicable gates have objective evidence in their required environment.
 
+- **Canonical product repository:** `C2C-Connect/claim2car-connect`; `main` is the only active product line. Historical/prototype repositories and branches are reference material, not alternate sources of truth.
+- **Product:** a controlled evidence acquisition and substantiation platform for the accident-response ecosystem. Its differentiator is traceability from original observation through measurement and inference to an authorized decision.
+- **Governing evidence architecture:** **Acquisition → Measurement → Inference → Decision**. Preserve original bytes; make derivatives traceable; attach methods, versions, units, calibration and uncertainty; abstain when inputs are insufficient; human-authorize consequential decisions.
+- **Architecture direction:** React/Capacitor capture client; FastAPI modular monolith; PostgreSQL/PostGIS transactional authority; durable object storage; background workers/outbox. Do not introduce a parallel ledger or polyglot database without a demonstrated need.
+- **M1 boundary:** authorized intake, consent and actor attribution; versioned 16-point capture accounting with safety exceptions/retakes and legacy interpretation; original-byte preservation; offline synchronization; server-side verification; authorized reviewer retrieval and attributable human decision.
+- **M1 exclusions:** LiDAR volumetric crush measurement, autonomous structural/yield adjudication, CRASH3 outcome verdicts, collision causation, roadworthiness, repair authorization, total-loss decisions, payments, dispatch and marketplace. These remain separate research or release-gated workstreams.
+- **Live repository checkpoint (30 Nov 2026):** `C2C-Connect/claim2car-connect` main is `c6c32e075feab0b6f776aab55bab861d1ce9b32e` (PR #200 squash merge). PR #196 is merged at `20f8d2c0828ba3e4f31e171f3c3aaf11185dc18a`; PR #187 and PR #199 are also merged.
+- **Exact post-merge verification:** 13/13 workflow types successful on the actual main commit; full suite 1,083 passed / 7 deselected; counted database suite 420/420; DB-01–DB-14 accepted 14/14. PR #200 persists server-detected MIME type and signature status in append-only artifact events and rechecks the original bytes during seal/review. This verifies database and component behavior, not overall M1 acceptance or field qualification.
+- **PR #201 work branch:** `feat/evidence-linked-damage-assessment-rebased` ports the evidence-linked damage-assessment PDF/JSON pipeline onto current main and adds typed derived-artifact storage plus a separate RLS-protected, retryable consent-withdrawal deletion outbox. It is not yet a PR, merged or verified. The authority migration inventory and isolation diagnostics are being extended to 33 migrations and 19 tenant-scoped tables / 380 assertions.
+- **PR #186:** remains open on an older base and is not mergeable. Do not merge it as-is: its report cleanup was synchronous and did not use the durable deletion outbox. The useful report-rendering implementation is being ported and corrected in draft PR #202.
+- **Other open work:** PR #194 and #195 remain draft proposals; PR #188 is an infrastructure proposal only. No persistent integrated staging deployment is established.
+- **Release truth:** M1 is not accepted; no physical-device field qualification, persistent integrated staging deployment, real participant evidence, live payment, or dispatch activation is established. Do not claim otherwise.
+- **Device decision:** exact iPad baseline and whether LiDAR is an M1 requirement remain unresolved pending device-specific qualification. Standardized managed fleet is the intended operating model; hardware capability is not assumed from marketing specifications.
+- **Commercial planning:** dealer fee $375 on qualified close; shop fee $275 on recorded acceptance per current planning documents; operator amount $110 carried forward but payout trigger/eligibility/ledger remain unresolved; owner cash incentive is excluded. No live payment or payout logic until its release and contract gates pass.
+- **Claims discipline:** no “legally conclusive,” “tamper-proof,” automatic admissibility, universal sub-centimeter accuracy, validated physics/AI verdict, guaranteed financial outcome, or zero-liability claims. Integrity, provenance, authenticity, reliability and sufficiency remain distinct.
+- **Execution rule:** implement working product slices; tests verify functionality. Report exact commit, tests, pass/fail, incomplete items, deployment and operational status. Never equate a green CI run with field qualification, acceptance or deployment.
 ## Product and evidence invariants
 
 - Canonical repository: `C2C-Connect/claim2car-connect`; `main` is the product source of truth.

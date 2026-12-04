@@ -153,7 +153,7 @@ Migration 0028 adds persistent SHA-256 genesis/event hashes, fail-closed transac
 
 ## Historical next task — M1 manifest-root chain-tip binding (superseded by PR #185)
 
-This task was active before migrations 0029–0032 and PR #185. The current technical priority is exact-main M1 verification on `3ee88aa022efb12a2d428ab31f91721eb41bfbcc`; see the execution status and refreshed audit.
+This section is retained as historical context. The current verified baseline is `main` at `c6c32e075feab0b6f776aab55bab861d1ce9b32e`, with PR #200 merged and exact-main verification complete. The next active implementation is the persistent damage-assessment report pipeline and durable derived-artifact deletion outbox on `feat/evidence-linked-damage-assessment-rebased`; it is not yet merged or accepted. See [Release Gate Crosswalk](RELEASE_GATE_CROSSWALK.md) for the current disposition.
 
 ---
 

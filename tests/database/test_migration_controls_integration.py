@@ -78,11 +78,42 @@ class MigrationControlsIntegration(unittest.TestCase):
 
     def test_default_entry_point_clean_full_initialization_and_rerun(self):
         plan = self.authority_plan()
+        self.assertEqual(plan[-1].name,'0033_damage_assessment_reports_and_derived_deletion.sql')
+        self.assertEqual(plan[-1].name,'0035_consent_withdrawal_queue_ack.sql')
         self.assertEqual(plan[-1].name,'0036_consent_deletion_worker.sql')
         with patch.dict(os.environ,{'MIGRATION_DATABASE_URL':self.url}):
             self.assertEqual(run_migrations(),tuple(item.name for item in plan))
             root_constraint = self.conn.execute("SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid='faos.manifest_roots'::regclass AND conname='manifest_roots_shot_list_version_check'").fetchone()[0]
             self.assertIn('claims2car-16-v2',root_constraint)
+            deletion_functions = [
+                "enqueue_derived_artifact_deletions",
+                "pending_derived_artifact_deletions",
+                "record_derived_artifact_deletion_attempt",
+            ]
+            function_rows = self.admin_db.execute(
+                """
+                SELECT p.proname,p.prosecdef,r.rolname,
+                       has_function_privilege('faos_app',p.oid,'EXECUTE'),
+                       EXISTS(
+                           SELECT 1 FROM aclexplode(
+                               COALESCE(p.proacl,acldefault('f',p.proowner))
+                           ) acl
+                           WHERE acl.grantee=0 AND acl.privilege_type='EXECUTE'
+                       )
+                FROM pg_proc p
+                JOIN pg_namespace n ON n.oid=p.pronamespace
+                JOIN pg_roles r ON r.oid=p.proowner
+                WHERE n.nspname='faos' AND p.proname=ANY(%s)
+                """,
+                (deletion_functions,),
+            ).fetchall()
+            self.assertEqual({row[0] for row in function_rows}, set(deletion_functions))
+            for name, security_definer, owner, app_execute, public_execute in function_rows:
+                with self.subTest(function=name):
+                    self.assertTrue(security_definer, "DERIVED_OUTBOX_FUNCTION_NOT_SECURITY_DEFINER")
+                    self.assertEqual(owner, "faos_writer", "DERIVED_OUTBOX_FUNCTION_WRONG_OWNER")
+                    self.assertTrue(app_execute, "FAOS_APP_CANNOT_EXECUTE_DERIVED_OUTBOX_FUNCTION")
+                    self.assertFalse(public_execute, "PUBLIC_CAN_EXECUTE_DERIVED_OUTBOX_FUNCTION")
             before = self.history()
             self.assertEqual(run_migrations(),())
         self.assertEqual(self.history(),[(item.name,item.sha256) for item in plan])
@@ -116,7 +147,7 @@ class MigrationControlsIntegration(unittest.TestCase):
 
     def test_manifest_binding_migration_backfills_existing_root_and_restores_rls(self):
         plan=self.authority_plan()
-        apply(self.conn,plan[:-2])
+        apply(self.conn,plan[:-3])
         from test_manifest_roots import ManifestRootTests
         admin_base=os.getenv('MIGRATION_TEST_ADMIN_URL','postgresql://postgres:synthetic-container-only@127.0.0.1:55432/claim2car_test')
         app_base=os.getenv('APP_DATABASE_URL','postgresql://faos_app:synthetic-app-only@127.0.0.1:55432/claim2car_test')
@@ -132,6 +163,10 @@ class MigrationControlsIntegration(unittest.TestCase):
             try:
                 self.assertEqual(fixture.register(),'REGISTERED')
                 self.assertEqual(run_migrations(),(
+                    '0031_faos_v2_manifest_root_protocol.sql',
+                    '0032_original_artifact_deletion_outbox.sql',
+                    '0033_damage_assessment_reports_and_derived_deletion.sql',
+                    '0034_gavel_12_v1_default.sql',
                     '0035_consent_withdrawal_queue_ack.sql',
                     '0036_consent_deletion_worker.sql',
                 ))
@@ -175,6 +210,8 @@ class MigrationControlsIntegration(unittest.TestCase):
         apply(self.conn,legacy)
         self.assertIsNone(self.conn.execute("SELECT to_regclass('faos.tenant_login_bindings')").fetchone()[0])
         with patch.dict(os.environ,{'MIGRATION_DATABASE_URL':self.url}):
+            self.assertEqual(run_migrations(),('0008_tenant_login_authority.sql','0009_integer_financial_ledger.sql','0010_claim_case_registry.sql','0011_claim_case_idempotency_conflicts.sql','0012_claim_case_retry_without_update_lock.sql','0013_claim_case_capture_session.sql','0014_claim_case_incident_intake.sql','0015_incident_event_kinds.sql','0016_claim_case_incident_read_boundary.sql','0017_event_contract_parity.sql','0018_capture_protocol_session_binding.sql','0019_manifest_root_protocol_binding.sql','0020_collision_lifecycle_record.sql','0021_collision_claim_link.sql','0022_collision_vehicle_capture_link.sql','0023_consented_vehicle_profile.sql','0024_audited_capture_exceptions_pause_resume.sql','0025_square_sandbox_payment_intents.sql','0026_square_sandbox_webhook_reconciliation.sql','0027_capture_protocol_16_v2.sql','0028_persistent_event_hash_chain.sql','0029_manifest_root_chain_context_binding.sql','0030_runtime_manifest_registration.sql','0031_faos_v2_manifest_root_protocol.sql','0032_original_artifact_deletion_outbox.sql','0033_damage_assessment_reports_and_derived_deletion.sql'))
+            self.assertEqual(run_migrations(),('0008_tenant_login_authority.sql','0009_integer_financial_ledger.sql','0010_claim_case_registry.sql','0011_claim_case_idempotency_conflicts.sql','0012_claim_case_retry_without_update_lock.sql','0013_claim_case_capture_session.sql','0014_claim_case_incident_intake.sql','0015_incident_event_kinds.sql','0016_claim_case_incident_read_boundary.sql','0017_event_contract_parity.sql','0018_capture_protocol_session_binding.sql','0019_manifest_root_protocol_binding.sql','0020_collision_lifecycle_record.sql','0021_collision_claim_link.sql','0022_collision_vehicle_capture_link.sql','0023_consented_vehicle_profile.sql','0024_audited_capture_exceptions_pause_resume.sql','0025_square_sandbox_payment_intents.sql','0026_square_sandbox_webhook_reconciliation.sql','0027_capture_protocol_16_v2.sql','0028_persistent_event_hash_chain.sql','0029_manifest_root_chain_context_binding.sql','0030_runtime_manifest_registration.sql','0031_faos_v2_manifest_root_protocol.sql','0032_original_artifact_deletion_outbox.sql','0033_damage_assessment_report_and_deletion.sql','0034_gavel_12_v1_default.sql','0035_consent_withdrawal_queue_ack.sql'))
             self.assertEqual(run_migrations(),('0008_tenant_login_authority.sql','0009_integer_financial_ledger.sql','0010_claim_case_registry.sql','0011_claim_case_idempotency_conflicts.sql','0012_claim_case_retry_without_update_lock.sql','0013_claim_case_capture_session.sql','0014_claim_case_incident_intake.sql','0015_incident_event_kinds.sql','0016_claim_case_incident_read_boundary.sql','0017_event_contract_parity.sql','0018_capture_protocol_session_binding.sql','0019_manifest_root_protocol_binding.sql','0020_collision_lifecycle_record.sql','0021_collision_claim_link.sql','0022_collision_vehicle_capture_link.sql','0023_consented_vehicle_profile.sql','0024_audited_capture_exceptions_pause_resume.sql','0025_square_sandbox_payment_intents.sql','0026_square_sandbox_webhook_reconciliation.sql','0027_capture_protocol_16_v2.sql','0028_persistent_event_hash_chain.sql','0029_manifest_root_chain_context_binding.sql','0030_runtime_manifest_registration.sql','0031_faos_v2_manifest_root_protocol.sql','0032_original_artifact_deletion_outbox.sql','0033_damage_assessment_report_and_deletion.sql','0034_gavel_12_v1_default.sql','0035_consent_withdrawal_queue_ack.sql','0036_consent_deletion_worker.sql'))
             self.assertEqual(run_migrations(),())
         self.assertEqual(self.history(),[(item.name,item.sha256) for item in self.authority_plan()])
@@ -440,7 +477,7 @@ class MigrationControlsIntegration(unittest.TestCase):
 
     def test_parity_migration_preserves_existing_event_payload_bytes(self):
         plan = self.authority_plan()
-        apply(self.conn, plan[:-4])
+        apply(self.conn, plan[:-5])
         tenant = str(uuid.uuid4())
         session = 'preserve-payload-' + uuid.uuid4().hex
         payload = '{"label":"é","metric":0.00001}'
@@ -514,6 +551,8 @@ class MigrationControlsIntegration(unittest.TestCase):
         apply(self.conn,plan)
         before = self.history()
         changed = plan[:-1]+(replace(plan[-1],sha256='0'*64),)
+        with self.assertRaisesRegex(ValueError,'APPLIED_MIGRATION_CHANGED:0033_damage_assessment_reports_and_derived_deletion.sql'):
+        with self.assertRaisesRegex(ValueError,'APPLIED_MIGRATION_CHANGED:0035_consent_withdrawal_queue_ack.sql'):
         with self.assertRaisesRegex(ValueError,'APPLIED_MIGRATION_CHANGED:0036_consent_deletion_worker.sql'):
             apply(self.conn,changed)
         self.assertEqual(self.history(),before)

@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 import binascii
 from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import hashlib
 import hmac
 import json
@@ -476,6 +477,11 @@ class CaptureEvidenceService:
                     "%s::uuid,%s::text,%s::text,%s::text)",
                     (actor.tenant_id, session_id, actor.actor_id, event_id),
                 ).fetchone()
+                conn.execute(
+                    "SELECT faos.enqueue_derived_artifact_deletions("
+                    "%s::uuid,%s::text,%s::text,%s::text)",
+                    (actor.tenant_id, session_id, actor.actor_id, event_id),
+                ).fetchone()
                 if _session.scope == "persistent-claim-case" and _session.claim_id:
                     conn.execute(
                         "SELECT faos.revoke_collision_vehicle_source(%s::uuid,%s::text,%s::text)",
@@ -490,13 +496,30 @@ class CaptureEvidenceService:
                         (actor.tenant_id, session_id, actor.actor_id),
                     )
         if accepted:
-            deleted = pending = 0
+            deleted = pending = derived_deleted = derived_pending = 0
         else:
-            deleted, pending = self._process_pending_original_deletions(authorization, session_id)
+            first_failure = None
+            try:
+                deleted, pending = self._process_pending_original_deletions(authorization, session_id)
+            except OriginalArtifactDeletionPending as error:
+                deleted, pending, first_failure = 0, 1, error
+            try:
+                derived_deleted, derived_pending = self._process_pending_derived_artifact_deletions(
+                    authorization, session_id,
+                )
+            except OriginalArtifactDeletionPending as error:
+                derived_deleted, derived_pending = 0, 1
+                if first_failure is None:
+                    first_failure = error
+            if first_failure is not None:
+                raise OriginalArtifactDeletionPending(first_failure) from None
         return {"session_id": session_id, "accepted": accepted, "replayed": replayed,
                 "deleted_original_artifacts": deleted,
                 "pending_original_artifacts": pending,
-                "original_artifact_deletion_status": "NOT_REQUESTED" if accepted else "COMPLETE"}
+                "original_artifact_deletion_status": "NOT_REQUESTED" if accepted else "COMPLETE",
+                "deleted_derived_artifacts": derived_deleted,
+                "pending_derived_artifacts": derived_pending,
+                "derived_artifact_deletion_status": "NOT_REQUESTED" if accepted else "COMPLETE"}
 
     def record_consent_queue_purge_report(
         self, authorization, session_id, *, request_id, browser_instance_id,
@@ -709,6 +732,59 @@ class CaptureEvidenceService:
             raise OriginalArtifactDeletionPending(
                 first_failure or "ORIGINAL_ARTIFACT_DELETION_PENDING"
             ) from first_failure
+        return deleted, pending
+
+    def _process_pending_derived_artifact_deletions(self, authorization, session_id):
+        """Delete report PDF/JSON carriers from the durable consent outbox."""
+        with self.sessions._authorized(authorization) as (conn, actor):
+            if actor.actor_role != "owner":
+                raise CaptureAuthorizationError("OWNER_IDENTITY_REQUIRED")
+            jobs = conn.execute(
+                "SELECT artifact_id,artifact_kind,attempt_count "
+                "FROM faos.pending_derived_artifact_deletions(%s::uuid,%s::text,%s::text)",
+                (actor.tenant_id, session_id, actor.actor_id),
+            ).fetchall() or []
+
+        outcomes = []
+        deleted = 0
+        pending = 0
+        first_failure = None
+        for artifact_id, artifact_kind, _attempt_count in jobs:
+            try:
+                removed = self.byte_store.delete(ArtifactKey(
+                    actor.tenant_id, UUID(session_id), UUID(str(artifact_id)),
+                    artifact_kind=artifact_kind,
+                ))
+                outcome = "DELETED" if removed else "ALREADY_ABSENT"
+                error_code = None
+                deleted += int(bool(removed))
+            except Exception as error:
+                outcome = "FAILED"
+                error_code = (
+                    "ARTIFACT_STORAGE_UNAVAILABLE"
+                    if isinstance(error, ArtifactStorageUnavailable)
+                    else "DELETION_ATTEMPT_FAILED"
+                )
+                if first_failure is None:
+                    first_failure = error
+            outcomes.append((str(artifact_id), artifact_kind, outcome, error_code))
+
+        with self.sessions._authorized(authorization) as (conn, actor):
+            if actor.actor_role != "owner":
+                raise CaptureAuthorizationError("OWNER_IDENTITY_REQUIRED")
+            for artifact_id, artifact_kind, outcome, error_code in outcomes:
+                result = conn.execute(
+                    "SELECT faos.record_derived_artifact_deletion_attempt("
+                    "%s::uuid,%s::text,%s::uuid,%s::text,%s::text,%s::text,%s::text)",
+                    (actor.tenant_id, session_id, artifact_id, artifact_kind,
+                     actor.actor_id, outcome, error_code),
+                ).fetchone()
+                status = result[0] if result is not None else outcome
+                pending += int(status == "PENDING")
+        if first_failure is not None or pending:
+            raise OriginalArtifactDeletionPending(
+                first_failure or "DERIVED_ARTIFACT_DELETION_PENDING"
+            ) from None
         return deleted, pending
 
     def record_vehicle_decode_consent(self, authorization, session_id, *, request_id, accepted, scope, disclosure_version):
@@ -1319,6 +1395,7 @@ class CaptureEvidenceService:
             )
 
     def get_review_details(self, authorization, session_id):
+        """Return the verified sealed manifest and reviewer attribution."""
         session_id = self._session_id(session_id)
         try:
             return self._get_review_details(authorization, session_id)
@@ -1581,6 +1658,70 @@ class CaptureEvidenceService:
                     ArtifactKey(actor.tenant_id, UUID(session_id), UUID(report_artifact_id)),
                     expected_sha256=metadata["report_sha256"],
                 )
+                latest = self._artifact_set(history, session.capture_protocol_version)
+                capture_times = {}
+                for kind, _event_actor, event_payload, event_id in history:
+                    if kind == "ARTIFACT_REGISTERED" and type(event_payload) is dict:
+                        occurred = conn.execute(
+                            "SELECT occurred_at FROM faos.events WHERE tenant_id=%s AND session_id=%s AND event_id=%s",
+                            (actor.tenant_id, session_id, event_id),
+                        ).fetchone()
+                        if occurred:
+                            value = occurred[0]
+                            capture_times[event_payload.get("artifact_id")] = (
+                                value.isoformat() if hasattr(value, "isoformat") else str(value)
+                            )
+                review_event = next((
+                    item for item in reversed(history)
+                    if item[0] == "REVIEW_RECORDED" and item[1] == actor.actor_id
+                    and type(item[2]) is dict and item[2].get("manifest_digest") == manifest.digest()
+                ), None)
+                review_details = None
+                if review_event is not None:
+                    review_time = conn.execute(
+                        "SELECT occurred_at FROM faos.events WHERE tenant_id=%s AND session_id=%s AND event_id=%s",
+                        (actor.tenant_id, session_id, review_event[3]),
+                    ).fetchone()
+                    review_details = {
+                        "event_id": review_event[3],
+                        "actor_id": review_event[1],
+                        "disposition": review_event[2].get("disposition"),
+                        "reason": review_event[2].get("reason"),
+                        "reviewed_at": (
+                            review_time[0].isoformat() if review_time and hasattr(review_time[0], "isoformat")
+                            else str(review_time[0]) if review_time else None
+                        ),
+                    }
+                revisions = [
+                    item[2].get("report_revision", 0) for item in history
+                    if item[0] == "DAMAGE_ASSESSMENT_REPORT_GENERATED" and type(item[2]) is dict
+                ]
+                return {
+                    "session_id": session_id,
+                    "manifest_digest": manifest.digest(),
+                    "seal_event_id": last_capture_event[3],
+                    "shot_list_version": manifest.shot_list_version,
+                    "capture_protocol_version": session.capture_protocol_version,
+                    "consent_recorded": True,
+                    "review": review_details,
+                    "next_report_revision": max(
+                        (value for value in revisions if type(value) is int), default=0
+                    ) + 1,
+                    "artifacts": [
+                        {
+                            "artifact_id": entry.artifact_id,
+                            "slot": entry.slot,
+                            "sha256": entry.sha256_hex,
+                            "byte_length": latest[entry.slot][1]["byte_length"],
+                            "mime_type": latest[entry.slot][1]["mime_type"],
+                            "mime_type_signature_verified": latest[entry.slot][1]["mime_type_signature_verified"],
+                            "registered_at": capture_times.get(entry.artifact_id),
+                            "storage_key": ArtifactKey(
+                                actor.tenant_id, UUID(session_id), UUID(entry.artifact_id)
+                            ).storage_key,
+                        }
+                        for entry in manifest.entries
+                    ],
             except ArtifactIntegrityError as error:
                 raise _EvidenceArtifactIntegrityFailure(
                     report_artifact_id, "damage-assessment-pdf", metadata["report_sha256"], "ARTIFACT_HASH_MISMATCH"
@@ -1753,6 +1894,257 @@ class CaptureEvidenceService:
             self._record_integrity_failure(authorization, session_id, failure)
             raise CaptureSessionConflict("EVIDENCE_ARTIFACT_INTEGRITY_FAILURE") from None
 
+    def record_damage_assessment_report(
+        self, authorization, session_id, *, request_id, pdf_bytes, report_sha256,
+        report_json_bytes, report_json_sha256, report_revision, finding_ids,
+        estimate_total_cents, request_payload_sha256, report_schema_version="damage-assessment-v1",
+    ):
+        """Persist PDF + JSON carrier objects and bind both to the reviewed manifest."""
+        session_id = self._session_id(session_id)
+        request_id = self._request_id(request_id)
+        if not isinstance(pdf_bytes, bytes) or not pdf_bytes.startswith(b"%PDF-") or len(pdf_bytes) > MAX_EVIDENCE_BYTES:
+            raise ValueError("INVALID_DAMAGE_REPORT_PDF")
+        if not isinstance(report_sha256, str) or re.fullmatch(r"[0-9a-f]{64}", report_sha256) is None or hashlib.sha256(pdf_bytes).hexdigest() != report_sha256:
+            raise ValueError("DAMAGE_REPORT_HASH_MISMATCH")
+        if not isinstance(report_json_bytes, bytes) or not report_json_bytes or len(report_json_bytes) > 2 * 1024 * 1024:
+            raise ValueError("INVALID_DAMAGE_REPORT_JSON")
+        if not isinstance(report_json_sha256, str) or re.fullmatch(r"[0-9a-f]{64}", report_json_sha256) is None or hashlib.sha256(report_json_bytes).hexdigest() != report_json_sha256:
+            raise ValueError("DAMAGE_REPORT_JSON_HASH_MISMATCH")
+        try:
+            carrier = json.loads(report_json_bytes)
+        except (ValueError, TypeError):
+            raise ValueError("INVALID_DAMAGE_REPORT_JSON") from None
+        canonical_json = json.dumps(
+            carrier, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+        ).encode("utf-8")
+        if canonical_json != report_json_bytes:
+            raise ValueError("NONCANONICAL_DAMAGE_REPORT_JSON")
+        if (type(carrier) is not dict
+                or carrier.get("schema_version") != "damage-assessment-carrier-v1"
+                or carrier.get("currency") != "USD"):
+            raise ValueError("INVALID_DAMAGE_REPORT_JSON_SCHEMA")
+        if type(report_revision) is not int or report_revision < 1 or type(estimate_total_cents) is not int or estimate_total_cents < 0:
+            raise ValueError("INVALID_DAMAGE_REPORT_REVISION_OR_ESTIMATE")
+        if not isinstance(request_payload_sha256, str) or re.fullmatch(r"[0-9a-f]{64}", request_payload_sha256) is None:
+            raise ValueError("INVALID_DAMAGE_REPORT_REQUEST_SHA256")
+        if not isinstance(report_schema_version, str) or not report_schema_version.strip() or len(report_schema_version) > 64:
+            raise ValueError("INVALID_DAMAGE_REPORT_SCHEMA_VERSION")
+        if not isinstance(finding_ids, (list, tuple)) or len(finding_ids) > 256:
+            raise ValueError("INVALID_DAMAGE_REPORT_FINDINGS")
+        if any(not isinstance(item, str) for item in finding_ids):
+            raise ValueError("INVALID_DAMAGE_REPORT_FINDINGS")
+        normalized_findings = list(finding_ids)
+        if any(not item.strip() or len(item) > 64 for item in normalized_findings) or len(set(normalized_findings)) != len(normalized_findings):
+            raise ValueError("INVALID_DAMAGE_REPORT_FINDINGS")
+        artifact_id = request_id
+        json_artifact_id = str(uuid5(UUID(request_id), "claim2car-damage-assessment-json-v1"))
+        event_id = "damage-report:" + request_id
+        stored_keys = []
+        try:
+            with self.sessions._authorized(authorization) as (conn, actor):
+                if actor.actor_role not in ("reviewer", "supervisor"):
+                    raise CaptureAuthorizationError("REVIEWER_IDENTITY_REQUIRED")
+                session, history = self._history(conn, actor, session_id, creator_required=False)
+                if actor.actor_id == session.created_by:
+                    raise CaptureAuthorizationError("INDEPENDENT_REVIEWER_REQUIRED")
+                if self._consent_state(history) is None:
+                    raise CaptureSessionConflict("ACTIVE_OWNER_CONSENT_REQUIRED")
+                seal = next((item for item in reversed(history) if item[0] == "MANIFEST_SEALED"), None)
+                if seal is None or type(seal[2]) is not dict:
+                    raise CaptureSessionConflict("SEALED_SESSION_REQUIRED_FOR_REVIEW")
+                manifest = self._verified_manifest(actor, session_id, history, session.capture_protocol_version)
+                if seal[2].get("manifest_digest") != manifest.digest():
+                    raise CaptureSessionConflict("SEALED_MANIFEST_MISMATCH")
+                if (carrier.get("session_id") != session_id
+                        or carrier.get("capture_protocol_version") != session.capture_protocol_version
+                        or carrier.get("manifest_digest") != manifest.digest()
+                        or carrier.get("seal_event_id") != seal[3]
+                        or type(carrier.get("report_revision")) is not int
+                        or carrier.get("report_revision") != report_revision
+                        or type(carrier.get("estimate_total_cents")) is not int
+                        or carrier.get("estimate_total_cents") != estimate_total_cents):
+                    raise CaptureSessionConflict("DAMAGE_REPORT_CAPTURE_CONTEXT_MISMATCH")
+                manifest_by_id = {entry.artifact_id: entry for entry in manifest.entries}
+                carrier_images = carrier.get("evidence_images")
+                if type(carrier_images) is not list:
+                    raise CaptureSessionConflict("DAMAGE_REPORT_SOURCE_IMAGE_BINDING_INVALID")
+                carrier_image_ids = set()
+                for image in carrier_images:
+                    if type(image) is not dict or not isinstance(image.get("artifact_id"), str):
+                        raise CaptureSessionConflict("DAMAGE_REPORT_SOURCE_IMAGE_BINDING_INVALID")
+                    image_id = image["artifact_id"]
+                    try:
+                        UUID(image_id)
+                    except (ValueError, TypeError, AttributeError):
+                        raise CaptureSessionConflict("DAMAGE_REPORT_SOURCE_IMAGE_BINDING_INVALID") from None
+                    artifact_ref = manifest_by_id.get(image_id)
+                    expected_key = ArtifactKey(actor.tenant_id, UUID(session_id), UUID(image_id)).storage_key
+                    artifact_event = next((
+                        item for item in history if item[0] == "ARTIFACT_REGISTERED"
+                        and type(item[2]) is dict and item[2].get("artifact_id") == image_id
+                    ), None)
+                    if artifact_event is None:
+                        raise CaptureSessionConflict("DAMAGE_REPORT_SOURCE_IMAGE_BINDING_INVALID")
+                    registered_time_row = conn.execute(
+                        "SELECT occurred_at FROM faos.events WHERE tenant_id=%s AND session_id=%s AND event_id=%s",
+                        (actor.tenant_id, session_id, artifact_event[3]),
+                    ).fetchone()
+                    registered_at = (
+                        registered_time_row[0].isoformat()
+                        if registered_time_row and hasattr(registered_time_row[0], "isoformat")
+                        else str(registered_time_row[0]) if registered_time_row else None
+                    )
+                    if (artifact_ref is None or image.get("sha256") != artifact_ref.sha256_hex
+                            or image.get("storage_key") != expected_key
+                            or image.get("slot_id") != artifact_ref.slot
+                            or image.get("registered_at") != registered_at):
+                        raise CaptureSessionConflict("DAMAGE_REPORT_SOURCE_IMAGE_BINDING_INVALID")
+                    if image_id in carrier_image_ids:
+                        raise CaptureSessionConflict("DAMAGE_REPORT_SOURCE_IMAGE_BINDING_INVALID")
+                    carrier_image_ids.add(image_id)
+                review = next((item for item in reversed(history) if item[0] == "REVIEW_RECORDED" and item[1] == actor.actor_id and type(item[2]) is dict and item[2].get("manifest_digest") == manifest.digest()), None)
+                if review is None:
+                    raise CaptureSessionConflict("INDEPENDENT_REVIEW_REQUIRED_BEFORE_REPORT")
+                carrier_findings = carrier.get("findings")
+                if (type(carrier_findings) is not list or len(carrier_findings) != len(normalized_findings)
+                        or any(type(item) is not dict or not isinstance(item.get("finding_id"), str)
+                               or item.get("status") not in (
+                                   "CONFIRMED_BY_REVIEWER", "PROVISIONAL", "INCONCLUSIVE", "REJECTED"
+                               ) for item in carrier_findings)
+                        or {item["finding_id"] for item in carrier_findings} != set(normalized_findings)):
+                    raise CaptureSessionConflict("DAMAGE_REPORT_FINDING_CARRIER_MISMATCH")
+                disclosures = carrier.get("disclosures")
+                required_disclosure = (
+                    "A bounding box is a suspect-region identifier only. It is not a measured dimension, "
+                    "calibrated geometry, or a structural-severity claim."
+                )
+                if type(disclosures) is not list or required_disclosure not in disclosures:
+                    raise CaptureSessionConflict("DAMAGE_REPORT_FINDING_SOURCE_OR_DISCLOSURE_INVALID")
+                review_time_row = conn.execute(
+                    "SELECT occurred_at FROM faos.events WHERE tenant_id=%s AND session_id=%s AND event_id=%s",
+                    (actor.tenant_id, session_id, review[3]),
+                ).fetchone()
+                reviewed_at = (
+                    review_time_row[0].isoformat() if review_time_row and hasattr(review_time_row[0], "isoformat")
+                    else str(review_time_row[0]) if review_time_row else None
+                )
+                if (carrier.get("reviewer_actor_id") != actor.actor_id
+                        or carrier.get("reviewer_disposition") != review[2].get("disposition")
+                        or carrier.get("reviewer_reason_code") != review[2].get("reason")
+                        or carrier.get("reviewed_at") != reviewed_at):
+                    raise CaptureSessionConflict("DAMAGE_REPORT_REVIEW_BINDING_INVALID")
+                for finding in carrier_findings:
+                    source = finding.get("source_image")
+                    reviewer = finding.get("reviewer_attribution")
+                    bbox = finding.get("bbox_normalized")
+                    if (not isinstance(source, dict) or not isinstance(reviewer, dict) or not isinstance(bbox, dict)
+                            or not isinstance(source.get("artifact_id"), str)):
+                        raise CaptureSessionConflict("DAMAGE_REPORT_FINDING_CARRIER_INVALID")
+                    source_id = source["artifact_id"]
+                    try:
+                        UUID(source_id)
+                    except (ValueError, TypeError, AttributeError):
+                        raise CaptureSessionConflict("DAMAGE_REPORT_FINDING_CARRIER_INVALID") from None
+                    source_entry = manifest_by_id.get(source_id)
+                    source_key = ArtifactKey(actor.tenant_id, UUID(session_id), UUID(source_id)).storage_key
+                    if (source_entry is None or source_id not in carrier_image_ids
+                            or source.get("sha256") != source_entry.sha256_hex
+                            or source.get("storage_key") != source_key
+                            or finding.get("slot_id") != source_entry.slot
+                            or reviewer.get("actor_id") != actor.actor_id
+                            or reviewer.get("reviewed_at") != reviewed_at):
+                        raise CaptureSessionConflict("DAMAGE_REPORT_FINDING_SOURCE_OR_DISCLOSURE_INVALID")
+                    if (set(bbox) != {"x_min", "y_min", "x_max", "y_max"}):
+                        raise CaptureSessionConflict("DAMAGE_REPORT_BOUNDING_BOX_INVALID")
+                    x0, y0, x1, y1 = (bbox[key] for key in ("x_min", "y_min", "x_max", "y_max"))
+                    if (any(isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 1
+                            for value in (x0, y0, x1, y1)) or x1 <= x0 or y1 <= y0):
+                        raise CaptureSessionConflict("DAMAGE_REPORT_BOUNDING_BOX_INVALID")
+                estimate_lines = carrier.get("estimate_lines")
+                if type(estimate_lines) is not list:
+                    raise CaptureSessionConflict("DAMAGE_REPORT_ESTIMATE_CARRIER_INVALID")
+                computed_estimate_total = 0
+                estimate_line_ids = set()
+                for line in estimate_lines:
+                    if type(line) is not dict or not isinstance(line.get("line_id"), str) or not line["line_id"].strip():
+                        raise CaptureSessionConflict("DAMAGE_REPORT_ESTIMATE_CARRIER_INVALID")
+                    if line["line_id"] in estimate_line_ids:
+                        raise CaptureSessionConflict("DAMAGE_REPORT_ESTIMATE_CARRIER_INVALID")
+                    estimate_line_ids.add(line["line_id"])
+                    if line.get("related_finding_id") is not None and line.get("related_finding_id") not in set(normalized_findings):
+                        raise CaptureSessionConflict("DAMAGE_REPORT_ESTIMATE_CARRIER_INVALID")
+                    try:
+                        quantity = Decimal(str(line["quantity"]))
+                        unit_price = line["unit_price_cents"]
+                        amount = line["amount_cents"]
+                        if (not quantity.is_finite() or quantity <= 0
+                                or type(unit_price) is not int or unit_price < 0
+                                or type(amount) is not int or amount < 0):
+                            raise ValueError
+                        computed = int((quantity * unit_price).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+                    except (KeyError, InvalidOperation, TypeError, ValueError):
+                        raise CaptureSessionConflict("DAMAGE_REPORT_ESTIMATE_CARRIER_INVALID") from None
+                    if computed != amount:
+                        raise CaptureSessionConflict("DAMAGE_REPORT_ESTIMATE_CARRIER_INVALID")
+                    computed_estimate_total += amount
+                if (computed_estimate_total != estimate_total_cents
+                        or carrier.get("estimate_total_cents") != estimate_total_cents):
+                    raise CaptureSessionConflict("DAMAGE_REPORT_ESTIMATE_TOTAL_MISMATCH")
+                self._register_manifest_root(conn, actor, session_id, seal[3], seal[2]["request_id"], seal[2], seal_actor=seal[1])
+                prior_revisions = [item[2].get("report_revision", 0) for item in history if item[0] == "DAMAGE_ASSESSMENT_REPORT_GENERATED" and type(item[2]) is dict]
+                existing = next((item for item in history if item[3] == event_id), None)
+                next_revision = max((value for value in prior_revisions if type(value) is int), default=0) + 1
+                pdf_key = ArtifactKey(actor.tenant_id, UUID(session_id), UUID(artifact_id), artifact_kind="REPORT_PDF")
+                json_key = ArtifactKey(actor.tenant_id, UUID(session_id), UUID(json_artifact_id), artifact_kind="REPORT_JSON")
+                payload = {
+                    "request_id": request_id, "report_artifact_id": artifact_id,
+                    "report_sha256": report_sha256, "report_storage_key": pdf_key.storage_key,
+                    "report_json_artifact_id": json_artifact_id, "report_json_sha256": report_json_sha256,
+                    "report_json_storage_key": json_key.storage_key, "manifest_digest": manifest.digest(),
+                    "seal_event_id": seal[3], "capture_protocol_version": session.capture_protocol_version,
+                    "report_revision": report_revision, "report_schema_version": report_schema_version,
+                    "request_payload_sha256": request_payload_sha256, "finding_ids": normalized_findings,
+                    "estimate_total_cents": estimate_total_cents, "currency": "USD", "review_event_id": review[3],
+                }
+                if existing is not None:
+                    if existing[0] != "DAMAGE_ASSESSMENT_REPORT_GENERATED" or existing[2] != payload:
+                        raise CaptureSessionConflict("IDEMPOTENCY_CONFLICT")
+                    for object_key, object_bytes, digest in (
+                        (pdf_key, pdf_bytes, report_sha256), (json_key, report_json_bytes, report_json_sha256)
+                    ):
+                        receipt = self.byte_store.put(object_key, object_bytes, expected_sha256=digest)
+                        if receipt.created:
+                            stored_keys.append(object_key)
+                    return {**payload, "replayed": True}
+                if report_revision != next_revision:
+                    raise CaptureSessionConflict("DAMAGE_REPORT_REVISION_CONFLICT")
+                for object_key, object_bytes, digest in (
+                    (pdf_key, pdf_bytes, report_sha256), (json_key, report_json_bytes, report_json_sha256)
+                ):
+                    receipt = self.byte_store.put(object_key, object_bytes, expected_sha256=digest)
+                    if receipt.created:
+                        stored_keys.append(object_key)
+                self._append(conn, actor, session_id, history, event_id=event_id,
+                    kind="DAMAGE_ASSESSMENT_REPORT_GENERATED",
+                    reason="reviewer-generated PDF and JSON carrier bound to sealed manifest", payload=payload)
+            return {**payload, "replayed": False}
+        except Exception:
+            for object_key in stored_keys:
+                try:
+                    self.byte_store.delete(object_key)
+                except Exception:
+                    pass
+            raise
+
+    def retrieve_damage_assessment_report(self, authorization, session_id, report_artifact_id):
+        session_id = self._session_id(session_id)
+        report_artifact_id = self._request_id(report_artifact_id)
+        try:
+            return self._retrieve_damage_assessment_report(authorization, session_id, report_artifact_id)
+        except _EvidenceArtifactIntegrityFailure as failure:
+            self._record_integrity_failure(authorization, session_id, failure)
+            raise CaptureSessionConflict("EVIDENCE_ARTIFACT_INTEGRITY_FAILURE") from None
+
     def _retrieve_damage_assessment_report(self, authorization, session_id, report_artifact_id):
         """Read the durable report registry and both immutable carrier artifacts."""
         session_id = self._session_id(session_id)
@@ -1774,6 +2166,13 @@ class CaptureEvidenceService:
             if report is None:
                 raise CaptureSessionNotFound("DAMAGE_REPORT_NOT_FOUND")
             metadata = report[2]
+            pdf_key = ArtifactKey(
+                actor.tenant_id, UUID(session_id), UUID(report_artifact_id), artifact_kind="REPORT_PDF",
+            )
+            if (metadata.get("manifest_digest") != manifest.digest()
+                    or metadata.get("seal_event_id") != seal[3]
+                    or metadata.get("capture_protocol_version") != session.capture_protocol_version
+                    or metadata.get("report_storage_key") != pdf_key.storage_key):
             if metadata.get("manifest_digest") != manifest.digest() or metadata.get("seal_event_id") != seal[3] or metadata.get("capture_protocol_version") != session.capture_protocol_version:
                 raise CaptureSessionConflict("DAMAGE_REPORT_MANIFEST_MISMATCH")
             review = next((item for item in history if item[0] == "REVIEW_RECORDED" and item[3] == metadata.get("review_event_id") and item[1] == report[1] and type(item[2]) is dict and item[2].get("manifest_digest") == manifest.digest()), None)
@@ -1781,6 +2180,7 @@ class CaptureEvidenceService:
                 raise CaptureSessionConflict("DAMAGE_REPORT_REVIEW_BINDING_INVALID")
             try:
                 pdf_data = self.byte_store.get(
+                    pdf_key,
                     ArtifactKey(actor.tenant_id, UUID(session_id), UUID(report_artifact_id)),
                     expected_sha256=metadata["report_sha256"],
                 )
@@ -1793,6 +2193,14 @@ class CaptureEvidenceService:
                     report_artifact_id, "damage-assessment-pdf", metadata["report_sha256"], "ARTIFACT_MISSING"
                 ) from error
             json_artifact_id = metadata["report_json_artifact_id"]
+            json_key = ArtifactKey(
+                actor.tenant_id, UUID(session_id), UUID(json_artifact_id), artifact_kind="REPORT_JSON",
+            )
+            if metadata.get("report_json_storage_key") != json_key.storage_key:
+                raise CaptureSessionConflict("DAMAGE_REPORT_JSON_STORAGE_BINDING_INVALID")
+            try:
+                json_data = self.byte_store.get(
+                    json_key,
             try:
                 json_data = self.byte_store.get(
                     ArtifactKey(actor.tenant_id, UUID(session_id), UUID(json_artifact_id)),
@@ -1806,6 +2214,24 @@ class CaptureEvidenceService:
                 raise _EvidenceArtifactIntegrityFailure(
                     json_artifact_id, "damage-assessment-json", metadata["report_json_sha256"], "ARTIFACT_MISSING"
                 ) from error
+            try:
+                carrier = json.loads(json_data)
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                raise _EvidenceArtifactIntegrityFailure(
+                    json_artifact_id, "damage-assessment-json", metadata["report_json_sha256"],
+                    "ARTIFACT_JSON_INVALID",
+                ) from None
+            if (type(carrier) is not dict
+                    or carrier.get("session_id") != session_id
+                    or carrier.get("manifest_digest") != manifest.digest()
+                    or carrier.get("seal_event_id") != seal[3]
+                    or carrier.get("capture_protocol_version") != session.capture_protocol_version
+                    or carrier.get("report_revision") != metadata.get("report_revision")
+                    or carrier.get("reviewer_actor_id") != report[1]
+                    or carrier.get("estimate_total_cents") != metadata.get("estimate_total_cents")
+                    or carrier.get("currency") != metadata.get("currency")
+                    or carrier.get("reviewer_disposition") != review[2].get("disposition")
+                    or carrier.get("reviewer_reason_code") != review[2].get("reason")):
             carrier = json.loads(json_data)
             if carrier.get("manifest_digest") != manifest.digest() or carrier.get("capture_protocol_version") != session.capture_protocol_version:
                 raise CaptureSessionConflict("DAMAGE_REPORT_JSON_CONTEXT_MISMATCH")

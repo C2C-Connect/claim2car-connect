@@ -35,6 +35,8 @@ class ExecutableGateVerifierTests(unittest.TestCase):
         self.assertEqual(results[-1]["id"], "DB-14")
         self.assertEqual(results[-1]["status"], "NOT AWARDED")
 
+    def test_authority_migration_inventory_requires_all_thirty_three_ordered_files(self):
+    def test_authority_migration_inventory_requires_all_thirty_four_ordered_files(self):
     def test_authority_migration_inventory_requires_all_thirty_six_ordered_files(self):
         names = [
             '0001_tenant_registry.sql',
@@ -69,6 +71,7 @@ class ExecutableGateVerifierTests(unittest.TestCase):
             '0030_runtime_manifest_registration.sql',
             '0031_faos_v2_manifest_root_protocol.sql',
             '0032_original_artifact_deletion_outbox.sql',
+            '0033_damage_assessment_reports_and_derived_deletion.sql',
             '0033_damage_assessment_report_and_deletion.sql',
             '0034_gavel_12_v1_default.sql',
             '0035_consent_withdrawal_queue_ack.sql',
@@ -104,6 +107,8 @@ class ExecutableGateVerifierTests(unittest.TestCase):
         self.assertEqual(verify_db_01(context)['status'], 'PASS')
         self.assertEqual(verify_db_02(context)['status'], 'PASS')
 
+    def test_db14_requires_complete_33_migration_same_run_evidence(self):
+    def test_db14_requires_complete_35_migration_same_run_evidence(self):
     def test_db14_requires_complete_36_migration_same_run_evidence(self):
         selectors = (
             "test_counted_runner.CountedRunnerTests.test_passing_case_is_recorded",
@@ -122,6 +127,8 @@ class ExecutableGateVerifierTests(unittest.TestCase):
             "tested_checkout_commit": "checkout",
             "migration_inventory": [
                 (f"{number:04d}_migration.sql", "0" * 64)
+                for number in range(1, 34)
+                for number in range(1, 36)
                 for number in range(1, 37)
             ],
         }
@@ -218,10 +225,10 @@ class ExecutableGateVerifierTests(unittest.TestCase):
                        tests=[{"id": "test_example.Example.test_skip", "outcome": "skipped"}])
         self.assertFalse(_counted_report_ok(skipped))
 
-    def test_tenant_matrix_requires_all_280_adversarial_assertions(self):
+    def test_tenant_matrix_requires_all_380_adversarial_assertions(self):
         self.assertFalse(_matrix_ok({
-            "status": "PASS", "table_count": 14, "tenant_directions": 2,
-            "assertion_count": 280, "results": [],
+            "status": "PASS", "table_count": 19, "tenant_directions": 2,
+            "assertion_count": 380, "results": [],
         }))
 
     def test_contract_is_not_silently_adopted_by_a_green_gate_run(self):
