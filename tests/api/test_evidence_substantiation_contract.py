@@ -259,6 +259,8 @@ class EvidenceSubstantiationContractTests(TestCase):
         with self.assertRaises(TypeError):
             metadata["orientation"] = "portrait"
         with self.assertRaises(TypeError):
+            metadata |= {"extra": "caller-mutated"}
+        with self.assertRaises(TypeError):
             metadata["nested"]["source"] = "caller-mutated"
         with self.assertRaises(AttributeError):
             metadata["nested"]["flags"].append("caller-mutated")

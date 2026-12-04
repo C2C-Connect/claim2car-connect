@@ -18,6 +18,7 @@ class FrozenDict(dict):
         raise TypeError("VALIDATED_CONTRACT_METADATA_IS_IMMUTABLE")
 
     __setitem__ = __delitem__ = clear = pop = popitem = setdefault = update = _immutable
+    __ior__ = _immutable
 
 
 def _deep_freeze(value):
