@@ -1,3 +1,4 @@
+/** TypeScript mirror of app/evidence_substantiation.py (contract 1.1.0).
 /** TypeScript mirror of app/evidence_substantiation.py (contract 1.0.0).
  * Raw media bytes are stored as immutable artifacts, never embedded in this JSON envelope.
  * This file is a compile-time contract; server Pydantic validation remains authoritative.
@@ -28,6 +29,8 @@ export interface CameraCalibration {
   calibration_error_px?: number | null;
 }
 
+export type CameraCalibrationStatus = "PRESENT" | "UNAVAILABLE_NATIVE_API" | "UNAVAILABLE_BROWSER_SANDBOX" | "UNAVAILABLE_DEVICE_CAPABILITY" | "NOT_APPLICABLE";
+
 export interface AcquisitionRecord {
   acquisition_id: UUID;
   artifact: ArtifactReference;
@@ -39,6 +42,8 @@ export interface AcquisitionRecord {
   raw_unmodified: boolean;
   sensor_metadata: Record<string, unknown>;
   camera_calibration?: CameraCalibration | null;
+  camera_calibration_status: CameraCalibrationStatus;
+  camera_calibration_uncertainty_flags: string[];
 }
 
 export type Uncertainty =
@@ -113,6 +118,8 @@ export interface CustodyAttestation {
   merkle_leaf_count?: number | null;
   hash_algorithm: "SHA-256";
   serialization_version: string;
+  /** Application-level ledger only; cloud WORM is verified separately by infrastructure controls. */
+  storage_claim: "APPEND_ONLY_EVENT_LEDGER";
   /** WORM_VERIFIED is allowed only after independent storage-control verification. */
   storage_claim: "DURABLE_STORAGE" | "APPEND_ONLY_POLICY";
   immutability_verification_ref?: string | null;
@@ -124,6 +131,19 @@ export interface CustodyAttestation {
   certified_at_utc?: UtcTimestamp | null;
 }
 
+export interface CaptureSlotRecord {
+  slot_id: string;
+  status: "CAPTURED" | "SAFETY_EXCEPTION" | "NOT_APPLICABLE";
+  artifact_id?: UUID | null;
+  reason_code?: string | null;
+  operator_note?: string | null;
+}
+
+export interface EvidenceSubstantiationContractV1 {
+  contract_version: "1.1.0";
+  session_id: UUID;
+  capture_protocol_version: "claims2car-12-v1";
+  capture_slots: CaptureSlotRecord[];
 export interface EvidenceSubstantiationContractV1 {
   contract_version: "1.0.0";
   session_id: UUID;

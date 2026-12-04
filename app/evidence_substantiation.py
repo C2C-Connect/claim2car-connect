@@ -10,6 +10,7 @@ from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field, StrictBool, StrictStr, root_validator, validator
+from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL, resolve_capture_protocol
 
 
 SHA256 = r"^[0-9a-f]{64}$"
@@ -81,6 +82,8 @@ class AcquisitionRecord(ContractModel):
     raw_unmodified: StrictBool
     sensor_metadata: dict = Field(default_factory=dict)
     camera_calibration: CameraCalibration | None = None
+    camera_calibration_status: Literal["PRESENT", "UNAVAILABLE_NATIVE_API", "UNAVAILABLE_BROWSER_SANDBOX", "UNAVAILABLE_DEVICE_CAPABILITY", "NOT_APPLICABLE"]
+    camera_calibration_uncertainty_flags: list[StrictStr] = Field(default_factory=list)
 
     @validator("captured_at_utc")
     def require_utc_timestamp(cls, value):
@@ -94,6 +97,19 @@ class AcquisitionRecord(ContractModel):
             raise ValueError("ORIGINAL_ACQUISITION_MUST_BE_UNMODIFIED")
         if artifact and artifact.role == "DERIVATIVE" and raw is True:
             raise ValueError("DERIVATIVE_CANNOT_BE_DECLARED_ORIGINAL")
+        calibration = values.get("camera_calibration")
+        status = values.get("camera_calibration_status")
+        flags = values.get("camera_calibration_uncertainty_flags") or []
+        if values.get("modality") in {"IMAGE", "VIN_IMAGE"} and status == "NOT_APPLICABLE":
+            raise ValueError("CAMERA_CALIBRATION_STATUS_REQUIRED_FOR_IMAGE_ACQUISITION")
+        if status == "PRESENT" and calibration is None:
+            raise ValueError("CALIBRATION_PRESENT_REQUIRES_SENSOR_PAYLOAD")
+        if status != "PRESENT" and calibration is not None:
+            raise ValueError("CALIBRATION_PAYLOAD_FORBIDDEN_WHEN_SENSOR_UNAVAILABLE")
+        if status in {"UNAVAILABLE_NATIVE_API", "UNAVAILABLE_BROWSER_SANDBOX", "UNAVAILABLE_DEVICE_CAPABILITY"} and not flags:
+            raise ValueError("CALIBRATION_ABSENCE_REQUIRES_UNCERTAINTY_FLAGS")
+        if calibration is not None and calibration.source_api != "AVFoundation.AVCameraCalibrationData":
+            raise ValueError("UNSUPPORTED_CAMERA_CALIBRATION_SOURCE")
         return values
 
 
@@ -210,6 +226,7 @@ class CustodyAttestation(ContractModel):
     merkle_leaf_count: int | None = Field(default=None, gt=0)
     hash_algorithm: Literal["SHA-256"] = "SHA-256"
     serialization_version: StrictStr = Field(min_length=1, max_length=64)
+    storage_claim: Literal["APPEND_ONLY_EVENT_LEDGER"] = "APPEND_ONLY_EVENT_LEDGER"
     storage_claim: Literal["DURABLE_STORAGE", "APPEND_ONLY_POLICY"] = "DURABLE_STORAGE"
     immutability_verification_ref: StrictStr | None = Field(default=None, max_length=512)
     certification_status: Literal["NOT_CERTIFIED", "PENDING_QUALIFIED_CERTIFIER", "CERTIFIED_BY_QUALIFIED_PERSON"] = "NOT_CERTIFIED"
@@ -231,6 +248,28 @@ class CustodyAttestation(ContractModel):
         return values
 
 
+class CaptureSlotRecord(ContractModel):
+    slot_id: StrictStr = Field(min_length=1, max_length=64)
+    status: Literal["CAPTURED", "SAFETY_EXCEPTION", "NOT_APPLICABLE"]
+    artifact_id: UUID | None = None
+    reason_code: StrictStr | None = Field(default=None, max_length=128)
+    operator_note: StrictStr | None = Field(default=None, max_length=500)
+
+    @root_validator(skip_on_failure=True)
+    def slot_status_is_explicit(cls, values):
+        status, artifact_id, reason = values.get("status"), values.get("artifact_id"), values.get("reason_code")
+        if status == "CAPTURED" and (artifact_id is None or reason is not None):
+            raise ValueError("CAPTURED_SLOT_REQUIRES_ARTIFACT_ONLY")
+        if status in {"SAFETY_EXCEPTION", "NOT_APPLICABLE"} and (artifact_id is not None or not reason):
+            raise ValueError("NON_CAPTURED_SLOT_REQUIRES_REASON_AND_NO_ARTIFACT")
+        return values
+
+
+class EvidenceSubstantiationContract(ContractModel):
+    contract_version: Literal["1.1.0"] = "1.1.0"
+    session_id: UUID
+    capture_protocol_version: Literal["claims2car-12-v1"] = DEFAULT_CAPTURE_PROTOCOL
+    capture_slots: list[CaptureSlotRecord] = Field(min_length=12, max_length=12)
 class EvidenceSubstantiationContract(ContractModel):
     contract_version: Literal["1.0.0"] = "1.0.0"
     session_id: UUID
@@ -243,6 +282,17 @@ class EvidenceSubstantiationContract(ContractModel):
 
     @root_validator(skip_on_failure=True)
     def references_resolve_and_layers_do_not_collapse(cls, values):
+        protocol = resolve_capture_protocol(DEFAULT_CAPTURE_PROTOCOL)
+        slots = values.get("capture_slots", [])
+        slot_ids = [slot.slot_id for slot in slots]
+        if slot_ids != list(protocol.slots):
+            raise ValueError("CAPTURE_SLOTS_MUST_MATCH_CLAIMS2CAR_12_V1_EXACTLY")
+        acquisitions = {x.acquisition_id for x in values.get("acquisitions", [])}
+        measurements = {x.measurement_id for x in values.get("measurements", [])}
+        artifact_ids = {a.artifact.artifact_id for a in values.get("acquisitions", [])}
+        for slot in slots:
+            if slot.status == "CAPTURED" and slot.artifact_id not in artifact_ids:
+                raise ValueError("CAPTURE_SLOT_REFERENCES_UNKNOWN_ARTIFACT")
         acquisitions = {x.acquisition_id for x in values.get("acquisitions", [])}
         measurements = {x.measurement_id for x in values.get("measurements", [])}
         for quality in values.get("quality_assessments", []):

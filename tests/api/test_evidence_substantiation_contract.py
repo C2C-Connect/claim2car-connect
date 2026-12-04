@@ -4,12 +4,17 @@ from uuid import uuid4
 from pydantic import ValidationError
 
 from app.evidence_substantiation import EvidenceSubstantiationContract
+from app.capture_protocols import resolve_capture_protocol
 
 
 def envelope():
     session_id, acquisition_id, artifact_id = uuid4(), uuid4(), uuid4()
     measurement_id, inference_id = uuid4(), uuid4()
     return {
+        "contract_version": "1.1.0",
+        "session_id": str(session_id),
+        "capture_protocol_version": "claims2car-12-v1",
+        "capture_slots": [{"slot_id": slot, "status": "SAFETY_EXCEPTION", "reason_code": "NOT_IN_FIXTURE"} for slot in resolve_capture_protocol().slots],
         "contract_version": "1.0.0",
         "session_id": str(session_id),
         "acquisitions": [{
@@ -21,10 +26,12 @@ def envelope():
             "modality": "IMAGE", "captured_at_utc": "2026-11-26T12:00:00Z",
             "time_source": "DEVICE_CLOCK", "actor_id": "operator-1", "device_id": "tablet-1",
             "raw_unmodified": True, "sensor_metadata": {"orientation": "landscape"},
+            "camera_calibration_status": "PRESENT", "camera_calibration_uncertainty_flags": [],
             "camera_calibration": {
                 "camera_model": "qualified-camera-profile", "image_width_px": 4032, "image_height_px": 3024,
                 "intrinsics_3x3": [1, 0, 0, 0, 1, 0, 0, 0, 1],
                 "distortion_coefficients": [0.01, -0.02], "calibration_source": "device-capture-api",
+                "source_api": "AVFoundation.AVCameraCalibrationData", "calibration_error_px": 0.2,
                 "source_api": "AVCameraCalibrationData", "calibration_error_px": 0.2,
             },
         }],
@@ -61,6 +68,7 @@ def envelope():
             "hash_chain_version": "faos-chain-v1", "manifest_sha256": "c" * 64,
             "merkle_root_sha256": "d" * 64, "merkle_tree_version": "faos-merkle-v1",
             "merkle_leaf_count": 16, "hash_algorithm": "SHA-256",
+            "serialization_version": "faos-event-v1", "storage_claim": "APPEND_ONLY_EVENT_LEDGER",
             "serialization_version": "faos-event-v1", "storage_claim": "DURABLE_STORAGE",
             "certification_status": "NOT_CERTIFIED",
         },
@@ -74,6 +82,7 @@ class EvidenceSubstantiationContractTests(TestCase):
 
     def test_contract_accepts_distinct_layers_and_explicit_uncertainty(self):
         model = EvidenceSubstantiationContract.model_validate(envelope())
+        self.assertEqual(model.contract_version, "1.1.0")
         self.assertEqual(model.contract_version, "1.0.0")
         self.assertTrue(model.acquisitions[0].raw_unmodified)
         self.assertTrue(model.quality_assessments[0].advisory_only)
@@ -141,3 +150,57 @@ class EvidenceSubstantiationContractTests(TestCase):
         data = envelope()
         data["custody"]["merkle_leaf_count"] = None
         self.assert_contract_error(data, "MERKLE_ROOT_REQUIRES_TREE_VERSION_AND_LEAF_COUNT")
+
+    def test_browser_calibration_absence_is_explicit(self):
+        data = envelope()
+        acquisition = data["acquisitions"][0]
+        acquisition["camera_calibration"] = None
+        acquisition["camera_calibration_status"] = "UNAVAILABLE_BROWSER_SANDBOX"
+        acquisition["camera_calibration_uncertainty_flags"] = ["INTRINSICS_UNAVAILABLE", "DISTORTION_UNAVAILABLE"]
+        model = EvidenceSubstantiationContract.model_validate(data)
+        self.assertIsNone(model.acquisitions[0].camera_calibration)
+
+    def test_present_calibration_requires_sensor_payload(self):
+        data = envelope()
+        data["acquisitions"][0]["camera_calibration"] = None
+        with self.assertRaisesRegex(ValidationError, "CALIBRATION_PRESENT_REQUIRES_SENSOR_PAYLOAD"):
+            EvidenceSubstantiationContract.model_validate(data)
+
+    def test_absent_calibration_requires_uncertainty_flags(self):
+        data = envelope()
+        acquisition = data["acquisitions"][0]
+        acquisition["camera_calibration"] = None
+        acquisition["camera_calibration_status"] = "UNAVAILABLE_BROWSER_SANDBOX"
+        acquisition["camera_calibration_uncertainty_flags"] = []
+        with self.assertRaisesRegex(ValidationError, "CALIBRATION_ABSENCE_REQUIRES_UNCERTAINTY_FLAGS"):
+            EvidenceSubstantiationContract.model_validate(data)
+
+    def test_capture_slots_must_match_frozen_12_v1(self):
+        data = envelope()
+        data["capture_slots"][0]["slot_id"] = "invented_slot"
+        with self.assertRaisesRegex(ValidationError, "CAPTURE_SLOTS_MUST_MATCH_CLAIMS2CAR_12_V1_EXACTLY"):
+            EvidenceSubstantiationContract.model_validate(data)
+
+    def test_safety_exception_slot_requires_reason(self):
+        data = envelope()
+        data["capture_slots"][0]["reason_code"] = None
+        with self.assertRaisesRegex(ValidationError, "NON_CAPTURED_SLOT_REQUIRES_REASON_AND_NO_ARTIFACT"):
+            EvidenceSubstantiationContract.model_validate(data)
+
+    def test_captured_slot_artifact_must_resolve(self):
+        data = envelope()
+        data["capture_slots"][0] = {"slot_id": "vin_ocr", "status": "CAPTURED", "artifact_id": str(uuid4())}
+        with self.assertRaisesRegex(ValidationError, "CAPTURE_SLOT_REFERENCES_UNKNOWN_ARTIFACT"):
+            EvidenceSubstantiationContract.model_validate(data)
+
+    def test_cloud_worm_claim_is_not_available_in_application_contract(self):
+        data = envelope()
+        data["custody"]["storage_claim"] = "CLOUD_WORM_VERIFIED"
+        with self.assertRaises(ValidationError):
+            EvidenceSubstantiationContract.model_validate(data)
+
+    def test_image_acquisition_must_explicitly_state_calibration_availability(self):
+        data = envelope()
+        data["acquisitions"][0]["camera_calibration_status"] = "NOT_APPLICABLE"
+        with self.assertRaisesRegex(ValidationError, "CAMERA_CALIBRATION_STATUS_REQUIRED_FOR_IMAGE_ACQUISITION"):
+            EvidenceSubstantiationContract.model_validate(data)
