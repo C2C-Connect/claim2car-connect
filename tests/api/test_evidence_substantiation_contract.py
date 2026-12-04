@@ -244,12 +244,29 @@ class EvidenceSubstantiationContractTests(TestCase):
         data["inferences"][0]["decision_eligibility"] = "RESEARCH_ONLY"
         self.assert_contract_error(data, "RESEARCH_ONLY_INFERENCE_CANNOT_DRIVE_M1_DECISION")
 
-    def test_contract_models_are_frozen_and_collections_are_immutable(self):
-        model = EvidenceSubstantiationContract.model_validate(envelope())
+    def test_contract_models_are_deeply_frozen_and_collections_are_immutable(self):
+        data = envelope()
+        data["acquisitions"][0]["sensor_metadata"] = {
+            "orientation": "landscape",
+            "nested": {"flags": ["calibrated", "device-reported"]},
+        }
+        model = EvidenceSubstantiationContract.model_validate(data)
         with self.assertRaises(ValidationError):
             model.session_id = uuid4()
         with self.assertRaises(AttributeError):
             model.capture_slots.append(model.capture_slots[0])
+        metadata = model.acquisitions[0].sensor_metadata
+        with self.assertRaises(TypeError):
+            metadata["orientation"] = "portrait"
+        with self.assertRaises(TypeError):
+            metadata["nested"]["source"] = "caller-mutated"
+        with self.assertRaises(AttributeError):
+            metadata["nested"]["flags"].append("caller-mutated")
+        serialized = model.model_dump(mode="json")
+        self.assertEqual(
+            serialized["acquisitions"][0]["sensor_metadata"]["nested"]["flags"],
+            ["calibrated", "device-reported"],
+        )
 
     def test_cloud_worm_claim_is_not_available_in_application_contract(self):
         data = envelope()

@@ -10,6 +10,27 @@ from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr, root_validator, validator
+
+class FrozenDict(dict):
+    """JSON-compatible dictionary that cannot be mutated after validation."""
+
+    def _immutable(self, *args, **kwargs):
+        raise TypeError("VALIDATED_CONTRACT_METADATA_IS_IMMUTABLE")
+
+    __setitem__ = __delitem__ = clear = pop = popitem = setdefault = update = _immutable
+
+
+def _deep_freeze(value):
+    if isinstance(value, dict):
+        return FrozenDict({key: _deep_freeze(item) for key, item in value.items()})
+    if isinstance(value, list):
+        return tuple(_deep_freeze(item) for item in value)
+    if isinstance(value, tuple):
+        return tuple(_deep_freeze(item) for item in value)
+    if isinstance(value, set):
+        return frozenset(_deep_freeze(item) for item in value)
+    return value
+
 from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL, resolve_capture_protocol
 
 
@@ -80,6 +101,11 @@ class AcquisitionRecord(ContractModel):
     device_id: StrictStr = Field(min_length=1, max_length=128)
     raw_unmodified: StrictBool
     sensor_metadata: dict = Field(default_factory=dict)
+
+    @validator("sensor_metadata")
+    def sensor_metadata_is_deeply_immutable(cls, value):
+        return _deep_freeze(value)
+
     camera_calibration: CameraCalibration | None = None
     camera_calibration_status: Literal["PRESENT", "UNAVAILABLE_NATIVE_API", "UNAVAILABLE_BROWSER_SANDBOX", "UNAVAILABLE_DEVICE_CAPABILITY", "NOT_APPLICABLE"]
     camera_calibration_uncertainty_flags: tuple[StrictStr, ...] = ()
