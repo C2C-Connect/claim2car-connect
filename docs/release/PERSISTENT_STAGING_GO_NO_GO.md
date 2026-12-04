@@ -1,6 +1,8 @@
+> **CURRENT EXECUTION OVERRIDE — 3 December 2026:** Follow the [Tangible Execution Charter](../TANGIBLE_EXECUTION_CHARTER_2026-12-02.md) and [Execution Status](../EXECUTION_STATUS.md). PR #210's deletion-worker source implementation is merged and synthetic-tested; the worker is not deployed or supervised. The remaining order is server-enforced consent/disclosure binding → backup/recovery → UI consolidation → M5 iPad qualification → guarded OCI integrated staging (including supervised worker deployment) → controlled M1 acceptance. M1 is **NOT ACCEPTED**. This checklist is a gate definition, not evidence that a gate has passed.
+
 # Claim2Car Persistent Staging and Rollout Go/No-Go
 
-**Priority note (2026-11-23):** This release checklist remains a future staging/release gate. Current focus is forensic substantiation M1–M8, not deployment. Passing CI or this checklist alone does not establish field qualification or forensic certification. See [current handoff](../THREAD_HANDOFF_2026-11-23.md).
+**Historical priority note (2026-11-23; superseded):** See the current execution charter above.
 
 
 **Scope:** integrated persistent staging first; supervised field pilot and commercial production are separate later decisions. This checklist operationalizes the nine release gates in the CTO Master Execution Plan. It does not award acceptance automatically.
@@ -32,14 +34,14 @@ This is a dependency plan, not a claim that all listed slices are already implem
 
 ## Gate A — Governance and commercial rules
 
-- [ ] Dealer fee remains $375 and posts only on qualified-acquisition close.
-- [ ] Shop fee remains $275 and posts only on recorded vehicle acceptance.
-- [ ] Owner cash incentive is absent from active behavior.
-- [ ] $110 operator payout remains disabled until a separate policy decision.
-- [ ] No payment, dispatch, external distribution, or consequential AI behavior is enabled by a synthetic demo or CI result.
+- [ ] Dealer fee is $375 per accepted/delivered dealer lead; the obligation is not created merely by packet receipt or expression of interest.
+- [ ] Repair-shop fee is $275 per accepted/delivered repair-shop lead.
+- [ ] Towing-operation compensation is $100 total per completed tow, split $50 driver / $50 tow company; Pay to Play charge occurs upon vehicle delivery to destination.
+- [ ] No cash, gift card, referral reward or other compensation is offered to an accident-involved participant.
+- [ ] Internal obligations, provider charge confirmation, driver/company allocation, settlement and reconciliation are separately evidenced; no live payment, dispatch, external distribution or consequential AI behavior is enabled by a synthetic demo or CI result.
 - [ ] Legal/public product claims match the actual implementation and evidence.
 
-**Current known controls:** the acceptance matrix records the $375/$275 rules, prohibited owner cash incentive, and inactive $110 operator amount. Live partner workflows and settlement remain unproven.
+**Current known controls:** the approved policy is $375/$275 per accepted-and-delivered lead, $100 total towing-operation compensation split $50/$50, and Pay to Play charged at destination delivery; individual accident-participant incentives are prohibited. Automated ledger/provider execution and live partner workflows remain unproven.
 
 ## Gate B — Security, identity, tenant authority and evidence integrity
 
@@ -122,7 +124,7 @@ This is a dependency plan, not a claim that all listed slices are already implem
 - [ ] Live Square credentials are held only in the secret manager and supplied through the approved secure channel; never paste them into source or logs.
 - [ ] Live settlement requires a separate explicit founder approval after legal, partner, ledger and operational gates pass.
 - [ ] Dispatch and external carrier/partner distribution remain disabled until assignment, consent, location-sharing, cancellation, safety and audit controls are accepted.
-- [ ] No owner incentive; $110 operator payout remains inactive; $375 dealer and $275 shop rules retain their exact trigger conditions.
+- [ ] No accident-participant cash incentive. Current owner-approved commercial terms are dealer $375 and repair shop $275 per accepted/delivered lead, and $100 total towing-operation compensation split $50 driver / $50 tow company. Payment execution remains separately gated.
 
 ## Decision record
 

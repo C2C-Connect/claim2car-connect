@@ -1,3 +1,5 @@
+> **Historical branch-audit record:** This document preserves findings from the dated source/branch inspection below. It is not the current commercial decision register or current implementation status. Binding commercial terms are in [Founder Decision Register](FOUNDER_DECISIONS_2026-12-01.md); current execution and proof requirements are in the [Tangible Execution Charter](TANGIBLE_EXECUTION_CHARTER_2026-12-02.md) and [Execution Status](EXECUTION_STATUS.md). Historical branch findings must not be treated as active code or deployed behavior.
+
 # Slice 1 — Compensation and Branch Evidence Audit
 
 **Document ID:** C2C-S1-COMP-AUDIT-001  
@@ -9,13 +11,14 @@
 **CI-tested source/test revision:** `50b8b5fa466643334ee51a424ffacdb929af4c85`  
 **Current PR branch head at revision 0.2:** `ee1bb80939970199e95cb857ba79c7ee8d0f98a9`
 
-## 1. Binding rules
+## 1. Binding rules (refreshed to the 2026-12-01 owner decision)
 
-- Owner/vehicle-owner cash incentives and consent payouts are permanently prohibited at every amount and across all active product surfaces.
-- The $110 operator amount remains unresolved and disabled. Its existence as a historical/configuration decision record does not authorize eligibility, trigger, obligation, payment, or settlement logic.
-- Dealer fee: flat $375 on qualified-acquisition close.
-- Repair-shop fee: flat $275 on recorded vehicle acceptance; acceptance authorizes routing to that accepting shop.
-- Historical references, negative tests, and denylist terms may be retained where they explain or enforce the prohibition. They must not be mistaken for active product behavior.
+- Accident-involved owners, drivers/claimants and other participants receive no cash, gift card, referral reward, rebate or other compensation for consent, capture, referral or participation.
+- Towing-operation compensation is $100 total per completed tow, split $50 to the tow-truck driver and $50 to the tow company. The tow-company/operator Pay to Play charge occurs upon vehicle delivery to destination.
+- Dealer fee: flat $375 per accepted/delivered dealer lead.
+- Repair-shop fee: flat $275 per accepted/delivered repair-shop lead.
+- The historical $110 operator amount and qualified-close/recorded-acceptance triggers are superseded; do not implement them. The $50 tow-driver allocation is compensation for completed towing work, not an accident-participant incentive.
+- Historical references, negative tests, and denylist terms may be retained where they explain prior decisions or enforce prohibitions. They must not be mistaken for active product behavior.
 
 ## 2. Search and inspection scope completed
 

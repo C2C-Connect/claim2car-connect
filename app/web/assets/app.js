@@ -4,7 +4,7 @@ let PROTOCOL_SLOTS = {};
 let token = null;
 let identity = null;
 let activeSession = null;
-let activeProtocolVersion = "claims2car-16-v1";
+let activeProtocolVersion = "claims2car-12-v1";
 let activeReadiness = null;
 let pendingClaimCase = null;
 let claimCaseRequestInFlight = false;
@@ -14,6 +14,48 @@ try { evidenceQueue = createOfflineEvidenceQueue({store:createIndexedDbEvidenceS
 catch (error) { evidenceQueueError = error; }
 const $ = (id) => document.getElementById(id);
 const uuid = () => crypto.randomUUID();
+const browserInstanceId = (() => {
+  const key = "claim2car.browser-instance.v1";
+  try {
+    const existing = localStorage.getItem(key);
+    if (typeof existing === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(existing)) return existing;
+    const created = uuid();
+    localStorage.setItem(key, created);
+    return created;
+  } catch {
+    return uuid();
+  }
+})();
+function consentQueueAckStorageKey(sessionId) {
+  return `claim2car.consent-queue-ack.v1:${identity.tenant_id}:${sessionId}:${browserInstanceId}`;
+}
+async function reportConsentQueuePurge(sessionId, purgedItemCount) {
+  const key = consentQueueAckStorageKey(sessionId);
+  let report = null;
+  try { report = JSON.parse(localStorage.getItem(key) || "null"); } catch {}
+  const validPendingReport = report && typeof report === "object" && !Array.isArray(report)
+    && Object.keys(report).sort().join(",") === "browser_instance_id,purged_item_count,remaining_item_count,request_id"
+    && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(report.request_id || "")
+    && report.browser_instance_id === browserInstanceId
+    && Number.isInteger(report.purged_item_count) && report.purged_item_count >= 0 && report.purged_item_count <= 100000
+    && report.remaining_item_count === 0;
+  if (!validPendingReport) {
+    report = {
+      request_id: uuid(),
+      browser_instance_id: browserInstanceId,
+      purged_item_count: purgedItemCount,
+      remaining_item_count: 0,
+    };
+    try { localStorage.setItem(key, JSON.stringify(report)); } catch {}
+  }
+  const result = await api(`/api/v1/capture-sessions/${encodeURIComponent(sessionId)}/consent-queue-purge-ack`, {
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify(report),
+  });
+  try { localStorage.removeItem(key); } catch {}
+  return result;
+}
 const authHeaders = () => ({Authorization: `Bearer ${token}`});
 async function api(path, options = {}) {
   const response = await fetch(path, {
@@ -84,17 +126,18 @@ async function loadCaptureProtocols() {
   for (const protocol of registry.protocols) {
     const option = document.createElement("option");
     option.value = protocol.version;
-    option.textContent = protocol.version + (protocol.capture_enabled ? " · " + protocol.required_slots.length + " slots" : " · unavailable");
+    option.disabled = !protocol.capture_enabled;
+    option.textContent = protocol.version + (protocol.capture_enabled ? " · " + protocol.required_slots.length + " slots" : " · historical only");
     PROTOCOL_SLOTS[protocol.version] = protocol.required_slots.map(slot => [slot, protocol.slot_descriptions?.[slot] || slot.replaceAll("_", " ")]);
     select.append(option);
   }
   select.value = registry.default_protocol_version;
   SLOTS = PROTOCOL_SLOTS[registry.default_protocol_version] || [];
-  $("capture-protocol-help").textContent = "16-v1 remains the default; FAOS 16-v2 is selectable for controlled capture. Historical 12-v1 sessions retain their original slot contract. V2 supplemental documents are optional and must be separately consented.";
+  $("capture-protocol-help").textContent = "Frozen 12-v1 is the only protocol enabled for new Gavel sessions. Historical 16-v1 and 16-v2 sessions remain readable under their original immutable contracts.";
 }
 function disconnect() {
   token = null; identity = null; activeSession = null; activeReadiness = null;
-  activeProtocolVersion = "claims2car-16-v1";
+  activeProtocolVersion = "claims2car-12-v1";
   applyProtocolCaptureState();
   $("access-token").value = "";
   $("workspace").hidden = true; $("sign-in").hidden = false;
@@ -255,14 +298,28 @@ async function withdrawCaptureConsent() {
       body:JSON.stringify({request_id:uuid(),accepted:false,scope:"capture_review"})
     });
   } catch (error) {
+    if (error.message === "ORIGINAL_ARTIFACT_DELETION_PENDING") {
+      if (!evidenceQueue) {
+        return message("owner-message","Consent withdrawal is recorded, but server deletion is still queued and this browser's local evidence queue is unavailable. Do not reuse this browser; retry when storage is available.",true);
+      }
+      try {
+        const localDeleted = await evidenceQueue.deleteSession(id,{tenantId:identity.tenant_id});
+        const acknowledgement = await reportConsentQueuePurge(id,localDeleted);
+        return message("owner-message",`Consent withdrawal is recorded; server deletion remains queued. This browser atomically purged ${localDeleted} local original(s) and reported its acknowledgement (${acknowledgement.acknowledgement_status}). Other disconnected devices remain unconfirmed. Retry server deletion when online.`,true);
+      } catch (purgeError) {
+        return message("owner-message",`Consent withdrawal is recorded, but server deletion and/or this browser's local purge acknowledgement remain pending: ${purgeError.message}. Do not reuse this browser; retry when online.`,true);
+      }
+    }
     return message("owner-message",`Server withdrawal was not confirmed; local evidence was not purged. ${error.message}`,true);
   }
   try {
-    const localDeleted = evidenceQueue ? await evidenceQueue.deleteSession(id,{tenantId:identity.tenant_id}) : 0;
+    if (!evidenceQueue) throw evidenceQueueError || new Error("LOCAL_EVIDENCE_QUEUE_UNAVAILABLE");
+    const localDeleted = await evidenceQueue.deleteSession(id,{tenantId:identity.tenant_id});
+    const acknowledgement = await reportConsentQueuePurge(id,localDeleted);
     if (activeSession === id) { activeReadiness = {...result,session_id:id,consent_active:false,vehicle_reference_present:false,capture_allowed:false}; renderWorkflowProgress(activeReadiness); await refreshCaptureQueueStatus(id); }
-    message("owner-message",`Capture consent withdrawn. Server deleted ${result.deleted_original_artifacts ?? 0} original(s); local browser queue removed ${localDeleted} item(s).`);
+    message("owner-message",`Capture consent withdrawn. Server deletion receipts are complete; this browser purged ${localDeleted} queued original(s) and reported its acknowledgement (${acknowledgement.acknowledgement_status}). Other disconnected devices remain unconfirmed.`);
   } catch (error) {
-    message("owner-message",`Capture consent was withdrawn and the server deleted ${result.deleted_original_artifacts ?? 0} original(s), but local browser deletion failed: ${error.message}. Do not reuse this device until its pending evidence storage is cleared.`,true);
+    message("owner-message",`Capture consent withdrawal is recorded. Local queue purge or its server acknowledgement is incomplete: ${error.message}. Do not reuse this browser until its queue purge is confirmed; retry when online.`,true);
   }
 }
 async function recordIncidentConsent(accepted = true) {
@@ -385,8 +442,14 @@ async function syncPendingUploads(sessionId) {
   if (!readiness.consent_active) {
     const deleted = await evidenceQueue.deleteSession(sessionId,{tenantId:identity.tenant_id});
     await refreshCaptureQueueStatus(sessionId);
-    message("operator-message",`Owner consent is no longer active. Purged ${deleted} locally queued original(s); no further evidence was uploaded.`,true);
-    return {uploaded:0,blockedAtQueueId:null,error:"OWNER_CONSENT_INACTIVE",purged:deleted};
+    try {
+      const acknowledgement = await reportConsentQueuePurge(sessionId,deleted);
+      message("operator-message",`Owner consent is no longer active. This browser atomically purged ${deleted} queued original(s) and reported its acknowledgement (${acknowledgement.acknowledgement_status}). Other disconnected devices remain unconfirmed; no evidence was uploaded.`,true);
+      return {uploaded:0,blockedAtQueueId:null,error:"OWNER_CONSENT_INACTIVE",purged:deleted,acknowledged:true};
+    } catch (error) {
+      message("operator-message",`Owner consent is no longer active. This browser purged ${deleted} queued original(s), but the server acknowledgement remains pending: ${error.message}. No evidence was uploaded.`,true);
+      return {uploaded:0,blockedAtQueueId:null,error:"CONSENT_QUEUE_ACK_PENDING",purged:deleted,acknowledged:false};
+    }
   }
   if (!readiness.vehicle_reference_present) {
     message("operator-message","A valid vehicle reference is required before evidence can be synchronized.",true);
@@ -406,7 +469,8 @@ async function syncPendingUploads(sessionId) {
           artifact_id:record.artifactId,
           slot:record.slot,
           payload_base64:base64(record.bytes),
-          sha256:record.sha256
+          sha256:record.sha256,
+          mime_type:record.mimeType||"application/octet-stream"
         })
       });
       return {ok:true};

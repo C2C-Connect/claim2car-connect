@@ -1,3 +1,5 @@
+> **Current integration status — 2 December 2026:** The root application and the separate `/prototype` workbench are not yet one consolidated operator/reviewer experience. The damage-report builder remains in the prototype surface and must be moved into the canonical root journey under the [Tangible Execution Charter](../TANGIBLE_EXECUTION_CHARTER_2026-12-02.md). This guide documents implemented component behavior; it is not proof of a complete integrated workflow, deployment, field qualification, or M1 acceptance.
+
 # Integrated operator and reviewer workbench
 
 This guide describes the first connected browser workbench shipped with the Slice 2 candidate. It is an operator/reviewer interface over the existing integrated FastAPI APIs, not a self-service identity provider or a production deployment.

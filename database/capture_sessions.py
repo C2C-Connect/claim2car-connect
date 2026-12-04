@@ -41,7 +41,7 @@ SELECT session_user::text,current_user::text,r.rolsuper,r.rolbypassrls,
  r.rolcreaterole,r.rolcreatedb,r.rolreplication,
  pg_has_role(current_user,'faos_app','MEMBER'),
  EXISTS(SELECT 1 FROM pg_roles p WHERE p.rolname IN
- ('postgres','faos_writer','faos_migrator','faos_fixture','rds_superuser')
+ ('postgres','faos_writer','faos_migrator','faos_fixture','faos_deletion_worker','c2c_deletion_worker','rds_superuser')
  AND pg_has_role(current_user,p.oid,'MEMBER')),
  has_schema_privilege(current_user,'faos','CREATE') OR has_schema_privilege(current_user,'public','CREATE'),
  EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace

@@ -24,7 +24,7 @@
       <p class="hero-actions"><a class="button primary" href="#connect-panel">Open Capture Workbench →</a><a class="button secondary" href="/prototype/vehicle-lab.html">Vehicle Intelligence Lab</a></p>
     </section>
       <div class="workflow-overview" aria-label="Claim2Car workflow overview">
-        <article class="overview-card"><span class="overview-number">01</span><h2>Capture</h2><p>Guided 16-view documentation, vehicle identification, and consent controls.</p></article>
+        <article class="overview-card"><span class="overview-number">01</span><h2>Capture</h2><p>Guided 12-slot documentation, vehicle identification, and consent controls.</p></article>
         <article class="overview-card"><span class="overview-number">02</span><h2>Preserve</h2><p>Original files, integrity checks, traceable evidence, and resumable case records.</p></article>
         <article class="overview-card"><span class="overview-number">03</span><h2>Review</h2><p>Independent human review of submitted evidence with recorded disposition.</p></article>
       </div>
@@ -51,7 +51,7 @@
         </article>
         <article class="panel workflow-panel">
           <div class="step-title"><span class="step-dot">1</span><div><h3>Create a case</h3><p class="muted">The server assigns the authenticated operator and tenant.</p></div></div>
-          <label for="capture-protocol-version">Capture protocol for this new case</label><select id="capture-protocol-version"><option value="claims2car-16-v1">claims2car-16-v1 · current default</option></select><p class="fine-print">FAOS 16-v2 is available for controlled testing. 16-v1 remains the default until disclosure and field qualification are reviewed. Supplemental documents are not mandatory in v2.</p><button id="create-case" class="button primary" type="button">Create new case</button><div id="case-status" class="inline-status"></div><div id="case-id" class="case-id" hidden></div>
+          <label for="capture-protocol-version">Capture protocol for this new case</label><select id="capture-protocol-version"><option value="claims2car-12-v1" selected>claims2car-12-v1 · frozen Gavel baseline</option></select><p class="fine-print">Frozen claims2car-12-v1 is the only protocol enabled for new Gavel sessions. Historical 16-v1 and 16-v2 sessions remain readable under their original immutable contracts.</p><button id="create-case" class="button primary" type="button">Create new case</button><div id="case-status" class="inline-status"></div><div id="case-id" class="case-id" hidden></div>
         </article>
         <article id="consent-panel" class="panel workflow-panel" hidden>
           <div class="step-title"><span class="step-dot">2</span><div><h3>Owner consent</h3><p class="muted">The vehicle owner must authorize capture and human review using their own provisioned identity.</p></div></div>
@@ -95,7 +95,13 @@
       </section>
       <section id="reviewer-view" hidden>
         <div class="section-heading"><div><div class="eyebrow">INDEPENDENT REVIEW</div><h2>Sealed evidence queue</h2><p class="muted">Reviewers can retrieve verified originals and record an attributable human disposition.</p></div><span class="step-index">03</span></div>
-        <div class="queue-toolbar"><span class="muted">Cases are tenant-scoped by the server.</span><button id="refresh-queue" class="button secondary" type="button">Refresh queue ↻</button></div><div id="review-queue" class="review-queue"></div>
+        <div class="queue-toolbar"><span class="muted">Cases are tenant-scoped by the server.</span><button id="refresh-queue" class="button secondary" type="button">Refresh queue ↻</button></div>
+        <form id="review-session-lookup-form" class="review-session-tools">
+          <label for="review-session-id">Reopen a sealed session by ID</label>
+          <div class="session-lookup-row"><input id="review-session-id" type="text" inputmode="text" autocomplete="off" maxlength="36" pattern="[0-9a-fA-F-]{36}" placeholder="Capture session UUID" required><button class="button secondary" type="submit">Open session</button></div>
+          <div id="review-session-status" class="inline-status"></div>
+        </form>
+        <div id="review-queue" class="review-queue"></div>
       </section>
       <div class="workspace-footnote">This workbench is an initial connected application increment. Offline capture, resumable upload queues, server-recorded safety skip/abort events, assignment/locking, and device qualification are not yet implemented. Human review remains authoritative; no automated decision, payment, dispatch, or external distribution is enabled.</div>
     </section>

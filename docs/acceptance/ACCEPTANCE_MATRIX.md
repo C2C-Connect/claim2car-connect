@@ -1,12 +1,47 @@
-## Latest verified checkpoint — PR #182 merged (2026-11-23)
+> **CURRENT ACCEPTANCE AUTHORITY — 3 December 2026:** Overall Gavel M1 remains **NOT ACCEPTED**. The active execution sequence and proof standard are in the [Tangible Execution Charter](../TANGIBLE_EXECUTION_CHARTER_2026-12-02.md); live repository status is in [Execution Status](../EXECUTION_STATUS.md). This matrix's dated historical sections and legacy candidate references are preserved for traceability and must not be interpreted as current mainline, field, deployment, or acceptance evidence unless re-verified against the exact current SHA and required environment. Green CI, synthetic database tests, mock/demo output, and documentation do not count as product completion or field acceptance.
 
-PR #182 merged as `f0c6fbfc7d0278e77964a45004e0e42ede7a8146`; exact tested PR head `668785ea465b807932e63fdb6a555ed419099b6b`, **13/13 workflows green**. Full suite: 1,054 passed, 31 warnings, 219 subtests. Isolated synthetic PostgreSQL acceptance: 390 counted tests; DB-01–DB-14 14/14 PASS and database overall ACCEPTED. This is not forensic M1 acceptance or field qualification.
+> **Verified software increment — 3 December 2026:** PR #210 is merged to main at `99fe2e972cb4f15bee984feb52d53dd2ae988ae6`. Exact candidate head `285ce6ae6e8a1d5b69c457c69ec825da482347c6` passed 18/18 workflow runs, including 1,110 full-suite tests, PostgreSQL post-cutover 428/428, legacy pre-cutover 420/420, and DB-01–DB-14 14/14 technical PASS. The worker has no direct outbox/event table privileges. It is **not deployed or supervised in staging**; these results do not establish deletion from backups, disconnected devices, replicas, derivatives, or third-party copies. **M1 remains NOT ACCEPTED.**
 
-Migration 0028 persists SHA-256 event hashes and fail-closed backfill. PR #182 adds server-owned persisted-chain readback from PostgreSQL, invalid-chain rejection before journal replay/locked consumers, explicit legacy-unhashed status and partial-schema failure. SQL/Python parity, readback, tamper, tenant and migration tests passed.
+> **Founder decision and implementation checkpoint (2026-12-01):** The frozen Gavel capture baseline is claims2car-12-v1; company-issued 11-inch iPad Pro with LiDAR is the only approved capture-device class; BYOD is prohibited. Current commercial terms are dealer $375 and repair shop $275 per accepted/delivered lead, plus $100 towing-operation compensation split $50/$50 with Pay to Play charged at vehicle delivery. Accident-involved person compensation is prohibited. PR #206 aligned the 12-v1 contract across backend, API, frontend, manifest and reviewer paths; 12-v1 is the default for new Gavel cases; historical 16-v1/16-v2 are readback-only. PR #208 is merged at main `f56e74c767e4290ba31bf80506c49a201298c0a8`: it adds a browser-scoped IndexedDB tombstone and authenticated client-reported local queue purge acknowledgement when consent is inactive. All 13 PR-head workflows passed, including full suite, browser IndexedDB and DB-01–DB-14 14/14 (421/421 counted database tests). The acknowledgement is not a device/MDM attestation or proof of global erasure. **Gavel M1 remains NOT ACCEPTED**; physical device qualification, backup/PITR restore, persistent staging, complete offline-device recovery and field validation remain open. See [Founder Decision Register](../FOUNDER_DECISIONS_2026-12-01.md) and [Execution Status](../EXECUTION_STATUS.md).
 
-**M1 incomplete:** sealed manifest roots do not bind verified chain tip, sequence, hash version and context; original-artifact binding, independent verifier agreement, recovery/concurrency/fork tests and external checkpoint remain. No staging, field qualification, participant evidence, payment or dispatch.
+# Historical governing calibration — 27 November 2026 (superseded)
 
-**Next code task:** migration 0029 for chain-tip/context binding in manifest roots and registration; then bind original artifacts and implement independent/recovery/adversarial verification. No planning loop.
+> **Historical authority notice:** This 27 November calibration and its status statements are retained for audit history only. They are superseded by the 1 December 2026 Founder Decision Register and current execution status.
+
+- **Canonical product repository:** `C2C-Connect/claim2car-connect`; `main` is the only active product line. Historical/prototype repositories and branches are reference material, not alternate sources of truth.
+- **Product:** a controlled evidence acquisition and substantiation platform for the accident-response ecosystem. Its differentiator is traceability from original observation through measurement and inference to an authorized decision.
+- **Governing evidence architecture:** **Acquisition → Measurement → Inference → Decision**. Preserve original bytes; make derivatives traceable; attach methods, versions, units, calibration and uncertainty; abstain when inputs are insufficient; human-authorize consequential decisions.
+- **Architecture direction:** React/Capacitor capture client; FastAPI modular monolith; PostgreSQL/PostGIS transactional authority; durable object storage; background workers/outbox. Do not introduce a parallel ledger or polyglot database without a demonstrated need.
+- **M1 boundary:** authorized intake, consent and actor attribution; versioned 16-point capture accounting with safety exceptions/retakes and legacy interpretation; original-byte preservation; offline synchronization; server-side verification; authorized reviewer retrieval and attributable human decision.
+- **M1 exclusions:** LiDAR volumetric crush measurement, autonomous structural/yield adjudication, CRASH3 outcome verdicts, collision causation, roadworthiness, repair authorization, total-loss decisions, payments, dispatch and marketplace. These remain separate research or release-gated workstreams.
+- **Live repository checkpoint (27 Nov 2026):** `C2C-Connect/claim2car-connect` main is `3ee88aa022efb12a2d428ab31f91721eb41bfbcc` (PR #198 merge). PR #185 is merged at `590724597a65395ece225128b40ec48fa6ece34b`.
+- **Post-merge verification:** the combined-status query for current main returned no entries; candidate PR checks do not establish exact-main verification. The post-merge M1 verification remains open.
+- **PR #195:** open/draft at exact head `934f7cca7ff9d145d2a187f444c9bbcc4422c0f8`; all 13 distinct workflow types passed. This is contract validation, not sensor/metrology/model validation or M1 acceptance.
+- **PR #196:** open/draft at exact head `5b6560082d509c597b1cce68f99c1781a10b80dc`; all 13 workflow types passed, including the full suite and authority cutover. It adds a durable deletion outbox and receipts for registered originals; retry is owner-triggered. Derivative/report cleanup, backup/PITR, offline-device acknowledgements, legal holds, encryption and recovery remain open.
+- **Other active PRs:** #186 is open against an earlier base and needs rebase; #187 M1 registry and #194 audit remain draft proposals; #188 is an infrastructure proposal only. PR #185 is recorded merged to main as `590724597a65395ece225128b40ec48fa6ece34b`; its candidate head had 13/13 workflow types and DB-01–DB-14 14/14 technical PASS (408/408 counted DB tests). Post-merge exact-main verification is still required. PR #195 is open/draft with Evidence Measurement and Substantiation Contract v1.0.0; its recorded exact head `934f7cca7ff9d145d2a187f444c9bbcc4422c0f8` had 13/13 workflow types, 1,082 full-suite passes, 7 skips, 218 subtests, and DB authority 415/415 with 14/14 technical gates. This is contract validation, not sensor/metrology/model validation. PR #196 contains a consent-deletion retry fix; exact corrected-head verification remains pending. PR #186 report work is stale/stacked and must be rebased before use. PR #187 narrows M1 acceptance. PR #194 is a source-level audit checkpoint. PR #188 is an OCI proposal only.
+- **Release truth:** M1 is not accepted; no physical-device field qualification, persistent integrated staging deployment, real participant evidence, live payment, or dispatch activation is established. Do not claim otherwise.
+- **Device policy:** company-issued 11-inch iPad Pro with LiDAR only; BYOD is prohibited. Physical-device/MDM qualification remains open.
+- **Commercial model:** dealer $375 and repair shop $275 per accepted/delivered lead; towing operation $100 total split $50 driver/$50 tow company; tow-company Pay to Play charge occurs upon vehicle delivery to destination. No individual accident-participant incentive. Ledger/provider execution remains release-gated; no live payment activation.
+- **Claims discipline:** no “legally conclusive,” “tamper-proof,” automatic admissibility, universal sub-centimeter accuracy, validated physics/AI verdict, guaranteed financial outcome, or zero-liability claims. Integrity, provenance, authenticity, reliability and sufficiency remain distinct.
+- **Execution rule:** implement working product slices; tests verify functionality. Report exact commit, tests, pass/fail, incomplete items, deployment and operational status. Never equate a green CI run with field qualification, acceptance or deployment.
+
+**Authoritative references**
+1. [Foundational Vision & Technical White Paper](CLAIM2CAR_FOUNDATIONAL_VISION_AND_TECHNICAL_WHITE_PAPER.md)
+2. [System-Wide Engineering Audit — 2026-11-27](audits/SYSTEM_WIDE_ENGINEERING_AUDIT_2026-11-27.md)
+3. [M1 Acceptance & Release Gate Matrix](acceptance/ACCEPTANCE_MATRIX.md)
+4. [Evidence Measurement and Substantiation Contract v1.0 — PR #195](https://github.com/C2C-Connect/claim2car-connect/pull/195) — open/draft implementation; not device or measurement validation.
+
+---
+
+## Historical acceptance checkpoint — 27 November 2026 (superseded)
+
+- **Main:** `3ee88aa022efb12a2d428ab31f91721eb41bfbcc`; PR #185 is merged, but exact-main post-merge workflow evidence is not established by the available status query.
+- **PR #195:** open/draft; exact-head workflow checks passed. Its contract is not sensor, metrology or model validation.
+- **PR #196:** open/draft; 13 workflow types passed on exact head. Durable deletion queue/receipts cover registered originals; retries are same-owner initiated. Full derivative/report/backup/device/legal-hold lifecycle remains open.
+- **M1 disposition:** **NOT ACCEPTED**. No real participant use, field qualification, integrated staging or production release is authorized.
+- **Next technical action:** establish exact-main M1 verification; then close the wider consent deletion lifecycle and storage/recovery gaps. See [Execution Status](../EXECUTION_STATUS.md) and [27 November audit checkpoint](../audits/SYSTEM_WIDE_ENGINEERING_AUDIT_2026-11-27.md).
+
+## Historical checkpoint — PR #182 merged (2026-11-23; superseded)
 
 ## Historical checkpoint — PR #180 merged (superseded by PR #182)
 
@@ -116,16 +151,13 @@ Migration 0028 adds persistent SHA-256 genesis/event hashes, fail-closed transac
 - **PR #127 verification (separate earlier increment):** 13/13 workflows green; 1,185 tests, 0 failures/errors/skips; DB-01–DB-14 14/14; 26 migrations; 17 tenant-scoped tables and 34 tenant-matrix entries. Synthetic CI acceptance, not field validation or production certification.
 - **OCI staging remains NOT deployed.** Terraform state bucket, plan/apply, infrastructure, host, Postgres/PostGIS, persistent evidence storage, backup/restore and integrated journey have not been executed/verified. Cloud credentials and protected GitHub environments are not inspectable or dispatchable from this session. The private staging host cannot receive Square webhooks from Square directly; no relay has been reviewed or deployed. Live payments remain disabled.
 
-## Current next task — M1 manifest-root chain-tip binding (after PR #182)
+## Historical next task — M1 manifest-root chain-tip binding (superseded by PR #185)
 
-From current main, implement server-owned persisted-chain readback verification; bind manifest seal/root to chain tip, sequence/hash version and capture context; bind registered originals/artifacts; then add independent verifier, restart/restore, concurrency, tamper, missing/reorder/fork tests. Keep dispatch/payment disabled. See the current thread handoff and complete forensic specification.
-
-Deferred work remains: consent/deletion hardening, source-backed triage, financial/outbox lifecycle, staging and deployment are tracked in their respective acceptance/runbooks; do not jump ahead of M1.
-
-See [Execution Handoff](../EXECUTION_HANDOFF.md), [Execution Status Snapshot](../EXECUTION_STATUS.md), and the [system audit](../audits/FOUNDATIONAL_SYSTEM_AUDIT_2026-11-23.md).
+This section is retained as historical context. The current verified baseline is `main` at `c6c32e075feab0b6f776aab55bab861d1ce9b32e`, with PR #200 merged and exact-main verification complete. The next active implementation is the persistent damage-assessment report pipeline and durable derived-artifact deletion outbox on `feat/evidence-linked-damage-assessment-rebased`; it is not yet merged or accepted. See [Release Gate Crosswalk](RELEASE_GATE_CROSSWALK.md) for the current disposition.
 
 ---
 
+# Historical handoff checkpoint — 2026-11-21 (superseded)
 # Fresh handoff checkpoint — 2026-11-21
 
 This repository is to be executed, not continually replanned. The founder's standing authorization is to implement, test, fix, verify, merge verified increments, deploy to authorized staging, and exercise real end-to-end workflows with proactive autonomy. See [Execution Handoff](../EXECUTION_HANDOFF.md) and [Execution Status Snapshot](../EXECUTION_STATUS.md). This snapshot is deliberately brief; historical milestone sections below are historical evidence and must not be mistaken for the latest branch or release state.

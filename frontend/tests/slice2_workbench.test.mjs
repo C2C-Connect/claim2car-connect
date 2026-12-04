@@ -20,15 +20,17 @@ operator.recordConsent({ ownerActorId: "owner-a", accepted: true });
 operator.recordVehicleIdentification({ vin: "1HGCM82633A004352" });
 operator.pauseForRoadsideSafety("police_control");
 assert.equal(operator.state, "paused_unsafe");
-operator.skipUnsafeSlot("left_side", "traffic_side_hazard");
-assert.equal(operator.slots.get("left_side").status, "skipped_unsafe");
+operator.skipUnsafeSlot("driver_side", "traffic_side_hazard");
+assert.equal(operator.slots.get("driver_side").status, "skipped_unsafe");
 operator.resumeFromSafetyPause();
-operator.captureSlot({ slot: "front_center", artifactId: "a1", sha256Hex: "A".repeat(64), byteLength: 1024 });
-operator.captureSlot({ slot: "front_center", artifactId: "a2", sha256Hex: "b".repeat(64), byteLength: 2048 });
+operator.captureSlot({ slot: "front", artifactId: "a1", sha256Hex: "A".repeat(64), byteLength: 1024 });
+operator.captureSlot({ slot: "front", artifactId: "a2", sha256Hex: "b".repeat(64), byteLength: 2048 });
 assert.equal(operator.supersededArtifacts[0].artifactId, "a1");
 const restored = OperatorRoadsideController.restoreFromDraftSnapshot(operator.exportDraftSnapshot(), now);
-assert.equal(restored.slots.get("front_center").artifactId, "a2");
+assert.equal(restored.slots.get("front").artifactId, "a2");
 assert.equal(restored.auditLog.find((e) => e.kind === "VEHICLE_IDENTIFIED").payload.vin, undefined);
+assert.equal(restored.slots.get("front").deviceContext.hardwareModel, null);
+assert.equal(restored.slots.get("front").deviceContext.osVersion, null);
 
 const reviewer = new ReviewerWorkbenchController({ reviewerId: "reviewer-a", tenantId: "tenant-a", now });
 assert.throws(() => reviewer.ingestSealedCase({ sessionId: "cross", tenantId: "tenant-b", integrityVerified: true }), /CROSS_TENANT/);
@@ -44,8 +46,12 @@ const decision = reviewer.recordDecision("priority", {
   verifiedArtifactIds: ["a2"],
 });
 assert.equal(decision.reviewerId, "reviewer-a");
-assert.equal(CANONICAL_SLOTS.length, 16);
+assert.equal(CANONICAL_SLOTS.length, 12);
 assert.equal(LEGACY_CANONICAL_SLOTS.length, 12);
+assert.deepEqual(CANONICAL_SLOTS, [
+  "vin_ocr", "doc_ocr", "front", "front_left", "driver_side", "rear_left",
+  "rear", "rear_right", "passenger_side", "front_right", "interior_front", "undercarriage_engine",
+]);
 
 const browserWorkbenchSource = readFileSync(new URL("../app/app.mjs", import.meta.url), "utf8");
 assert.ok(browserWorkbenchSource.includes("loadCaptureProtocols"), "browser workbench must load the server protocol registry");
@@ -53,7 +59,7 @@ assert.ok(browserWorkbenchSource.includes("/v1/capture-protocols"), "workbench m
 assert.ok(browserWorkbenchSource.includes("captureSlots()"), "workbench must render slots from the selected protocol");
 assert.ok(browserWorkbenchSource.includes("capture-protocol-version"), "workbench must allow protocol selection for new cases");
 assert.ok(browserWorkbenchSource.includes("/v1/claim-cases"), "workbench must create a persistent claim-case record");
-assert.ok(browserWorkbenchSource.includes("capture_protocol_version:byId(\"capture-protocol-version\").value||DEFAULT_CAPTURE_PROTOCOL"), "new cases must bind selected protocol with 16-v1 default");
+assert.ok(browserWorkbenchSource.includes("capture_protocol_version:byId(\"capture-protocol-version\").value||DEFAULT_CAPTURE_PROTOCOL"), "new cases must bind selected protocol with 12-v1 default");
 assert.ok(!browserWorkbenchSource.includes('api("/v1/capture-sessions",state.token'), "workbench must not create unlinked controlled-test sessions");
 assert.ok(browserWorkbenchSource.includes("/v1/claim-cases?limit=50"), "operator workbench must load persistent case history");
 assert.ok(browserWorkbenchSource.includes("/evidence-readiness"), "resuming a case must use server-authoritative readiness");

@@ -1,6 +1,7 @@
 """Database-event contract tests for consent and HMAC vehicle references."""
 from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 import base64
 import hashlib
 from pathlib import Path
@@ -9,12 +10,13 @@ import tempfile
 import unittest
 from unittest.mock import patch
 from types import SimpleNamespace
+from psycopg.pq import TransactionStatus
 from uuid import UUID
 
-from app.artifact_storage import OriginalByteStore
+from app.artifact_storage import ArtifactStorageUnavailable, OriginalByteStore
 from app.evidence_manifest import LEGACY_CANONICAL_SLOTS as CANONICAL_SLOTS
-from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL, LEGACY_CAPTURE_PROTOCOL, resolve_capture_protocol
-from database.capture_evidence import CaptureEvidenceService
+from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL, HISTORICAL_16_V1_CAPTURE_PROTOCOL, LEGACY_CAPTURE_PROTOCOL, resolve_capture_protocol
+from database.capture_evidence import CaptureEvidenceService, OriginalArtifactDeletionPending
 from database.capture_sessions import (
     CaptureAuthorizationError, CaptureSession, CaptureSessionConflict, CaptureSessionStore,
 )
@@ -42,8 +44,20 @@ class FakeConnection:
         self.rows = [(1, "SESSION_CREATED", "operator-1", json.dumps(payload), "capture-created")]
         self.appended = []
         self.owner_bindings = {}
+        self.deletion_jobs = {}
+        self.autocommit = True
+        self.info = SimpleNamespace(transaction_status=TransactionStatus.IDLE)
+        self._lease_sequence = 0
+
+    @contextmanager
+    def transaction(self):
+        yield self
 
     def execute(self, sql, args=()):
+        if "current_setting('faos.tenant_id'" in sql:
+            return Result(one=(None,))
+        if "set_config('faos.tenant_id'" in sql:
+            return Result(one=(args[0],))
         if "faos.bind_claim_case_owner" in sql:
             _tenant, session, owner = args
             current = self.owner_bindings.get(session)
@@ -55,6 +69,67 @@ class FakeConnection:
             return Result(many=[(str(UUID(int=2)),)])
         if "SELECT sequence,kind,actor,payload_json,event_id" in sql:
             return Result(many=list(self.rows))
+        if "faos.enqueue_original_artifact_deletions" in sql:
+            _tenant, session, owner, _withdrawal_event_id = args
+            jobs = self.deletion_jobs.setdefault(session, {})
+            inserted = 0
+            for _sequence, kind, _actor, payload_json, _event_id in self.rows:
+                if kind != "ARTIFACT_REGISTERED":
+                    continue
+                artifact_id = json.loads(payload_json).get("artifact_id")
+                if artifact_id and artifact_id not in jobs:
+                    jobs[artifact_id] = {
+                        "owner": owner,
+                        "status": "PENDING",
+                        "attempt_count": 0,
+                    }
+                    inserted += 1
+            return Result(one=(inserted,))
+        if "faos.claim_original_artifact_deletions_for_owner" in sql:
+            _tenant, session, owner, _limit, _lease_seconds = args
+            jobs = []
+            for artifact_id, job in self.deletion_jobs.get(session, {}).items():
+                if job["owner"] != owner or job["status"] != "PENDING" or job.get("lease_token"):
+                    continue
+                self._lease_sequence += 1
+                lease_token = UUID(int=self._lease_sequence)
+                job["attempt_count"] += 1
+                job["lease_token"] = lease_token
+                jobs.append((UUID(artifact_id), job["attempt_count"], lease_token))
+            return Result(many=jobs)
+        if "faos.complete_original_artifact_deletion_attempt" in sql:
+            _tenant, session, artifact_id, lease_token, outcome, _error_code = args
+            job = self.deletion_jobs.get(session, {}).get(str(artifact_id))
+            if job is None or job.get("lease_token") != lease_token:
+                raise AssertionError("deletion completion must hold the current lease")
+            job["lease_token"] = None
+            if outcome in ("DELETED", "ALREADY_ABSENT"):
+                job["status"] = outcome
+                next_attempt_at = None
+            else:
+                job["status"] = "PENDING"
+                job["last_error_code"] = _error_code
+                next_attempt_at = datetime.now(timezone.utc) + timedelta(seconds=30)
+            return Result(one=(job["status"], next_attempt_at, False))
+        if "faos.pending_original_artifact_deletions" in sql:
+            _tenant, session, owner = args
+            jobs = [
+                (UUID(artifact_id), job["attempt_count"])
+                for artifact_id, job in self.deletion_jobs.get(session, {}).items()
+                if job["owner"] == owner and job["status"] == "PENDING"
+            ]
+            return Result(many=jobs)
+        if "faos.append_consent_deletion_event" in sql:
+            _tenant, session, event_id, kind, _reason, payload = args
+            sequence = len(self.rows) + 1
+            actor = "system:consent-deletion-worker"
+            self.rows.append((sequence, kind, actor, payload, event_id))
+            self.appended.append((kind, actor, json.loads(payload)))
+            return Result(one=("ACCEPTED",))
+        if "faos.register_manifest_root_from_capture" in sql:
+            return Result(one=("REGISTERED",))
+        if "faos.verify_manifest_root_binding" in sql:
+            return Result(one=(True,))
         if "faos.append_event" in sql:
             tenant, session, event_id, sequence, kind, actor, when, reason, payload, version = args
             self.rows.append((sequence, kind, actor, payload, event_id))
@@ -104,6 +179,11 @@ class RecordingByteStore(OriginalByteStore):
         return self.originals.pop(key, None) is not None
 
 
+class FailingByteStore(RecordingByteStore):
+    def delete(self, key):
+        raise ArtifactStorageUnavailable("synthetic storage outage")
+
+
 class CaptureEvidenceServiceTests(unittest.TestCase):
     def setUp(self):
         self.session_id = str(UUID(int=2))
@@ -124,6 +204,7 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         }
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
+        self.tempdir = Path(temp.name).resolve()
         # This suite does not write the byte store; POSIX byte publication has
         # dedicated Linux integration coverage in the repository.
         self.byte_store = RecordingByteStore(Path(temp.name).resolve())
@@ -188,6 +269,73 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         with self.assertRaisesRegex(CaptureSessionConflict, "ACTIVE_OWNER_CONSENT_REQUIRED"):
             self.service.record_vehicle(
                 "operator-token", self.session_id, request_id=UUID(int=6), vin="1HGCM82633A004352",
+            )
+
+    def test_withdrawal_queue_purge_report_is_idempotent_and_explicitly_unverified(self):
+        self.service.record_consent(
+            "owner-token", self.session_id, request_id=UUID(int=810),
+            accepted=True, scope="capture_review",
+        )
+        self.service.record_consent(
+            "owner-token", self.session_id, request_id=UUID(int=811),
+            accepted=False, scope="capture_review",
+        )
+        arguments = {
+            "request_id": UUID(int=812),
+            "browser_instance_id": UUID(int=813),
+            "purged_item_count": 2,
+            "remaining_item_count": 0,
+        }
+        result = self.service.record_consent_queue_purge_report(
+            "operator-token", self.session_id, **arguments,
+        )
+        self.assertEqual(result["acknowledgement_status"], "CLIENT_REPORTED")
+        self.assertFalse(result["verified"])
+        self.assertEqual(result["purged_item_count"], 2)
+        self.assertEqual(result["remaining_item_count"], 0)
+        event = next(item for item in self.sessions.conn.appended
+                     if item[0] == "CONSENT_INACTIVE_QUEUE_PURGE_REPORTED")
+        self.assertEqual(event[2]["report_type"], "CLIENT_REPORTED")
+        self.assertEqual(event[2]["browser_instance_id"], str(UUID(int=813)))
+        replay = self.service.record_consent_queue_purge_report(
+            "operator-token", self.session_id, **arguments,
+        )
+        self.assertTrue(replay["replayed"])
+        self.assertEqual(
+            len([item for item in self.sessions.conn.appended
+                 if item[0] == "CONSENT_INACTIVE_QUEUE_PURGE_REPORTED"]),
+            1,
+        )
+
+    def test_owner_can_report_local_purge_after_recording_withdrawal(self):
+        self.service.record_consent(
+            "owner-token", self.session_id, request_id=UUID(int=818),
+            accepted=True, scope="capture_review",
+        )
+        self.service.record_consent(
+            "owner-token", self.session_id, request_id=UUID(int=819),
+            accepted=False, scope="capture_review",
+        )
+        result = self.service.record_consent_queue_purge_report(
+            "owner-token", self.session_id,
+            request_id=UUID(int=820), browser_instance_id=UUID(int=821),
+            purged_item_count=0, remaining_item_count=0,
+        )
+        self.assertEqual(result["acknowledgement_status"], "CLIENT_REPORTED")
+        self.assertFalse(result["verified"])
+
+    def test_withdrawal_queue_purge_report_requires_withdrawal_and_capture_actor(self):
+        with self.assertRaisesRegex(CaptureSessionConflict, "CONSENT_INACTIVE_REQUIRED"):
+            self.service.record_consent_queue_purge_report(
+                "operator-token", self.session_id,
+                request_id=UUID(int=814), browser_instance_id=UUID(int=815),
+                purged_item_count=0, remaining_item_count=0,
+            )
+        with self.assertRaisesRegex(CaptureAuthorizationError, "OWNER_OR_CAPTURE_OPERATOR_REQUIRED"):
+            self.service.record_consent_queue_purge_report(
+                "reviewer-token", self.session_id,
+                request_id=UUID(int=816), browser_instance_id=UUID(int=817),
+                purged_item_count=0, remaining_item_count=0,
             )
 
     def test_evidence_readiness_tracks_active_consent_and_vehicle_reference(self):
@@ -272,6 +420,9 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
             accepted=False, scope="capture_review",
         )
         self.assertEqual(len(self.byte_store.originals), 0)
+        deletion_kinds = [event[0] for event in self.sessions.conn.appended]
+        self.assertIn("CONSENT_ARTIFACT_DELETION_ATTEMPT_RECORDED", deletion_kinds)
+        self.assertIn("CONSENT_ARTIFACT_DELETION_COMPLETED", deletion_kinds)
         with self.assertRaisesRegex(CaptureSessionConflict, "ACTIVE_OWNER_CONSENT_REQUIRED"):
             self.service.register_artifact(
                 "operator-token", self.session_id, request_id=UUID(int=14),
@@ -279,6 +430,37 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
                 sha256_hex=digest,
             )
         self.assertEqual(len(self.byte_store.originals), 0)
+
+    def test_failed_server_deletion_is_scheduled_for_background_retry(self):
+        failing_store = FailingByteStore(self.tempdir)
+        self.service.byte_store = failing_store
+        self.byte_store = failing_store
+        self.service.record_consent(
+            "owner-token", self.session_id, request_id=UUID(int=17),
+            accepted=True, scope="capture_review",
+        )
+        self.service.record_vehicle(
+            "operator-token", self.session_id, request_id=UUID(int=18), vin="1HGCM82633A004352",
+        )
+        original = b"synthetic-original-image-bytes"
+        digest = hashlib.sha256(original).hexdigest()
+        self.service.register_artifact(
+            "operator-token", self.session_id, request_id=UUID(int=19),
+            artifact_id=UUID(int=20), slot="front", payload_base64=base64.b64encode(original).decode("ascii"),
+            sha256_hex=digest,
+        )
+        with self.assertRaises(OriginalArtifactDeletionPending):
+            self.service.record_consent(
+                "owner-token", self.session_id, request_id=UUID(int=21),
+                accepted=False, scope="capture_review",
+            )
+        job = self.sessions.conn.deletion_jobs[self.session_id][str(UUID(int=20))]
+        self.assertEqual(job["status"], "PENDING")
+        self.assertEqual(job["attempt_count"], 1)
+        self.assertIsNone(job["lease_token"])
+        deletion_events = [event[0] for event in self.sessions.conn.appended]
+        self.assertIn("CONSENT_ARTIFACT_DELETION_ATTEMPT_RECORDED", deletion_events)
+        self.assertIn("CONSENT_ARTIFACT_DELETION_RETRY_SCHEDULED", deletion_events)
 
     def test_quality_is_advisory_then_integrity_seal_and_human_review(self):
         self.service.record_consent(
@@ -376,7 +558,7 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         service.record_quality("operator-token", self.session_id, request_id=UUID(int=902),
                                     results={slot: True for slot in slots})
         sealed = service.seal_capture("operator-token", self.session_id, request_id=UUID(int=903))
-        self.assertEqual(len(sealed["artifact_ids"]), 16)
+        self.assertEqual(len(sealed["artifact_ids"]), 12)
         kinds = [item[0] for item in sessions.conn.appended]
         self.assertIn("CAPTURE_EXCEPTION_RECORDED", kinds)
         self.assertIn("CAPTURE_EXCEPTION_RESOLVED", kinds)
@@ -410,19 +592,19 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         self.assertIn("CAPTURE_SESSION_PAUSED", [item[0] for item in sessions.conn.appended])
         self.assertIn("CAPTURE_SESSION_RESUMED", [item[0] for item in sessions.conn.appended])
 
-    def test_16_v1_persistent_evidence_lifecycle_uses_exact_session_slots(self):
-        sessions = FakeSessions(self.operator.actor_id, DEFAULT_CAPTURE_PROTOCOL)
+    def test_historical_16_v1_persistent_evidence_lifecycle_uses_exact_session_slots(self):
+        sessions = FakeSessions(self.operator.actor_id, HISTORICAL_16_V1_CAPTURE_PROTOCOL)
         sessions.actors = self.sessions.actors
         service = CaptureEvidenceService(sessions, self.byte_store, "p" * 43)
         readiness = service.evidence_readiness("operator-token", self.session_id)
-        self.assertEqual(readiness["capture_protocol_version"], DEFAULT_CAPTURE_PROTOCOL)
+        self.assertEqual(readiness["capture_protocol_version"], HISTORICAL_16_V1_CAPTURE_PROTOCOL)
         self.assertEqual(readiness["capture_protocol_status"], "implemented")
         self.assertFalse(readiness["capture_allowed"])
         service.record_consent("owner-token", self.session_id, request_id=UUID(int=430),
                                accepted=True, scope="capture_review")
         service.record_vehicle("operator-token", self.session_id, request_id=UUID(int=431),
                                vin="1HGCM82633A004352")
-        slots = resolve_capture_protocol(DEFAULT_CAPTURE_PROTOCOL).slots
+        slots = resolve_capture_protocol(HISTORICAL_16_V1_CAPTURE_PROTOCOL).slots
         for index, slot in enumerate(slots, start=1):
             original = ("synthetic-16-v1:" + slot).encode("ascii")
             service.register_artifact(
@@ -436,15 +618,51 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
             results={slot: True for slot in slots},
         )["advisory_only"])
         sealed = service.seal_capture("operator-token", self.session_id, request_id=UUID(int=433))
-        self.assertEqual(sealed["shot_list_version"], DEFAULT_CAPTURE_PROTOCOL)
+        self.assertEqual(sealed["shot_list_version"], HISTORICAL_16_V1_CAPTURE_PROTOCOL)
         self.assertEqual(len(sealed["artifact_ids"]), 16)
         queue = service.list_review_queue("reviewer-token")
-        self.assertEqual(queue[0]["shot_list_version"], DEFAULT_CAPTURE_PROTOCOL)
+        self.assertEqual(queue[0]["shot_list_version"], HISTORICAL_16_V1_CAPTURE_PROTOCOL)
         self.assertEqual(len(queue[0]["artifacts"]), 16)
         details = service.get_review_details("reviewer-token", self.session_id)
-        self.assertEqual(details["shot_list_version"], DEFAULT_CAPTURE_PROTOCOL)
+        self.assertEqual(details["shot_list_version"], HISTORICAL_16_V1_CAPTURE_PROTOCOL)
         self.assertEqual(len(details["artifacts"]), 16)
         self.assertEqual({item["slot"] for item in details["artifacts"]}, set(slots))
+
+    def test_server_detected_mime_is_bound_to_artifact_event_and_readiness(self):
+        self.service.record_consent(
+            "owner-token", self.session_id, request_id=UUID(int=1200),
+            accepted=True, scope="capture_review",
+        )
+        self.service.record_vehicle(
+            "operator-token", self.session_id, request_id=UUID(int=1201),
+            vin="1HGCM82633A004352",
+        )
+        original = b"\x89PNG\r\n\x1a\nsynthetic-png-body"
+        result = self.service.register_artifact(
+            "operator-token", self.session_id, request_id=UUID(int=1202),
+            artifact_id=UUID(int=1203), slot="front",
+            payload_base64=base64.b64encode(original).decode("ascii"),
+            sha256_hex=hashlib.sha256(original).hexdigest(), mime_type="image/png",
+        )
+        self.assertEqual(result["mime_type"], "image/png")
+        self.assertTrue(result["mime_type_signature_verified"])
+        event_payload = self.sessions.conn.appended[-1][2]
+        self.assertEqual(event_payload["mime_type"], "image/png")
+        self.assertTrue(event_payload["mime_type_signature_verified"])
+        readiness = self.service.evidence_readiness("operator-token", self.session_id)
+        self.assertEqual(readiness["registered_artifacts"][0]["mime_type"], "image/png")
+        self.assertTrue(readiness["registered_artifacts"][0]["mime_type_signature_verified"])
+
+    def test_client_mime_hint_cannot_override_original_byte_signature(self):
+        original = b"synthetic-original-image-bytes"
+        with self.assertRaisesRegex(ValueError, "ARTIFACT_MIME_TYPE_MISMATCH"):
+            self.service.register_artifact(
+                "operator-token", self.session_id, request_id=UUID(int=1210),
+                artifact_id=UUID(int=1211), slot="front",
+                payload_base64=base64.b64encode(original).decode("ascii"),
+                sha256_hex=hashlib.sha256(original).hexdigest(), mime_type="image/jpeg",
+            )
+        self.assertEqual(self.byte_store.originals, {})
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,6 +1,8 @@
+> **Current status — 2 December 2026:** OCI remains a selected target, not a completed deployment. The current M1 sequence requires deletion-worker verification, server-enforced consent binding, and witnessed backup/recovery before integrated staging. Follow the [Tangible Execution Charter](../TANGIBLE_EXECUTION_CHARTER_2026-12-02.md) and [Execution Status](../EXECUTION_STATUS.md); this runbook is deployment procedure/reference only.
+
 # OCI Integrated Staging Runbook
 
-**Priority note (2026-11-23):** This runbook remains the technical reference for a later staging phase. Current engineering focus is forensic substantiation M1–M8; OCI deployment is not the active next task. No deployment or operational acceptance is claimed. See [current handoff](../THREAD_HANDOFF_2026-11-23.md).
+**Status note (2026-11-27):** This runbook is a technical reference; integrated staging has not been deployed or accepted. Current priorities and verified repository state are in [Execution Handoff](../EXECUTION_HANDOFF.md) and [Execution Status](../EXECUTION_STATUS.md).
 
 
 **Target:** Oracle Cloud Infrastructure, region `us-chicago-1`  

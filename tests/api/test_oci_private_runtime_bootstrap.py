@@ -4,12 +4,24 @@ ROOT=Path(__file__).resolve().parents[2]
 def test_bootstrap_credentials_and_permissions(tmp_path):
  s=ROOT/"scripts/oci_staging_runtime_bootstrap.py"; out=tmp_path/"runtime"
  result=subprocess.run(["python3",str(s),"--dir",str(out)],check=True,capture_output=True,text=True)
- for n in ("runtime.env","postgres-init.sql","seed-tenant.sql","operator-tokens.txt"): assert (out/n).stat().st_mode&0o777==0o600
+ for n in ("runtime.env","postgres-init.sql","seed-tenant.sql","operator-tokens.txt","deletion-worker.env"): assert (out/n).stat().st_mode&0o777==0o600
  runtime_env=(out/"runtime.env").read_text()
  for name in ("SQUARE_ENVIRONMENT","SQUARE_SANDBOX_ACCESS_TOKEN","SQUARE_SANDBOX_LOCATION_ID","SQUARE_SANDBOX_WEBHOOK_SIGNATURE_KEY","SQUARE_SANDBOX_WEBHOOK_URL"):
   assert f"export {name}=" in runtime_env
   assert f"export {name}=''" in runtime_env
  assert (out/"capture-runtime.json").stat().st_mode&0o777==0o640
+ worker_env=(out/"deletion-worker.env").read_text()
+ worker_password=(out/"postgres-init.sql").read_text().split("CREATE ROLE c2c_deletion_worker LOGIN INHERIT PASSWORD '",1)[1].split("'",1)[0]
+ assert worker_password and worker_password in worker_env
+ assert worker_password not in result.stdout
+ assert worker_password not in (out/"runtime.env").read_text()
+ assert worker_password not in (out/"capture-runtime.json").read_text()
+ assert worker_password not in (out/"operator-tokens.txt").read_text()
+ assert "C2C_DELETION_WORKER_DATABASE_URL=" in worker_env
+ assert "C2C_DELETION_WORKER_TENANT_ID=" in worker_env
+ assert "C2C_ARTIFACT_STORAGE_ROOT=/var/lib/claim2car/evidence" in worker_env
+ assert "C2C_DELETION_WORKER_DATABASE_URL" not in (out/"runtime.env").read_text()
+ assert "faos_deletion_worker" not in (out/"capture-runtime.json").read_text()
  c=json.loads((out/"capture-runtime.json").read_text()); assert len(c["credentials"])==3
  assert {x["actor_role"] for x in c["credentials"]}=={"owner","operator","reviewer"}
  assert len({x["token_sha256"] for x in c["credentials"]})==3 and all("token" not in x for x in c["credentials"])
@@ -18,6 +30,14 @@ def test_bootstrap_credentials_and_permissions(tmp_path):
  assert tokens[0].startswith("SYNTHETIC STAGING ONLY.")
  token_by_role={line.split(": ",1)[0]:line.split(": ",1)[1] for line in tokens[1:]}
  assert set(token_by_role)=={"owner","operator","reviewer"}
+ assert set(c["dsn_by_role"])=={"c2c_app"}
+ assert {record["database_role"] for record in c["credentials"]}=={"c2c_app"}
+ assert "APP_DATABASE_URL=postgresql://c2c_app:" in runtime_env
+ from app.capture_api import load_runtime
+ runtime=load_runtime(configuration_json=json.dumps(c))
+ for record in c["credentials"]:
+  token=token_by_role[record["actor_role"]]
+  assert runtime.resolver.resolve("Bearer "+token).database_role=="c2c_app"
  assert all(len(token)>=40 for token in token_by_role.values())
  import hashlib,time
  for credential in c["credentials"]:
@@ -62,6 +82,15 @@ def test_generated_database_init_is_single_connect_and_postgis(tmp_path):
     assert sql.count("\\connect claim2car")==1
     assert next(line for line in sql.splitlines() if "connect claim2car" in line)=="\\connect claim2car"
     assert "CREATE EXTENSION IF NOT EXISTS postgis" in sql
+    assert "CREATE ROLE faos_app NOLOGIN" in sql
+    assert "CREATE ROLE c2c_app LOGIN INHERIT" in sql
+    assert "GRANT faos_app TO c2c_app" in sql
+    assert "CREATE ROLE faos_deletion_worker NOLOGIN" in sql
+    assert "CREATE ROLE c2c_deletion_worker LOGIN INHERIT" in sql
+    assert "GRANT faos_deletion_worker TO c2c_deletion_worker" in sql
+    seed=(out/"seed-tenant.sql").read_text()
+    assert "role_name='c2c_app'" in seed
+    assert "role_name='c2c_deletion_worker'" in seed
 
 def test_deploy_script_shell_syntax_and_expanded_variables():
     script=ROOT/"scripts/oci_staging_runtime_deploy.sh"
@@ -112,16 +141,16 @@ def test_runtime_deploy_requires_digest_pinned_database_and_distinct_mounts():
     assert "Existing PostgreSQL container image differs from requested digest" in d
 
 
-def test_synthetic_live_staging_acceptance_harness_is_16_slot_and_guarded():
+def test_synthetic_live_staging_acceptance_harness_is_12_slot_and_guarded():
     script=ROOT/"scripts/oci_staging_capture_acceptance.py"
     subprocess.run(["python3","-m","py_compile",str(script)],check=True)
     result=subprocess.run(["python3",str(script),"--help"],capture_output=True,text=True,check=True)
     assert "--confirm-synthetic" in result.stdout
     source=script.read_text()
-    from app.capture_protocols import resolve_capture_protocol
-    assert source.count('"00_front_exterior"')==1
-    slots=resolve_capture_protocol().slots
-    assert len(slots)==16
+    from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL, resolve_capture_protocol
+    assert source.count('"vin_ocr"')==1
+    slots=resolve_capture_protocol(DEFAULT_CAPTURE_PROTOCOL).slots
+    assert len(slots)==12
     assert all(f'"{slot}"' in source for slot in slots)
     assert all(part in source for part in ('\"podman\"', '\"restart\"', '\"claim2car-app\"'))
     assert "EVIDENCE_ARTIFACT_CONFLICT" in source

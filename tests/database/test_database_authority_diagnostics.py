@@ -1,4 +1,6 @@
-"""Regression tests for strict 0017-0029 inventory and DB-01/DB-02 acceptance diagnostics."""
+"""Regression tests for strict 0017-0033 inventory and DB-01/DB-02 acceptance diagnostics."""
+"""Regression tests for strict 0017-0035 inventory and DB-01/DB-02 acceptance diagnostics."""
+"""Regression tests for strict 0017-0036 inventory and DB-01/DB-02 acceptance diagnostics."""
 import unittest
 
 from scripts.database_authority_diagnostics import validate_authority_migration_inventory
@@ -24,6 +26,14 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
             '0027_capture_protocol_16_v2.sql',
             '0028_persistent_event_hash_chain.sql',
             '0029_manifest_root_chain_context_binding.sql',
+            '0030_runtime_manifest_registration.sql',
+            '0031_faos_v2_manifest_root_protocol.sql',
+            '0032_original_artifact_deletion_outbox.sql',
+            '0033_damage_assessment_reports_and_derived_deletion.sql',
+            '0033_damage_assessment_report_and_deletion.sql',
+            '0034_gavel_12_v1_default.sql',
+            '0035_consent_withdrawal_queue_ack.sql',
+            '0036_consent_deletion_worker.sql',
         ]))
 
     def test_requires_event_contract_parity_migration(self):
@@ -60,7 +70,14 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
                 '0024_audited_capture_exceptions_pause_resume.sql',
                 '0025_square_sandbox_payment_intents.sql','0026_square_sandbox_webhook_reconciliation.sql',
                 '0027_capture_protocol_16_v2.sql','0028_persistent_event_hash_chain.sql',
-                '0029_manifest_root_chain_context_binding.sql',
+                '0029_manifest_root_chain_context_binding.sql','0030_runtime_manifest_registration.sql',
+                '0031_faos_v2_manifest_root_protocol.sql',
+                '0032_original_artifact_deletion_outbox.sql',
+            '0033_damage_assessment_reports_and_derived_deletion.sql',
+                '0033_damage_assessment_report_and_deletion.sql',
+                '0034_gavel_12_v1_default.sql',
+            '0035_consent_withdrawal_queue_ack.sql',
+                '0036_consent_deletion_worker.sql',
             ]))
 
     def test_rejects_duplicate_authority_migration_names(self):
@@ -74,7 +91,9 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
                 '0021_collision_claim_link.sql',
             ]))
 
-    def test_db01_accepts_the_29_migration_synthetic_environment(self):
+    def test_db01_accepts_the_33_migration_synthetic_environment(self):
+    def test_db01_accepts_the_35_migration_synthetic_environment(self):
+    def test_db01_accepts_the_36_migration_synthetic_environment(self):
         names = [f'{number:04d}_' + suffix for number, suffix in enumerate((
             'tenant_registry.sql', 'event_journal.sql', 'completion_lock.sql',
             'manifest_roots.sql', 'completion_receipts.sql',
@@ -84,7 +103,13 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
             'claim_case_retry_without_update_lock.sql', 'claim_case_capture_session.sql',
             'claim_case_incident_intake.sql', 'incident_event_kinds.sql',
             'claim_case_incident_read_boundary.sql', 'event_contract_parity.sql',
-            'capture_protocol_session_binding.sql', 'manifest_root_protocol_binding.sql', 'collision_lifecycle_record.sql', 'collision_claim_link.sql', 'collision_vehicle_capture_link.sql', 'consented_vehicle_profile.sql', 'audited_capture_exceptions_pause_resume.sql', 'square_sandbox_payment_intents.sql', 'square_sandbox_webhook_reconciliation.sql', 'capture_protocol_16_v2.sql', 'persistent_event_hash_chain.sql', 'manifest_root_chain_context_binding.sql',
+            'capture_protocol_session_binding.sql', 'manifest_root_protocol_binding.sql', 'collision_lifecycle_record.sql', 'collision_claim_link.sql', 'collision_vehicle_capture_link.sql', 'consented_vehicle_profile.sql', 'audited_capture_exceptions_pause_resume.sql', 'square_sandbox_payment_intents.sql', 'square_sandbox_webhook_reconciliation.sql', 'capture_protocol_16_v2.sql', 'persistent_event_hash_chain.sql', 'manifest_root_chain_context_binding.sql', 'runtime_manifest_registration.sql', 'faos_v2_manifest_root_protocol.sql',
+            'original_artifact_deletion_outbox.sql', 'damage_assessment_reports_and_derived_deletion.sql',
+            'original_artifact_deletion_outbox.sql',
+            'damage_assessment_report_and_deletion.sql',
+            'gavel_12_v1_default.sql',
+            'consent_withdrawal_queue_ack.sql',
+            'consent_deletion_worker.sql',
         ), start=1)]
         selectors = (
             'test_candidate_manifest.CandidateManifestTests.test_unchanged_candidate_compares',
@@ -119,7 +144,9 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
         })
         self.assertEqual(result['status'], 'PASS', result['failed_sql_checks'])
 
-    def test_db02_accepts_the_complete_29_migration_inventory(self):
+    def test_db02_accepts_the_complete_33_migration_inventory(self):
+    def test_db02_accepts_the_complete_35_migration_inventory(self):
+    def test_db02_accepts_the_complete_36_migration_inventory(self):
         names = [
             '0001_tenant_registry.sql', '0002_event_journal.sql',
             '0003_completion_lock.sql', '0004_manifest_roots.sql',
@@ -140,6 +167,14 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
             '0026_square_sandbox_webhook_reconciliation.sql',
             '0027_capture_protocol_16_v2.sql',
             '0028_persistent_event_hash_chain.sql', '0029_manifest_root_chain_context_binding.sql',
+            '0030_runtime_manifest_registration.sql',
+            '0031_faos_v2_manifest_root_protocol.sql',
+            '0032_original_artifact_deletion_outbox.sql',
+            '0033_damage_assessment_reports_and_derived_deletion.sql',
+            '0033_damage_assessment_report_and_deletion.sql',
+            '0034_gavel_12_v1_default.sql',
+            '0035_consent_withdrawal_queue_ack.sql',
+            '0036_consent_deletion_worker.sql',
         ]
         selectors = (
             'test_migration_plan.MigrationPlanTests.test_order',
@@ -174,6 +209,18 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
                 '0027_capture_protocol_16_v2.sql','0028_persistent_event_hash_chain.sql',
             ]))
 
+    def test_requires_runtime_manifest_registration_migration(self):
+        with self.assertRaisesRegex(AssertionError, 'RUNTIME_MANIFEST_REGISTRATION_MIGRATION_REQUIRED'):
+            validate_authority_migration_inventory(self.inventory([
+                '0017_event_contract_parity.sql','0018_capture_protocol_session_binding.sql',
+                '0019_manifest_root_protocol_binding.sql','0020_collision_lifecycle_record.sql',
+                '0021_collision_claim_link.sql','0022_collision_vehicle_capture_link.sql',
+                '0023_consented_vehicle_profile.sql','0024_audited_capture_exceptions_pause_resume.sql',
+                '0025_square_sandbox_payment_intents.sql','0026_square_sandbox_webhook_reconciliation.sql',
+                '0027_capture_protocol_16_v2.sql','0028_persistent_event_hash_chain.sql',
+                '0029_manifest_root_chain_context_binding.sql',
+            ]))
+
     def test_rejects_0029_before_0028(self):
         with self.assertRaisesRegex(AssertionError, 'AUTHORITY_MIGRATION_ORDER_INVALID'):
             validate_authority_migration_inventory(self.inventory([
@@ -183,11 +230,22 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
                 '0023_consented_vehicle_profile.sql','0024_audited_capture_exceptions_pause_resume.sql',
                 '0025_square_sandbox_payment_intents.sql','0026_square_sandbox_webhook_reconciliation.sql',
                 '0027_capture_protocol_16_v2.sql','0029_manifest_root_chain_context_binding.sql',
-                '0028_persistent_event_hash_chain.sql',
+                '0028_persistent_event_hash_chain.sql','0030_runtime_manifest_registration.sql',
+                '0031_faos_v2_manifest_root_protocol.sql',
+                '0032_original_artifact_deletion_outbox.sql',
+            '0033_damage_assessment_reports_and_derived_deletion.sql',
             ]))
 
-    def test_rejects_unreviewed_migration_after_0029(self):
-        with self.assertRaisesRegex(AssertionError, 'UNEXPECTED_AUTHORITY_MIGRATION_AFTER_0029'):
+    def test_rejects_unreviewed_migration_after_0033(self):
+        with self.assertRaisesRegex(AssertionError, 'UNEXPECTED_AUTHORITY_MIGRATION_AFTER_0033'):
+                '0033_damage_assessment_report_and_deletion.sql',
+                '0034_gavel_12_v1_default.sql',
+            '0035_consent_withdrawal_queue_ack.sql',
+                '0036_consent_deletion_worker.sql',
+            ]))
+
+    def test_rejects_unreviewed_migration_after_0036(self):
+        with self.assertRaisesRegex(AssertionError, 'UNEXPECTED_AUTHORITY_MIGRATION_AFTER_0036'):
             validate_authority_migration_inventory(self.inventory([
                 '0017_event_contract_parity.sql',
                 '0018_capture_protocol_session_binding.sql',
@@ -202,7 +260,16 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
                 '0027_capture_protocol_16_v2.sql',
                 '0028_persistent_event_hash_chain.sql',
                 '0029_manifest_root_chain_context_binding.sql',
-                '0030_unreviewed.sql',
+                '0030_runtime_manifest_registration.sql',
+                '0031_faos_v2_manifest_root_protocol.sql',
+                '0032_original_artifact_deletion_outbox.sql',
+            '0033_damage_assessment_reports_and_derived_deletion.sql',
+                '0034_unreviewed.sql',
+                '0033_damage_assessment_report_and_deletion.sql',
+                '0034_gavel_12_v1_default.sql',
+            '0035_consent_withdrawal_queue_ack.sql',
+                '0036_consent_deletion_worker.sql',
+                '0037_unreviewed.sql',
             ]))
 
 
