@@ -65,19 +65,28 @@ The founder's current decisions are recorded in [Founder Decision Register — 1
 
 ## 6. Milestone Discipline
 
-Work follows the founder-supplied Master Pilot Execution Plan v1.1 and the five-slice execution rhythm. Each slice must be end-to-end complete with code, migrations where required, unit and integration tests, documentation, and exact-revision verification before the next dependent slice begins. Commercial capabilities remain separate from Gavel M1 and are implemented behind their actual operational, legal, privacy, and security gates.
+The active milestone and execution order are governed by the [Tangible Execution Charter](TANGIBLE_EXECUTION_CHARTER_2026-12-02.md): Gavel M1 Recovery & Field Qualification. Its ordered sequence is deletion worker, server-enforced consent/disclosure binding, backup/recovery, UI consolidation, M5 iPad qualification, guarded OCI staging, and controlled M1 acceptance. The broader five-slice plan remains product scope/reference, not a reason to bypass this sequence.
+
+### Evidence-first / no-vaporware rule
+
+Claim2Car is an implementation-first product effort. No mockup, placeholder, stub, proposal, architecture diagram, synthetic demo, green CI badge, un-deployed deployment script, or documentation update alone counts as delivered product functionality. Every progress claim must name the exact repository/branch/commit, changed behavior, exact-head tests and artifacts, failures/limitations, and deployment/field/acceptance status separately. Tests support product delivery; they are not the deliverable by themselves.
+
+Use the status vocabulary in the Tangible Execution Charter. Never promote IMPLEMENTED to TESTED, TESTED to DEPLOYED, DEPLOYED to FIELD-QUALIFIED, or any of those to ACCEPTED without evidence for that transition. NOT RUN is not PASS. Synthetic verification is not field acceptance. M1 remains NOT ACCEPTED until every applicable gate has retained evidence in its required environment.
+
+Preserve originals, tenant isolation, server-enforced consent, human accountability, and fail-closed behavior. Do not claim authenticity, fault, severity, safety, global erasure, LiDAR measurement, or autonomous adjudication beyond what has actually been implemented and validated.
 
 ## 7. Document Hierarchy
 
-1. Founder Decision Register — 1 December 2026 (binding owner decisions)  
-2. Founder-supplied Master Pilot Execution Plan v1.1 (current pilot sequence)  
-3. This GOVERNANCE.md  
-4. `LEGAL_REVIEW.md`  
-5. `SPEC_DECISIONS.md`  
-6. Acceptance matrix and versioned technical contracts  
-7. Code and tests
+1. Founder Decision Register — binding product, commercial, device, and protocol decisions.
+2. [Tangible Execution Charter](TANGIBLE_EXECUTION_CHARTER_2026-12-02.md) — active execution order, evidence standard, and continuity handoff.
+3. This GOVERNANCE.md — governance, authority, and change control.
+4. `LEGAL_REVIEW.md` — publication and legal-claim controls.
+5. `SPEC_DECISIONS.md` and versioned technical contracts — recorded technical decisions and requirements.
+6. [Execution Status](EXECUTION_STATUS.md) and acceptance matrix — current verified state and gate evidence.
+7. Architecture, deployment, security, operations, and forensic specifications — requirements and methods, not proof of implementation.
+8. Historical audits, dated plans, progress snapshots, and old handoffs — preserved traceability; not active instructions.
 
-Any conflict is resolved in favor of the higher document.
+Any conflict is resolved in favor of the higher document. The charter supersedes older execution ordering and handoff instructions; it does not silently change founder product decisions.
 
 ## 8. Change Control
 

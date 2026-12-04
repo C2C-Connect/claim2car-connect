@@ -1,3 +1,5 @@
+> **Historical branch-audit record:** This document preserves findings from the dated source/branch inspection below. It is not the current commercial decision register or current implementation status. Binding commercial terms are in [Founder Decision Register](FOUNDER_DECISIONS_2026-12-01.md); current execution and proof requirements are in the [Tangible Execution Charter](TANGIBLE_EXECUTION_CHARTER_2026-12-02.md) and [Execution Status](EXECUTION_STATUS.md). Historical branch findings must not be treated as active code or deployed behavior.
+
 # Slice 1 — Compensation and Branch Evidence Audit
 
 **Document ID:** C2C-S1-COMP-AUDIT-001  

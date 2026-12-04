@@ -22,6 +22,7 @@ import psycopg
 from app.artifact_storage import (
     ArtifactIntegrityError, ArtifactKey, ArtifactNotFound, ArtifactStorageUnavailable, OriginalByteStore,
 )
+from app.domain_events import canonical_event_payload
 from app.evidence_manifest import ManifestEntry, build_manifest
 from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL, require_implemented_protocol
 from app.vin_guard import validate_vin
@@ -610,29 +611,30 @@ class CaptureEvidenceService:
         }
 
     def _process_pending_original_deletions(self, authorization, session_id):
-        """Attempt queued original deletions outside the consent transaction.
+        """Claim and attempt owner-scoped deletions with a lease.
 
-        The database records intent in the consent transaction and records each
-        idempotent storage outcome afterward. A crash between them leaves a
-        pending row for the same owner to retry.
+        Each database phase uses its own authorized transaction. Original-byte
+        storage I/O happens only after the claim transaction has committed and
+        before a fresh completion transaction begins.
         """
+        deleted = 0
+        first_failure = None
+
         with self.sessions._authorized(authorization) as (conn, actor):
             if actor.actor_role != "owner":
                 raise CaptureAuthorizationError("OWNER_IDENTITY_REQUIRED")
             jobs = conn.execute(
-                "SELECT artifact_id,attempt_count "
-                "FROM faos.pending_original_artifact_deletions(%s::uuid,%s::text,%s::text)",
-                (actor.tenant_id, session_id, actor.actor_id),
+                "SELECT artifact_id,attempt_count,lease_token "
+                "FROM faos.claim_original_artifact_deletions_for_owner("
+                "%s::uuid,%s::text,%s::text,%s::integer,%s::integer)",
+                (actor.tenant_id, session_id, actor.actor_id, 100, 180),
             ).fetchall() or []
 
-        outcomes = []
-        deleted = 0
-        pending = 0
-        first_failure = None
-        for artifact_id, _attempt_count in jobs:
+        for artifact_id, attempt_count, lease_token in jobs:
+            artifact_id = str(artifact_id)
             try:
                 removed = self.byte_store.delete(
-                    ArtifactKey(actor.tenant_id, UUID(session_id), UUID(str(artifact_id)))
+                    ArtifactKey(actor.tenant_id, UUID(session_id), UUID(artifact_id))
                 )
                 outcome = "DELETED" if removed else "ALREADY_ABSENT"
                 error_code = None
@@ -646,23 +648,90 @@ class CaptureEvidenceService:
                 )
                 if first_failure is None:
                     first_failure = error
-            outcomes.append((str(artifact_id), outcome, error_code))
 
-        with self.sessions._authorized(authorization) as (conn, actor):
-            if actor.actor_role != "owner":
-                raise CaptureAuthorizationError("OWNER_IDENTITY_REQUIRED")
-            for artifact_id, outcome, error_code in outcomes:
+            with self.sessions._authorized(authorization) as (conn, completion_actor):
+                if completion_actor.actor_role != "owner" or completion_actor.actor_id != actor.actor_id:
+                    raise CaptureAuthorizationError("CONSENT_OWNER_REQUIRED")
                 result = conn.execute(
-                    "SELECT faos.record_original_artifact_deletion_attempt("
-                    "%s::uuid,%s::text,%s::uuid,%s::text,%s::text,%s::text)",
-                    (actor.tenant_id, session_id, artifact_id, actor.actor_id, outcome, error_code),
+                    "SELECT status,next_attempt_at,attention_required "
+                    "FROM faos.complete_original_artifact_deletion_attempt("
+                    "%s::uuid,%s::text,%s::uuid,%s::uuid,%s::text,%s::text)",
+                    (completion_actor.tenant_id, session_id, artifact_id, lease_token, outcome, error_code),
                 ).fetchone()
-                status = result[0] if result is not None else outcome
-                pending += int(status == "PENDING")
+                if result is None:
+                    raise RuntimeError("DELETION_COMPLETION_RESULT_MISSING")
+                status, next_attempt_at, attention_required = result
+                attempt_payload = {
+                    "artifact_id": artifact_id,
+                    "attempt_count": int(attempt_count),
+                    "error_code": error_code,
+                    "execution_mode": "OWNER_RETRY",
+                    "outcome": outcome,
+                }
+                conn.execute(
+                    "SELECT faos.append_consent_deletion_event("
+                    "%s::uuid,%s::text,%s::text,%s::text,%s::text,%s::text)",
+                    (completion_actor.tenant_id, session_id,
+                     f"consent-deletion-attempt:{artifact_id}:{attempt_count}",
+                     "CONSENT_ARTIFACT_DELETION_ATTEMPT_RECORDED",
+                     "consent withdrawal artifact deletion attempt recorded",
+                     canonical_event_payload(attempt_payload)),
+                )
+                if status in ("DELETED", "ALREADY_ABSENT"):
+                    result_payload = {
+                        "artifact_id": artifact_id,
+                        "attempt_count": int(attempt_count),
+                        "status": status,
+                    }
+                    event_id = f"consent-deletion-completed:{artifact_id}"
+                    event_kind = "CONSENT_ARTIFACT_DELETION_COMPLETED"
+                    reason = "consent withdrawal artifact deletion completed"
+                else:
+                    result_payload = {
+                        "artifact_id": artifact_id,
+                        "attempt_count": int(attempt_count),
+                        "error_code": error_code,
+                        "next_attempt_at": next_attempt_at.isoformat() if next_attempt_at else None,
+                    }
+                    event_id = f"consent-deletion-retry:{artifact_id}:{attempt_count}"
+                    event_kind = "CONSENT_ARTIFACT_DELETION_RETRY_SCHEDULED"
+                    reason = "consent withdrawal artifact deletion retry scheduled"
+                conn.execute(
+                    "SELECT faos.append_consent_deletion_event("
+                    "%s::uuid,%s::text,%s::text,%s::text,%s::text,%s::text)",
+                    (completion_actor.tenant_id, session_id, event_id, event_kind, reason,
+                     canonical_event_payload(result_payload)),
+                )
+                if attention_required:
+                    attention_payload = {
+                        "artifact_id": artifact_id,
+                        "attempt_count": int(attempt_count),
+                        "error_code": error_code,
+                    }
+                    conn.execute(
+                        "SELECT faos.append_consent_deletion_event("
+                        "%s::uuid,%s::text,%s::text,%s::text,%s::text,%s::text)",
+                        (completion_actor.tenant_id, session_id,
+                         f"consent-deletion-attention:{artifact_id}",
+                         "CONSENT_ARTIFACT_DELETION_ATTENTION_REQUIRED",
+                         "consent withdrawal artifact deletion requires operator attention",
+                         canonical_event_payload(attention_payload)),
+                    )
+
+        with self.sessions._authorized(authorization) as (conn, final_actor):
+            if final_actor.actor_role != "owner" or final_actor.actor_id != actor.actor_id:
+                raise CaptureAuthorizationError("CONSENT_OWNER_REQUIRED")
+            remaining = conn.execute(
+                "SELECT artifact_id FROM faos.pending_original_artifact_deletions("
+                "%s::uuid,%s::text,%s::text)",
+                (final_actor.tenant_id, session_id, final_actor.actor_id),
+            ).fetchall() or []
+
+        pending = len(remaining)
         if first_failure is not None or pending:
             raise OriginalArtifactDeletionPending(
                 first_failure or "ORIGINAL_ARTIFACT_DELETION_PENDING"
-            ) from None
+            ) from first_failure
         return deleted, pending
 
     def _process_pending_derived_artifact_deletions(self, authorization, session_id):

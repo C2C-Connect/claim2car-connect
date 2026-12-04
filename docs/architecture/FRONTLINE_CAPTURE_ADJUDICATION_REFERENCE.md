@@ -1,3 +1,5 @@
+> **Current delivery boundary — 2 December 2026:** This is a target workflow/reference architecture, not evidence that every described capability is implemented, deployed, field-qualified, or accepted. Current implementation order and proof requirements are governed by the [Tangible Execution Charter](../TANGIBLE_EXECUTION_CHARTER_2026-12-02.md) and [Execution Status](../EXECUTION_STATUS.md).
+
 # Frontline Capture and Forensic Adjudication — Reference Architecture
 
 **Status:** Owner-supplied target workflow; engineering reference pending validation  

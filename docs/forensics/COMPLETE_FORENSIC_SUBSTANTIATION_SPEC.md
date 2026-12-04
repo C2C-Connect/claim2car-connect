@@ -1,3 +1,5 @@
+> **Execution status override — 2 December 2026:** This is a technical requirements/specification reference, not the live implementation ledger or current next-task authority. Older PR/SHA inventories, device uncertainty, and checkpoint statements are historical. Current sequence and status are governed by the [Tangible Execution Charter](../TANGIBLE_EXECUTION_CHARTER_2026-12-02.md) and [Execution Status](../EXECUTION_STATUS.md). Requirements described here are not claims of implemented, field-validated, or accepted functionality.
+
 # Governing calibration — refreshed 1 December 2026
 
 > **Authority notice:** This is a design/reference document, not the live implementation-status ledger. Current implementation status, owner decisions and acceptance gates are governed by [Execution Status](../EXECUTION_STATUS.md), [Release Gate Crosswalk](../acceptance/RELEASE_GATE_CROSSWALK.md) and [Founder Decision Register](../FOUNDER_DECISIONS_2026-12-01.md). Dated checkpoints and “next task” statements below are historical unless reaffirmed in those current records.

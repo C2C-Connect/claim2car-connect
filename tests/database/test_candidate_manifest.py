@@ -1,5 +1,8 @@
 """Filesystem-only candidate guard tests; not migration execution evidence."""
 import hashlib
+import json
+import subprocess
+import sys
 from pathlib import Path
 import tempfile
 import unittest
@@ -62,6 +65,28 @@ class CandidateManifestTests(unittest.TestCase):
         directory.symlink_to(moved, target_is_directory=True)
         with self.assertRaisesRegex(ValueError, '^INVALID_CANDIDATE_PATH:migrations$'):
             snapshot()
+    def test_cli_capture_includes_worker_and_oci_bootstrap_evidence(self):
+        root = Path(__file__).resolve().parents[2]
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / "candidate.json"
+            subprocess.run(
+                [sys.executable, str(root / "scripts/candidate_manifest.py"), "capture", str(output)],
+                cwd=root,
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            manifest = json.loads(output.read_text(encoding="utf-8"))
+        paths = {row["path"] for row in manifest["files"]}
+        self.assertTrue({
+            "authority_migrations/0036_consent_deletion_worker.sql",
+            "app/consent_deletion_worker.py",
+            "tests/database/test_consent_deletion_worker_integration.py",
+            "scripts/oci_staging_runtime_bootstrap.py",
+            "tests/api/test_oci_private_runtime_bootstrap.py",
+            "docs/runbooks/CONSENT_DELETION_WORKER.md",
+        }.issubset(paths))
+
     def test_rows_sorted_and_unique(self):
         self.migration().write_text('SELECT 3;')
         result = snapshot()
