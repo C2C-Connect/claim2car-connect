@@ -1,4 +1,4 @@
-/** TypeScript mirror of app/evidence_substantiation.py (contract 1.1.0).
+/** TypeScript mirror of app/evidence_substantiation.py (contract 1.2.0).
  * Raw media bytes are stored as immutable artifacts, never embedded in this JSON envelope.
  * This file is a compile-time contract; server Pydantic validation remains authoritative.
  */
@@ -106,6 +106,7 @@ export interface DecisionRecord {
   reason_codes: string[];
   decided_by: string;
   decided_at_utc: UtcTimestamp;
+  time_source: "DEVICE_CLOCK" | "SERVER_RECEIPT" | "GPS_TIME" | "EXTERNAL_TRUSTED_TIME";
 }
 
 export interface CustodyAttestation {
@@ -140,7 +141,7 @@ export interface CaptureSlotRecord {
 }
 
 export interface EvidenceSubstantiationContractV1 {
-  contract_version: "1.1.0";
+  contract_version: "1.2.0";
   session_id: UUID;
   capture_protocol_version: "claims2car-12-v1";
   capture_slots: CaptureSlotRecord[];

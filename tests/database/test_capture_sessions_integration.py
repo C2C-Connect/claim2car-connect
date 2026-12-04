@@ -170,6 +170,7 @@ class CaptureSessionIntegration(unittest.TestCase):
             from backend.app.reports.damage_assessment import DAMAGE_BOX_DISCLOSURE
             carrier = {
                 "schema_version": "damage-assessment-carrier-v1",
+                "currency": "USD",
                 "session_id": case.capture_session_id,
                 "capture_protocol_version": report_details["capture_protocol_version"],
                 "manifest_digest": report_details["manifest_digest"],

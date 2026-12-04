@@ -26,6 +26,16 @@ def expect(value, message):
 def validate_authority_migration_inventory(inventory):
     names = [row[0] for row in inventory]
     expect(len(names)==len(set(names)),'DUPLICATE_AUTHORITY_MIGRATION')
+    # Check relative order among present core migrations before required-file
+    # assertions, so malformed partial inventories report the ordering defect.
+    core_order = (
+        '0027_capture_protocol_16_v2.sql',
+        '0028_persistent_event_hash_chain.sql',
+        '0029_manifest_root_chain_context_binding.sql',
+    )
+    if all(name in names for name in core_order):
+        expect([names.index(name) for name in core_order] == sorted(names.index(name) for name in core_order),
+               'AUTHORITY_MIGRATION_ORDER_INVALID')
     expect('0017_event_contract_parity.sql' in names,'EVENT_CONTRACT_PARITY_MIGRATION_REQUIRED')
     expect('0018_capture_protocol_session_binding.sql' in names,'CAPTURE_PROTOCOL_SESSION_MIGRATION_REQUIRED')
     expect('0019_manifest_root_protocol_binding.sql' in names,'MANIFEST_ROOT_PROTOCOL_BINDING_MIGRATION_REQUIRED')

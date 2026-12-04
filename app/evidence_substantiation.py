@@ -38,6 +38,8 @@ class ArtifactReference(ContractModel):
             raise ValueError("ORIGINAL_MUST_NOT_HAVE_TRANSFORMATION")
         if role == "DERIVATIVE" and (parent is None or not transform):
             raise ValueError("DERIVATIVE_REQUIRES_PARENT_AND_TRANSFORMATION")
+        if role == "DERIVATIVE" and parent == values.get("artifact_id"):
+            raise ValueError("DERIVATIVE_PARENT_CANNOT_BE_SELF")
         return values
 
 
@@ -128,7 +130,7 @@ class Uncertainty(ContractModel):
             raise ValueError("STANDARD_UNCERTAINTY_REQUIRES_ONLY_STANDARD_VALUE")
         if kind == "BOUNDED_INTERVAL" and (lower is None or upper is None or lower > upper or standard is not None):
             raise ValueError("INVALID_BOUNDED_INTERVAL")
-        if kind == "QUALITATIVE_LIMITATION" and (not limitation or standard is not None or lower is not None or upper is not None):
+        if kind == "QUALITATIVE_LIMITATION" and (not limitation or standard is not None or lower is not None or upper is not None or values.get("coverage_probability") is not None):
             raise ValueError("QUALITATIVE_LIMITATION_REQUIRED")
         return values
 
@@ -214,8 +216,15 @@ class DecisionRecord(ContractModel):
     input_inference_ids: tuple[UUID, ...] = Field(min_length=1)
     action: Literal["LOW_SEVERITY_TRIAGE", "HIGH_SEVERITY_TRIAGE", "HUMAN_REVIEW", "ABSTAIN", "NO_ACTION"]
     reason_codes: tuple[StrictStr, ...] = Field(min_length=1)
+    time_source: Literal["DEVICE_CLOCK", "SERVER_RECEIPT", "GPS_TIME", "EXTERNAL_TRUSTED_TIME"]
     decided_by: StrictStr = Field(min_length=1, max_length=128)
     decided_at_utc: StrictStr
+
+    @validator("reason_codes")
+    def decision_reason_codes_are_nonempty(cls, value):
+        if any(not item.strip() for item in value):
+            raise ValueError("DECISION_REASON_CODE_MUST_BE_NONEMPTY")
+        return value
 
     @validator("decided_at_utc")
     def require_utc_decision_time(cls, value):
@@ -228,7 +237,7 @@ class CustodyAttestation(ContractModel):
     hash_chain_version: StrictStr = Field(min_length=1, max_length=64)
     manifest_sha256: StrictStr = Field(pattern=SHA256)
     merkle_root_sha256: StrictStr | None = Field(default=None, pattern=SHA256)
-    merkle_tree_version: StrictStr | None = Field(default=None, max_length=64)
+    merkle_tree_version: StrictStr | None = Field(default=None, min_length=1, max_length=64)
     merkle_leaf_count: int | None = Field(default=None, gt=0)
     hash_algorithm: Literal["SHA-256"] = "SHA-256"
     serialization_version: StrictStr = Field(min_length=1, max_length=64)
@@ -275,7 +284,7 @@ class CaptureSlotRecord(ContractModel):
 
 
 class EvidenceSubstantiationContract(ContractModel):
-    contract_version: Literal["1.1.0"]
+    contract_version: Literal["1.2.0"]
     session_id: UUID
     capture_protocol_version: Literal["claims2car-12-v1"]
     capture_slots: tuple[CaptureSlotRecord, ...] = Field(min_length=12, max_length=12)
@@ -315,6 +324,18 @@ class EvidenceSubstantiationContract(ContractModel):
             artifact = acquisition.artifact
             if artifact.role == "DERIVATIVE" and artifact.parent_artifact_id not in artifact_ids:
                 raise ValueError("DERIVATIVE_PARENT_ARTIFACT_NOT_REGISTERED")
+        parent_by_artifact = {
+            item.artifact.artifact_id: item.artifact.parent_artifact_id
+            for item in acquisition_records if item.artifact.role == "DERIVATIVE"
+        }
+        for artifact_id in parent_by_artifact:
+            visited = set()
+            current = artifact_id
+            while current in parent_by_artifact:
+                if current in visited:
+                    raise ValueError("DERIVATIVE_LINEAGE_CYCLE")
+                visited.add(current)
+                current = parent_by_artifact[current]
         for slot in slots:
             if slot.status == "CAPTURED" and slot.artifact_id not in artifact_ids:
                 raise ValueError("CAPTURE_SLOT_REFERENCES_UNKNOWN_ARTIFACT")

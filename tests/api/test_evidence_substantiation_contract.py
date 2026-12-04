@@ -11,7 +11,7 @@ def envelope():
     session_id, acquisition_id, artifact_id = uuid4(), uuid4(), uuid4()
     measurement_id, inference_id = uuid4(), uuid4()
     return {
-        "contract_version": "1.1.0",
+        "contract_version": "1.2.0",
         "session_id": str(session_id),
         "capture_protocol_version": "claims2car-12-v1",
         "capture_slots": [{"slot_id": slot, "status": "SAFETY_EXCEPTION", "reason_code": "NOT_IN_FIXTURE"} for slot in resolve_capture_protocol().slots],
@@ -58,7 +58,7 @@ def envelope():
         "decisions": [{
             "decision_id": str(uuid4()), "input_inference_ids": [str(inference_id)],
             "action": "HUMAN_REVIEW", "reason_codes": ["INSUFFICIENT_TELEMETRY"],
-            "decided_by": "reviewer-1", "decided_at_utc": "2026-11-26T12:05:00Z",
+            "decided_by": "reviewer-1", "decided_at_utc": "2026-11-26T12:05:00Z", "time_source": "SERVER_RECEIPT",
         }],
         "custody": {
             "event_chain_tip_sha256": "b" * 64, "event_chain_tip_sequence": 17,
@@ -78,7 +78,7 @@ class EvidenceSubstantiationContractTests(TestCase):
 
     def test_contract_accepts_distinct_layers_and_explicit_uncertainty(self):
         model = EvidenceSubstantiationContract.model_validate(envelope())
-        self.assertEqual(model.contract_version, "1.1.0")
+        self.assertEqual(model.contract_version, "1.2.0")
         self.assertTrue(model.acquisitions[0].raw_unmodified)
         self.assertTrue(model.quality_assessments[0].advisory_only)
         self.assertEqual(model.measurements[0].uncertainty.kind, "BOUNDED_INTERVAL")
@@ -256,6 +256,53 @@ class EvidenceSubstantiationContractTests(TestCase):
         data["custody"]["storage_claim"] = "CLOUD_WORM_VERIFIED"
         with self.assertRaises(ValidationError):
             EvidenceSubstantiationContract.model_validate(data)
+ 
+    def test_derivative_cannot_reference_itself_as_parent(self):
+        data = envelope()
+        artifact = data["acquisitions"][0]["artifact"]
+        artifact.update({"role": "DERIVATIVE", "parent_artifact_id": artifact["artifact_id"], "transformation_id": "crop-v1"})
+        data["acquisitions"][0]["raw_unmodified"] = False
+        self.assert_contract_error(data, "DERIVATIVE_PARENT_CANNOT_BE_SELF")
+
+    def test_merkle_tree_version_must_not_be_empty(self):
+        data = envelope()
+        data["custody"]["merkle_tree_version"] = ""
+        self.assert_contract_error(data, "string_too_short")
+
+    def test_qualitative_uncertainty_cannot_claim_coverage_probability(self):
+        data = envelope()
+        data["measurements"][0]["uncertainty"] = {
+            "kind": "QUALITATIVE_LIMITATION", "limitation": "visual estimate only",
+            "coverage_probability": 0.95,
+        }
+        self.assert_contract_error(data, "QUALITATIVE_LIMITATION_REQUIRED")
+
+    def test_decision_requires_timestamp_source(self):
+        data = envelope()
+        data["decisions"][0].pop("time_source")
+        self.assert_contract_error(data, "time_source")
+
+    def test_decision_reason_codes_cannot_be_blank(self):
+        data = envelope()
+        data["decisions"][0]["reason_codes"] = ["   "]
+        self.assert_contract_error(data, "DECISION_REASON_CODE_MUST_BE_NONEMPTY")
+
+    def test_derivative_lineage_cycle_is_rejected(self):
+        data = envelope()
+        first = data["acquisitions"][0]
+        second = dict(first)
+        first_artifact = first["artifact"]
+        second_artifact_id = str(uuid4())
+        first_artifact.update({"role": "DERIVATIVE", "parent_artifact_id": second_artifact_id, "transformation_id": "crop-v1"})
+        first["raw_unmodified"] = False
+        second["acquisition_id"] = str(uuid4())
+        second["artifact"] = {
+            **first_artifact, "artifact_id": second_artifact_id,
+            "parent_artifact_id": first_artifact["artifact_id"],
+        }
+        second["raw_unmodified"] = False
+        data["acquisitions"].append(second)
+        self.assert_contract_error(data, "DERIVATIVE_LINEAGE_CYCLE")
 
     def test_image_acquisition_must_explicitly_state_calibration_availability(self):
         data = envelope()
