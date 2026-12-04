@@ -15,6 +15,8 @@ def envelope():
         "session_id": str(session_id),
         "capture_protocol_version": "claims2car-12-v1",
         "capture_slots": [{"slot_id": slot, "status": "SAFETY_EXCEPTION", "reason_code": "NOT_IN_FIXTURE"} for slot in resolve_capture_protocol().slots],
+        "contract_version": "1.0.0",
+        "session_id": str(session_id),
         "acquisitions": [{
             "acquisition_id": str(acquisition_id),
             "artifact": {
@@ -30,6 +32,7 @@ def envelope():
                 "intrinsics_3x3": [1, 0, 0, 0, 1, 0, 0, 0, 1],
                 "distortion_coefficients": [0.01, -0.02], "calibration_source": "device-capture-api",
                 "source_api": "AVFoundation.AVCameraCalibrationData", "calibration_error_px": 0.2,
+                "source_api": "AVCameraCalibrationData", "calibration_error_px": 0.2,
             },
         }],
         "quality_assessments": [{
@@ -66,6 +69,7 @@ def envelope():
             "merkle_root_sha256": "d" * 64, "merkle_tree_version": "faos-merkle-v1",
             "merkle_leaf_count": 16, "hash_algorithm": "SHA-256",
             "serialization_version": "faos-event-v1", "storage_claim": "APPEND_ONLY_EVENT_LEDGER",
+            "serialization_version": "faos-event-v1", "storage_claim": "DURABLE_STORAGE",
             "certification_status": "NOT_CERTIFIED",
         },
     }
@@ -79,6 +83,7 @@ class EvidenceSubstantiationContractTests(TestCase):
     def test_contract_accepts_distinct_layers_and_explicit_uncertainty(self):
         model = EvidenceSubstantiationContract.model_validate(envelope())
         self.assertEqual(model.contract_version, "1.1.0")
+        self.assertEqual(model.contract_version, "1.0.0")
         self.assertTrue(model.acquisitions[0].raw_unmodified)
         self.assertTrue(model.quality_assessments[0].advisory_only)
         self.assertEqual(model.measurements[0].uncertainty.kind, "BOUNDED_INTERVAL")

@@ -1,4 +1,5 @@
 # Evidence Measurement and Substantiation Contract v1.1.0
+# Evidence Measurement and Substantiation Contract v1.0.0
 
 **Executable source:** `app/evidence_substantiation.py`  
 **Frontend type mirror:** `frontend/src/modules/evidence/evidence_substantiation_v1.d.mts`  
@@ -11,6 +12,7 @@ The Pydantic models are the server-side authority. Version 1.1.0 binds every env
 New M1 cases use `claims2car-12-v1` only. Exact slot identifiers/order are imported from `app.capture_protocols.resolve_capture_protocol()` and validated as a complete, unique 12-slot set. Historical 16-point protocols remain read/readback compatibility only. A slot may be `CAPTURED`, `SAFETY_EXCEPTION`, or `NOT_APPLICABLE`; non-captured slots require a reason and captured slots must resolve to an acquired artifact. Operators may pause or abort when roadside conditions are unsafe; the record captures the exception rather than encouraging unsafe completion.
 
 The exact canonical IDs from the existing `contracts/shot-list.json` are `vin_ocr`, `doc_ocr`, `front`, `front_left`, `driver_side`, `rear_left`, `rear`, `rear_right`, `passenger_side`, `front_right`, `interior_front`, and `undercarriage_engine`. The implementation preserves these IDs and their order exactly; it does not rename slots based on descriptive paraphrases. `doc_ocr` remains constrained to the existing approved disclosure/document scope; this contract does not authorize expanded document collection or broader OCR extraction.
+The Pydantic models are the server-side authority. The TypeScript declarations are a compile-time mirror, not a substitute for server validation. Unknown fields are rejected. The contract is additive only through a new version; do not reinterpret a v1.0.0 field in place.
 
 ## Layer contract
 
@@ -18,6 +20,7 @@ The exact canonical IDs from the existing `contracts/shot-list.json` are `vin_oc
 |---|---|---|
 | Acquisition | `AcquisitionRecord` | Original artifact reference, SHA-256, byte length, MIME type, actor/device, UTC capture time and time source. Original bytes are stored separately; an original must be declared unmodified and cannot carry a transformation. |
 | Sensor metadata | `CameraCalibration` + acquisition metadata | Preserve supported camera model, image dimensions, intrinsics, distortion coefficients, calibration source/API and calibration error where actually supplied. Apple capture integration must retain `AVCameraCalibrationData` when the device/API exposes it. Absence is explicit through `camera_calibration: null`, a typed availability status, and non-empty uncertainty flags; never synthesize calibration. Native Capacitor/iOS capture records intrinsics, distortion coefficients and pixel dimensions only when AVFoundation actually supplies `AVCameraCalibrationData`. Browser/web fallback records null with `UNAVAILABLE_BROWSER_SANDBOX` (or the truthful device/API status). LiDAR, IMU and audio payloads are separate original artifacts, not values silently inserted into image metadata. |
+| Sensor metadata | `CameraCalibration` + acquisition metadata | Preserve supported camera model, image dimensions, intrinsics, distortion coefficients, calibration source/API and calibration error where actually supplied. Apple capture integration must retain `AVCameraCalibrationData` when the device/API exposes it. Absence is explicit; never synthesize calibration. LiDAR, IMU and audio payloads are separate original artifacts, not values silently inserted into image metadata. |
 | Acquisition quality | `QualityAssessment` | Store observed metric, method version and versioned threshold policy. Quality results are advisory acquisition checks; they do not rewrite originals or certify measurement accuracy. No universal Laplacian/luminance threshold is declared by this contract. |
 | Measurement | `MeasurementRecord` | Name every source acquisition, method/version, units, coordinate frame and uncertainty representation. Metric claims require calibration/reference inputs and disclosed limitations. A qualitative limitation is valid; fabricated numeric precision is not. |
 | Inference | `InferenceRecord` | Link source acquisitions and measurements; preserve method/model version, proposition, result, assumptions, alternatives, missing inputs, source references and vehicle applicability. A confidence value is rejected unless explicitly marked calibrated. Abstention requires a reason. |
@@ -40,6 +43,9 @@ The exact canonical IDs from the existing `contracts/shot-list.json` are `vin_oc
 M1 operational triage may use only conservative, directly observable signals: reported airbag deployment, reported non-driveable status, and reported/observed rollover. These can raise escalation flags; they do not establish fault, hidden structural damage, repairability, or total-loss status. Missing, conflicting, or ambiguous telemetry routes to human review or abstention. No autonomous total-loss outcome is permitted.
 
 Physics equations, localized stress estimates, velocity/energy calculations, and Shannon deformation-entropy metrics are detached research/shadow telemetry. They must not drive M1 commercial decisions, dispatch, payment, evidence mutation, or case-state transitions.
+
+7. `DURABLE_STORAGE` and `APPEND_ONLY_POLICY` are not claims of physical WORM. Do not claim WORM without separate control verification. This contract does not provide external notarization or legal admissibility.
+8. FRE 902(13)/(14) fields record a certification process; the schema does not certify the system, qualify a person, or establish admissibility.
 
 ## M1 acceptance boundary
 

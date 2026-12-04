@@ -1,4 +1,5 @@
 /** TypeScript mirror of app/evidence_substantiation.py (contract 1.1.0).
+/** TypeScript mirror of app/evidence_substantiation.py (contract 1.0.0).
  * Raw media bytes are stored as immutable artifacts, never embedded in this JSON envelope.
  * This file is a compile-time contract; server Pydantic validation remains authoritative.
  */
@@ -119,6 +120,9 @@ export interface CustodyAttestation {
   serialization_version: string;
   /** Application-level ledger only; cloud WORM is verified separately by infrastructure controls. */
   storage_claim: "APPEND_ONLY_EVENT_LEDGER";
+  /** WORM_VERIFIED is allowed only after independent storage-control verification. */
+  storage_claim: "DURABLE_STORAGE" | "APPEND_ONLY_POLICY";
+  immutability_verification_ref?: string | null;
   certification_status: "NOT_CERTIFIED" | "PENDING_QUALIFIED_CERTIFIER" | "CERTIFIED_BY_QUALIFIED_PERSON";
   certification_basis?: "FRE_902_13" | "FRE_902_14" | null;
   certifier_identity?: string | null;
@@ -140,6 +144,9 @@ export interface EvidenceSubstantiationContractV1 {
   session_id: UUID;
   capture_protocol_version: "claims2car-12-v1";
   capture_slots: CaptureSlotRecord[];
+export interface EvidenceSubstantiationContractV1 {
+  contract_version: "1.0.0";
+  session_id: UUID;
   acquisitions: AcquisitionRecord[];
   quality_assessments: QualityAssessment[];
   measurements: MeasurementRecord[];
