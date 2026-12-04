@@ -221,7 +221,7 @@ class CaptureSessionIntegration(unittest.TestCase):
                 request_id=report_request, pdf_bytes=report_bytes,
                 report_sha256=report_sha, report_json_bytes=report_json_bytes,
                 report_json_sha256=report_json_sha, report_revision=1,
-                finding_ids=["D-001"], estimate_total_cents=18750,
+                finding_ids=["D-001"], estimate_total_cents=0,
                 request_payload_sha256=request_digest,
             )
             self.assertTrue(retry["replayed"])

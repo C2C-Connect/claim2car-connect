@@ -1,67 +1,48 @@
-# Evidence Measurement and Substantiation Contract v1.1.0
-# Evidence Measurement and Substantiation Contract v1.0.0
+# Evidence Measurement and Substantiation Contract v1.2.0
 
-**Executable source:** `app/evidence_substantiation.py`  
-**Frontend type mirror:** `frontend/src/modules/evidence/evidence_substantiation_v1.d.mts`  
-**Executable invariants:** `tests/api/test_evidence_substantiation_contract.py`
+**Status:** executable server contract; controlled M1 intake boundary  
+**Server authority:** `app/evidence_substantiation.py`  
+**TypeScript mirror:** `frontend/src/modules/evidence/evidence_substantiation_v1.d.mts`  
+**Regression tests:** `tests/api/test_evidence_substantiation_contract.py`
 
-The Pydantic models are the server-side authority. Version 1.1.0 binds every envelope to the frozen `claims2car-12-v1` capture protocol and makes calibration absence explicit. The TypeScript declarations are a compile-time mirror, not a substitute for server validation. Unknown fields are rejected. The contract is additive only through a new version; do not reinterpret a v1.0.0 field in place.
+Version 1.2.0 supersedes 1.1.0. It preserves the frozen `claims2car-12-v1` capture protocol and adds required decision timestamp provenance, non-empty decision reason codes, stricter custody and uncertainty validation, and acyclic derivative lineage. The Pydantic model is authoritative; the TypeScript declaration is a compile-time mirror only. Unknown fields are rejected. A schema change that affects interpretation or required fields must receive a new contract version.
 
 ## Frozen M1 capture protocol
 
-New M1 cases use `claims2car-12-v1` only. Exact slot identifiers/order are imported from `app.capture_protocols.resolve_capture_protocol()` and validated as a complete, unique 12-slot set. Historical 16-point protocols remain read/readback compatibility only. A slot may be `CAPTURED`, `SAFETY_EXCEPTION`, or `NOT_APPLICABLE`; non-captured slots require a reason and captured slots must resolve to an acquired artifact. Operators may pause or abort when roadside conditions are unsafe; the record captures the exception rather than encouraging unsafe completion.
+New M1 cases use `claims2car-12-v1`. The contract validates the exact ordered 12-slot list from `app.capture_protocols.resolve_capture_protocol()`:
 
-The exact canonical IDs from the existing `contracts/shot-list.json` are `vin_ocr`, `doc_ocr`, `front`, `front_left`, `driver_side`, `rear_left`, `rear`, `rear_right`, `passenger_side`, `front_right`, `interior_front`, and `undercarriage_engine`. The implementation preserves these IDs and their order exactly; it does not rename slots based on descriptive paraphrases. `doc_ocr` remains constrained to the existing approved disclosure/document scope; this contract does not authorize expanded document collection or broader OCR extraction.
-The Pydantic models are the server-side authority. The TypeScript declarations are a compile-time mirror, not a substitute for server validation. Unknown fields are rejected. The contract is additive only through a new version; do not reinterpret a v1.0.0 field in place.
+`vin_ocr`, `doc_ocr`, `front`, `front_left`, `driver_side`, `rear_left`, `rear`, `rear_right`, `passenger_side`, `front_right`, `interior_front`, `undercarriage_engine`.
+
+Historical 16-point protocols remain read/readback compatibility only. A slot is `CAPTURED`, `SAFETY_EXCEPTION`, or `NOT_APPLICABLE`; non-captured slots require a reason and captured slots must resolve to an acquired artifact. Roadside safety exceptions and pause/abort behavior are valid recorded outcomes. The contract does not authorize expanded document collection or broader OCR extraction beyond the separately approved disclosure and consent scope.
 
 ## Layer contract
 
-| Layer | Record | Contract requirement |
+| Layer | Record | Required boundary |
 |---|---|---|
-| Acquisition | `AcquisitionRecord` | Original artifact reference, SHA-256, byte length, MIME type, actor/device, UTC capture time and time source. Original bytes are stored separately; an original must be declared unmodified and cannot carry a transformation. |
-| Sensor metadata | `CameraCalibration` + acquisition metadata | Preserve supported camera model, image dimensions, intrinsics, distortion coefficients, calibration source/API and calibration error where actually supplied. Apple capture integration must retain `AVCameraCalibrationData` when the device/API exposes it. Absence is explicit through `camera_calibration: null`, a typed availability status, and non-empty uncertainty flags; never synthesize calibration. Native Capacitor/iOS capture records intrinsics, distortion coefficients and pixel dimensions only when AVFoundation actually supplies `AVCameraCalibrationData`. Browser/web fallback records null with `UNAVAILABLE_BROWSER_SANDBOX` (or the truthful device/API status). LiDAR, IMU and audio payloads are separate original artifacts, not values silently inserted into image metadata. |
-| Sensor metadata | `CameraCalibration` + acquisition metadata | Preserve supported camera model, image dimensions, intrinsics, distortion coefficients, calibration source/API and calibration error where actually supplied. Apple capture integration must retain `AVCameraCalibrationData` when the device/API exposes it. Absence is explicit; never synthesize calibration. LiDAR, IMU and audio payloads are separate original artifacts, not values silently inserted into image metadata. |
-| Acquisition quality | `QualityAssessment` | Store observed metric, method version and versioned threshold policy. Quality results are advisory acquisition checks; they do not rewrite originals or certify measurement accuracy. No universal Laplacian/luminance threshold is declared by this contract. |
-| Measurement | `MeasurementRecord` | Name every source acquisition, method/version, units, coordinate frame and uncertainty representation. Metric claims require calibration/reference inputs and disclosed limitations. A qualitative limitation is valid; fabricated numeric precision is not. |
-| Inference | `InferenceRecord` | Link source acquisitions and measurements; preserve method/model version, proposition, result, assumptions, alternatives, missing inputs, source references and vehicle applicability. A confidence value is rejected unless explicitly marked calibrated. Abstention requires a reason. |
-| Decision | `DecisionRecord` | Link one or more inference records, record actor/time/reasons, and permit human review or abstention. Decision policy is distinct from model output and does not itself authorize payment, dispatch or marketplace action. |
-| Custody/certification | `CustodyAttestation` | Bind the event-chain tip/sequence/version and manifest digest. Merkle root is optional and must carry tree version and leaf count; it is not a substitute for the event chain, a signature or a trusted timestamp. Certification is `NOT_CERTIFIED` by default. FRE 902(13)/(14) status requires a named qualified certifier, basis, qualification reference, certificate artifact and time. |
+| Acquisition | `AcquisitionRecord` / `ArtifactReference` | Identify original bytes by artifact ID, SHA-256, byte length and MIME type; record actor, device, UTC capture time and time source. Originals must be declared unmodified. A derivative requires a registered parent and transformation ID. Self-parenting, cyclic lineage and duplicate record IDs are rejected. |
+| Sensor metadata | `CameraCalibration` | Preserve camera model, dimensions, intrinsics, distortion, calibration source/API and error only when actually supplied by the capture API. Native iOS may record AVFoundation calibration when present. Browser fallback records absence and uncertainty explicitly; calibration must never be fabricated. |
+| Acquisition quality | `QualityAssessment` | Record metric, method version and versioned threshold policy. Quality is advisory only; it does not rewrite originals, certify measurement accuracy, establish damage, or authorize a decision. |
+| Measurement | `MeasurementRecord` / `Uncertainty` | Link source acquisitions, method/version, units, coordinate frame and uncertainty. Metric measurements require calibration references or explicit limitations. A qualitative limitation cannot claim numeric coverage probability. |
+| Inference | `InferenceRecord` | Link at least one source acquisition or measurement and retain method/version, proposition, result, assumptions, alternatives, missing inputs, source references and vehicle applicability. Confidence is rejected unless marked calibrated. Abstention requires a missing-input reason. |
+| Decision | `DecisionRecord` | Link one or more inferences; record actor, UTC decision time, an explicit time source, and non-empty reason codes. Research-only inferences cannot drive M1 decisions. Human review and abstention remain available; the contract does not authorize payment, dispatch or marketplace action. |
+| Custody | `CustodyAttestation` | Bind event-chain tip, sequence, hash-chain version and manifest digest. A Merkle root must include a non-empty tree version and positive leaf count. The default storage claim is `APPEND_ONLY_EVENT_LEDGER`, not physical WORM. |
 
 ## Non-negotiable invariants
 
-1. Original media bytes are never rectified, cropped, annotated, recompressed or model-processed in place. Every derivative is a separate artifact with parent ID and transformation ID.
-2. Timestamps are UTC values with an explicit time-source label. A device clock is not a trusted timestamp.
-3. Sensor presence is not sensor qualification. Calibration metadata is preserved only when actually delivered by a supported acquisition path.
-4. Pixel-to-metric, stand-off, point-cloud surface and other measurements must identify their method, coordinate frame, calibration/reference inputs and uncertainty. If these are absent, record a limitation or abstain.
-5. CRASH3 coefficient sets and OEM procedures must be source- and vehicle-applicability-bound. The generic inference fields carry source/revision/applicability; no universal coefficient or material-yield threshold is encoded here.
-6. A model vote is not a calibrated probability. Uncalibrated confidence is rejected; conflicting, missing or out-of-domain inputs should produce `INCONCLUSIVE` or `ABSTAINED` and human review.
-7. The local client outbox and PostgreSQL event journal are an **Append-Only Event Ledger**, not physical WORM. The application contract permits only `APPEND_ONLY_EVENT_LEDGER`; it intentionally has no field value that can self-assert cloud WORM. Cloud WORM archival is a separate infrastructure requirement (for example, S3 Object Lock Compliance Mode with independently verified retention and legal-hold controls). It must be verified outside this application contract before any product claim is made. This contract does not provide external notarization or legal admissibility.
-8. FRE 902(13)/(14) fields record a certification process; the schema does not certify the system, qualify a person, or establish admissibility.
-
-## M1 triage and research isolation
-
-M1 operational triage may use only conservative, directly observable signals: reported airbag deployment, reported non-driveable status, and reported/observed rollover. These can raise escalation flags; they do not establish fault, hidden structural damage, repairability, or total-loss status. Missing, conflicting, or ambiguous telemetry routes to human review or abstention. No autonomous total-loss outcome is permitted.
-
-Physics equations, localized stress estimates, velocity/energy calculations, and Shannon deformation-entropy metrics are detached research/shadow telemetry. They must not drive M1 commercial decisions, dispatch, payment, evidence mutation, or case-state transitions.
-
-7. `DURABLE_STORAGE` and `APPEND_ONLY_POLICY` are not claims of physical WORM. Do not claim WORM without separate control verification. This contract does not provide external notarization or legal admissibility.
-8. FRE 902(13)/(14) fields record a certification process; the schema does not certify the system, qualify a person, or establish admissibility.
+1. Original media bytes are never rectified, cropped, annotated, recompressed or model-processed in place. Every derivative is a separate artifact with parent ID and transformation ID; the derivative graph must be acyclic.
+2. Timestamps are UTC values with explicit source labels. A device clock is not a trusted timestamp.
+3. Sensor presence is not sensor qualification. Preserve calibration only when a supported acquisition path actually supplies it.
+4. Pixel-to-metric, stand-off, point-cloud surface and other measurements must identify method, coordinate frame, calibration/reference inputs and uncertainty. If absent, record a limitation or abstain.
+5. A model vote is not a calibrated probability. Uncalibrated confidence is rejected; missing, conflicting or out-of-domain inputs should produce an inconclusive result or abstention and human review.
+6. Quality assessments are advisory. They cannot be promoted into verified findings or used to infer absence/presence of damage.
+7. Research-only inference records cannot be inputs to M1 decisions. Physics, localized stress, velocity/energy and Shannon deformation-entropy work remains detached research/shadow telemetry.
+8. The local client outbox and PostgreSQL event journal are an append-only event ledger, not physical WORM. Cloud WORM archival is a separate infrastructure requirement and must be independently provisioned and verified before any product claim.
+9. Certification fields describe a process; the schema does not certify the system, qualify a person, establish a trusted timestamp, provide external notarization or determine legal admissibility. FRE 902(13)/(14) status requires a named qualified certifier, basis, qualification reference, certificate artifact and UTC certification time.
 
 ## M1 acceptance boundary
 
-M1 may use acquisition and custody records for controlled intake, original preservation, consent/identity linkage, offline synchronization, server verification and reviewer retrieval. Image quality is an advisory capture gate. The measurement and inference structures are defined for lineage and research telemetry, but LiDAR volumetric crush measurement, CRASH3 outcome adjudication, structural-yield decisions and autonomous repair/total-loss decisions are **not M1 acceptance criteria**. They remain disabled/research-only until separately validated and accepted.
+M1 may use acquisition and custody records for controlled intake, original preservation, consent/identity linkage, offline synchronization, server verification and reviewer retrieval. Image quality remains advisory. Measurement and inference structures preserve lineage and uncertainty, but LiDAR volumetric crush measurement, CRASH3 outcome adjudication, structural-yield decisions, autonomous repair/total-loss decisions, live payment and dispatch are not M1 acceptance criteria.
 
-## Custody and verification boundaries
+## Verification limits
 
-Original media bytes remain unmodified. Server-side SHA-256 recomputation, manifest verification, and tamper rejection are acceptance requirements. Hashing performance is measured empirically and reported as benchmark distributions; no sub-millisecond guarantee is encoded. The append-only ledger is not WORM. Post-sync archival requires separately provisioned and independently verified cloud WORM controls with retention/legal-hold policy.
-
-## Test mapping
-
-- `test_contract_accepts_distinct_layers_and_explicit_uncertainty`: valid layer separation and bounded uncertainty.
-- Original/derivative tests: byte-fidelity and transformation lineage.
-- UTC test: time-source semantics.
-- Measurement/inference/decision reference tests: no dangling provenance.
-- Confidence/abstention tests: calibrated probability and explicit missing-prior requirements.
-- Custody tests: Merkle structure completeness and qualified-certifier prerequisites.
-
-These tests validate schema invariants only. They do not validate camera calibration, image-quality thresholds, metric accuracy, model performance, storage WORM controls or legal sufficiency.
+The contract tests validate schema invariants and reference resolution only. They do not validate camera calibration, image-quality thresholds, metric accuracy, model performance, physical WORM controls, backup/restore, field-device qualification or legal sufficiency. Server-side SHA-256 recomputation, manifest verification and tamper rejection must be proven by their separate integration tests; a digest proves byte equality to that digest, not authenticity of the original capture.

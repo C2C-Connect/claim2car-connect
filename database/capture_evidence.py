@@ -1558,7 +1558,7 @@ class CaptureEvidenceService:
                 if type(carrier.get("estimate_total_cents")) is not int or carrier.get("estimate_total_cents") != estimate_total_cents:
                     context_mismatch.append("ESTIMATE_TOTAL_CENTS")
                 if context_mismatch:
-                    raise CaptureSessionConflict("DAMAGE_REPORT_CAPTURE_CONTEXT_MISMATCH:" + ",".join(context_mismatch))
+                    raise CaptureSessionConflict("DAMAGE_REPORT_CAPTURE_CONTEXT_MISMATCH")
                 manifest_by_id = {entry.artifact_id: entry for entry in manifest.entries}
                 carrier_images = carrier.get("evidence_images")
                 if type(carrier_images) is not list:
