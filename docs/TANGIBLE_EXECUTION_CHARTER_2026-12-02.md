@@ -182,3 +182,10 @@ When documents conflict, the higher authority wins. A document's age, length, co
 - **Overall M1 remains NOT ACCEPTED.**
 
 **Next action:** execute Step 2 — server-enforced consent/disclosure binding to the exact disclosure version, frozen protocol, purpose, and document scope. Resolve `doc_ocr` before broadening document collection. Preserve the remaining sequence: backup/recovery → UI consolidation → M5 iPad qualification → guarded integrated staging with supervised worker → controlled M1 acceptance.
+
+
+## 10. Owner-directed sequencing update — 3 December 2026
+
+The owner has explicitly directed that the Evidence Measurement and Substantiation Contract be the immediate workstream before returning to the previously listed Step 2 consent-binding implementation. PR #213 is the current-main implementation vehicle for that contract. This is a sequencing override only: it does not waive or remove exact server-enforced consent/disclosure binding, backup/recovery, integrated UI, physical-device qualification, guarded staging, or controlled M1 acceptance.
+
+Contract scope is frozen to `claims2car-12-v1` for new M1 cases; 16-point protocols remain read/readback compatibility only. Calibration must reflect actual sensor output; unavailable browser/device calibration is null with explicit uncertainty. The client outbox and PostgreSQL journal are an Append-Only Event Ledger, not physical WORM. Cloud WORM archival remains a separately verified infrastructure requirement. DARCI physics/stress/entropy outputs remain detached shadow telemetry and cannot drive M1 commercial decisions.
