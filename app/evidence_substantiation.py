@@ -224,7 +224,7 @@ class CustodyAttestation(ContractModel):
     merkle_leaf_count: int | None = Field(default=None, gt=0)
     hash_algorithm: Literal["SHA-256"] = "SHA-256"
     serialization_version: StrictStr = Field(min_length=1, max_length=64)
-    storage_claim: Literal["DURABLE_STORAGE", "APPEND_ONLY_POLICY"] = "DURABLE_STORAGE"
+    storage_claim: Literal["APPEND_ONLY_EVENT_LEDGER", "CLOUD_WORM_VERIFIED"] = "APPEND_ONLY_EVENT_LEDGER"
     immutability_verification_ref: StrictStr | None = Field(default=None, max_length=512)
     certification_status: Literal["NOT_CERTIFIED", "PENDING_QUALIFIED_CERTIFIER", "CERTIFIED_BY_QUALIFIED_PERSON"] = "NOT_CERTIFIED"
     certification_basis: Literal["FRE_902_13", "FRE_902_14"] | None = None
@@ -238,6 +238,8 @@ class CustodyAttestation(ContractModel):
         merkle_parts = (values.get("merkle_root_sha256"), values.get("merkle_tree_version"), values.get("merkle_leaf_count"))
         if any(part is not None for part in merkle_parts) and not all(part is not None for part in merkle_parts):
             raise ValueError("MERKLE_ROOT_REQUIRES_TREE_VERSION_AND_LEAF_COUNT")
+        if values.get("storage_claim") == "CLOUD_WORM_VERIFIED" and not values.get("immutability_verification_ref"):
+            raise ValueError("CLOUD_WORM_REQUIRES_INDEPENDENT_VERIFICATION_REFERENCE")
         if values.get("certification_status") == "CERTIFIED_BY_QUALIFIED_PERSON":
             required = (values.get("certification_basis"), values.get("certifier_identity"), values.get("certificate_artifact_id"), values.get("certifier_qualification_reference"), values.get("certified_at_utc"))
             if not all(required):
@@ -279,7 +281,7 @@ class EvidenceSubstantiationContract(ContractModel):
         protocol = resolve_capture_protocol(DEFAULT_CAPTURE_PROTOCOL)
         slots = values.get("capture_slots", [])
         slot_ids = [slot.slot_id for slot in slots]
-        if len(slot_ids) != len(set(slot_ids)) or set(slot_ids) != set(protocol.slots):
+        if slot_ids != list(protocol.slots):
             raise ValueError("CAPTURE_SLOTS_MUST_MATCH_CLAIMS2CAR_12_V1_EXACTLY")
         acquisitions = {x.acquisition_id for x in values.get("acquisitions", [])}
         measurements = {x.measurement_id for x in values.get("measurements", [])}
