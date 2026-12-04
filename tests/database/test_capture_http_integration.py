@@ -69,8 +69,8 @@ class CaptureHttpIntegration(unittest.TestCase):
                 "C2C_ARTIFACT_STORAGE_ROOT": str(storage_root),
                 "C2C_VIN_HMAC_PEPPER": "P" * 43,
             }
-            runtime = CaptureRuntime(resolver, store, Settings(), claim_cases)
             with patch.dict(os.environ, environment, clear=False):
+                runtime = CaptureRuntime(resolver, store, Settings(), claim_cases)
                 with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
                     collision_id = str(uuid.uuid4())
                     collision_created = client.post(
