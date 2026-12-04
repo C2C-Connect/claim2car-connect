@@ -230,13 +230,6 @@ class CaptureHttpIntegration(unittest.TestCase):
                     self.assertEqual(collision_view_with_vehicle.json()["vehicles"][0]["source_consent_status"], "ACTIVE")
 
                     originals = {}
-                    for index, slot in enumerate(CANONICAL_SLOTS):
-                        if slot == CANONICAL_SLOTS[0]:
-                            image_buffer = BytesIO()
-                            Image.new("RGB", (320, 240), "silver").save(image_buffer, format="JPEG")
-                            raw = image_buffer.getvalue()
-                        else:
-                            raw = ("synthetic-http-original:" + slot).encode("ascii")
                     first_mime_artifact_id = None
                     jpeg_buffer = BytesIO()
                     Image.new("RGB", (64, 64), (128, 132, 136)).save(jpeg_buffer, format="JPEG")
@@ -244,6 +237,8 @@ class CaptureHttpIntegration(unittest.TestCase):
                     for index, slot in enumerate(CANONICAL_SLOTS):
                         raw = valid_jpeg if index == 0 else ("synthetic-http-original:" + slot).encode("ascii")
                         artifact_id = str(uuid.uuid4())
+                        if index == 0:
+                            first_mime_artifact_id = artifact_id
                         originals[artifact_id] = raw
                         upload_body = {
                             "request_id": str(uuid.uuid4()),
