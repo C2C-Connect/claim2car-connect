@@ -2121,17 +2121,16 @@ class CaptureEvidenceService:
             )
             if (metadata.get("manifest_digest") != manifest.digest()
                     or metadata.get("seal_event_id") != seal[3]
-                    or metadata.get("capture_protocol_version") != session.capture_protocol_version
-                    or metadata.get("report_storage_key") != pdf_key.storage_key):
-            if metadata.get("manifest_digest") != manifest.digest() or metadata.get("seal_event_id") != seal[3] or metadata.get("capture_protocol_version") != session.capture_protocol_version:
+                    or metadata.get("capture_protocol_version") != session.capture_protocol_version):
                 raise CaptureSessionConflict("DAMAGE_REPORT_MANIFEST_MISMATCH")
+            if metadata.get("report_storage_key") != pdf_key.storage_key:
+                raise CaptureSessionConflict("DAMAGE_REPORT_PDF_STORAGE_BINDING_INVALID")
             review = next((item for item in history if item[0] == "REVIEW_RECORDED" and item[3] == metadata.get("review_event_id") and item[1] == report[1] and type(item[2]) is dict and item[2].get("manifest_digest") == manifest.digest()), None)
             if review is None:
                 raise CaptureSessionConflict("DAMAGE_REPORT_REVIEW_BINDING_INVALID")
             try:
                 pdf_data = self.byte_store.get(
                     pdf_key,
-                    ArtifactKey(actor.tenant_id, UUID(session_id), UUID(report_artifact_id)),
                     expected_sha256=metadata["report_sha256"],
                 )
             except ArtifactIntegrityError as error:
@@ -2151,9 +2150,6 @@ class CaptureEvidenceService:
             try:
                 json_data = self.byte_store.get(
                     json_key,
-            try:
-                json_data = self.byte_store.get(
-                    ArtifactKey(actor.tenant_id, UUID(session_id), UUID(json_artifact_id)),
                     expected_sha256=metadata["report_json_sha256"],
                 )
             except ArtifactIntegrityError as error:
@@ -2182,7 +2178,7 @@ class CaptureEvidenceService:
                     or carrier.get("currency") != metadata.get("currency")
                     or carrier.get("reviewer_disposition") != review[2].get("disposition")
                     or carrier.get("reviewer_reason_code") != review[2].get("reason")):
-            carrier = json.loads(json_data)
+                raise CaptureSessionConflict("DAMAGE_REPORT_JSON_CONTEXT_MISMATCH")
             if carrier.get("manifest_digest") != manifest.digest() or carrier.get("capture_protocol_version") != session.capture_protocol_version:
                 raise CaptureSessionConflict("DAMAGE_REPORT_JSON_CONTEXT_MISMATCH")
             return {"metadata": dict(metadata), "pdf_bytes": pdf_data, "json_bytes": json_data}
