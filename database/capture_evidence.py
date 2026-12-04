@@ -1576,8 +1576,12 @@ class CaptureEvidenceService:
                 prior_revisions = [item[2].get("report_revision", 0) for item in history if item[0] == "DAMAGE_ASSESSMENT_REPORT_GENERATED" and type(item[2]) is dict]
                 existing = next((item for item in history if item[3] == event_id), None)
                 next_revision = max((value for value in prior_revisions if type(value) is int), default=0) + 1
-                pdf_key = ArtifactKey(actor.tenant_id, UUID(session_id), UUID(artifact_id))
-                json_key = ArtifactKey(actor.tenant_id, UUID(session_id), UUID(json_artifact_id))
+                pdf_key = ArtifactKey(
+                    actor.tenant_id, UUID(session_id), UUID(artifact_id), artifact_kind="REPORT_PDF",
+                )
+                json_key = ArtifactKey(
+                    actor.tenant_id, UUID(session_id), UUID(json_artifact_id), artifact_kind="REPORT_JSON",
+                )
                 payload = {
                     "request_id": request_id, "report_artifact_id": artifact_id,
                     "report_sha256": report_sha256, "report_storage_key": pdf_key.storage_key,
@@ -1654,74 +1658,15 @@ class CaptureEvidenceService:
             if review is None:
                 raise CaptureSessionConflict("DAMAGE_REPORT_REVIEW_BINDING_INVALID")
             try:
+                pdf_key = ArtifactKey(
+                    actor.tenant_id, UUID(session_id), UUID(report_artifact_id), artifact_kind="REPORT_PDF",
+                )
+                if metadata.get("report_storage_key") != pdf_key.storage_key:
+                    raise CaptureSessionConflict("DAMAGE_REPORT_PDF_STORAGE_BINDING_INVALID")
                 pdf_data = self.byte_store.get(
-                    ArtifactKey(actor.tenant_id, UUID(session_id), UUID(report_artifact_id)),
+                    pdf_key,
                     expected_sha256=metadata["report_sha256"],
                 )
-                latest = self._artifact_set(history, session.capture_protocol_version)
-                capture_times = {}
-                for kind, _event_actor, event_payload, event_id in history:
-                    if kind == "ARTIFACT_REGISTERED" and type(event_payload) is dict:
-                        occurred = conn.execute(
-                            "SELECT occurred_at FROM faos.events WHERE tenant_id=%s AND session_id=%s AND event_id=%s",
-                            (actor.tenant_id, session_id, event_id),
-                        ).fetchone()
-                        if occurred:
-                            value = occurred[0]
-                            capture_times[event_payload.get("artifact_id")] = (
-                                value.isoformat() if hasattr(value, "isoformat") else str(value)
-                            )
-                review_event = next((
-                    item for item in reversed(history)
-                    if item[0] == "REVIEW_RECORDED" and item[1] == actor.actor_id
-                    and type(item[2]) is dict and item[2].get("manifest_digest") == manifest.digest()
-                ), None)
-                review_details = None
-                if review_event is not None:
-                    review_time = conn.execute(
-                        "SELECT occurred_at FROM faos.events WHERE tenant_id=%s AND session_id=%s AND event_id=%s",
-                        (actor.tenant_id, session_id, review_event[3]),
-                    ).fetchone()
-                    review_details = {
-                        "event_id": review_event[3],
-                        "actor_id": review_event[1],
-                        "disposition": review_event[2].get("disposition"),
-                        "reason": review_event[2].get("reason"),
-                        "reviewed_at": (
-                            review_time[0].isoformat() if review_time and hasattr(review_time[0], "isoformat")
-                            else str(review_time[0]) if review_time else None
-                        ),
-                    }
-                revisions = [
-                    item[2].get("report_revision", 0) for item in history
-                    if item[0] == "DAMAGE_ASSESSMENT_REPORT_GENERATED" and type(item[2]) is dict
-                ]
-                return {
-                    "session_id": session_id,
-                    "manifest_digest": manifest.digest(),
-                    "seal_event_id": last_capture_event[3],
-                    "shot_list_version": manifest.shot_list_version,
-                    "capture_protocol_version": session.capture_protocol_version,
-                    "consent_recorded": True,
-                    "review": review_details,
-                    "next_report_revision": max(
-                        (value for value in revisions if type(value) is int), default=0
-                    ) + 1,
-                    "artifacts": [
-                        {
-                            "artifact_id": entry.artifact_id,
-                            "slot": entry.slot,
-                            "sha256": entry.sha256_hex,
-                            "byte_length": latest[entry.slot][1]["byte_length"],
-                            "mime_type": latest[entry.slot][1]["mime_type"],
-                            "mime_type_signature_verified": latest[entry.slot][1]["mime_type_signature_verified"],
-                            "registered_at": capture_times.get(entry.artifact_id),
-                            "storage_key": ArtifactKey(
-                                actor.tenant_id, UUID(session_id), UUID(entry.artifact_id)
-                            ).storage_key,
-                        }
-                        for entry in manifest.entries
-                    ],
             except ArtifactIntegrityError as error:
                 raise _EvidenceArtifactIntegrityFailure(
                     report_artifact_id, "damage-assessment-pdf", metadata["report_sha256"], "ARTIFACT_HASH_MISMATCH"
@@ -1732,8 +1677,13 @@ class CaptureEvidenceService:
                 ) from error
             json_artifact_id = metadata["report_json_artifact_id"]
             try:
+                json_key = ArtifactKey(
+                    actor.tenant_id, UUID(session_id), UUID(json_artifact_id), artifact_kind="REPORT_JSON",
+                )
+                if metadata.get("report_json_storage_key") != json_key.storage_key:
+                    raise CaptureSessionConflict("DAMAGE_REPORT_JSON_STORAGE_BINDING_INVALID")
                 json_data = self.byte_store.get(
-                    ArtifactKey(actor.tenant_id, UUID(session_id), UUID(json_artifact_id)),
+                    json_key,
                     expected_sha256=metadata["report_json_sha256"],
                 )
             except ArtifactIntegrityError as error:
