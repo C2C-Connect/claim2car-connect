@@ -1,5 +1,4 @@
 /** TypeScript mirror of app/evidence_substantiation.py (contract 1.1.0).
-/** TypeScript mirror of app/evidence_substantiation.py (contract 1.0.0).
  * Raw media bytes are stored as immutable artifacts, never embedded in this JSON envelope.
  * This file is a compile-time contract; server Pydantic validation remains authoritative.
  */
@@ -87,6 +86,7 @@ export interface InferenceRecord {
   proposition: string;
   result: string;
   status: "PROVISIONAL" | "SUPPORTED" | "INCONCLUSIVE" | "CONTRADICTED" | "ABSTAINED";
+  decision_eligibility: "M1_ELIGIBLE" | "RESEARCH_ONLY";
   /** Present only when empirically calibrated for the declared task/population. */
   confidence?: number | null;
   confidence_calibrated: boolean;

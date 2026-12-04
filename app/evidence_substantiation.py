@@ -9,7 +9,7 @@ from math import isfinite
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, StrictBool, StrictStr, root_validator, validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr, root_validator, validator
 from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL, resolve_capture_protocol
 
 
@@ -17,10 +17,7 @@ SHA256 = r"^[0-9a-f]{64}$"
 
 
 class ContractModel(BaseModel):
-    class Config:
-        extra = "forbid"
-        allow_mutation = False
-        allow_inf_nan = False
+    model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
 
 
 class ArtifactReference(ContractModel):
@@ -83,7 +80,7 @@ class AcquisitionRecord(ContractModel):
     sensor_metadata: dict = Field(default_factory=dict)
     camera_calibration: CameraCalibration | None = None
     camera_calibration_status: Literal["PRESENT", "UNAVAILABLE_NATIVE_API", "UNAVAILABLE_BROWSER_SANDBOX", "UNAVAILABLE_DEVICE_CAPABILITY", "NOT_APPLICABLE"]
-    camera_calibration_uncertainty_flags: list[StrictStr] = Field(default_factory=list)
+    camera_calibration_uncertainty_flags: tuple[StrictStr, ...] = ()
 
     @validator("captured_at_utc")
     def require_utc_timestamp(cls, value):
@@ -144,10 +141,10 @@ class QualityAssessment(ContractModel):
     comparator: Literal["GTE", "LTE", "BETWEEN", "BOOLEAN"]
     threshold_policy_id: StrictStr = Field(min_length=1, max_length=128)
     threshold_policy_version: StrictStr = Field(min_length=1, max_length=64)
-    threshold_values: list[float] = Field(default_factory=list)
+    threshold_values: tuple[float, ...] = ()
     result: Literal["PASS", "WARN", "FAIL", "NOT_ASSESSABLE"]
     method_version: StrictStr = Field(min_length=1, max_length=64)
-    advisory_only: StrictBool = True
+    advisory_only: Literal[True] = True
 
     @validator("observed_value")
     def finite_quality_value(cls, value):
@@ -158,15 +155,15 @@ class QualityAssessment(ContractModel):
 
 class MeasurementRecord(ContractModel):
     measurement_id: UUID
-    source_acquisition_ids: list[UUID] = Field(min_length=1)
+    source_acquisition_ids: tuple[UUID, ...] = Field(min_length=1)
     method_id: StrictStr = Field(min_length=1, max_length=128)
     method_version: StrictStr = Field(min_length=1, max_length=64)
     value: float
     unit: StrictStr = Field(min_length=1, max_length=32)
     coordinate_frame: StrictStr | None = Field(default=None, max_length=128)
     uncertainty: Uncertainty
-    calibration_acquisition_ids: list[UUID] = Field(default_factory=list)
-    limitations: list[StrictStr] = Field(default_factory=list)
+    calibration_acquisition_ids: tuple[UUID, ...] = ()
+    limitations: tuple[StrictStr, ...] = ()
 
     @validator("value")
     def finite_measurement(cls, value):
@@ -174,22 +171,29 @@ class MeasurementRecord(ContractModel):
             raise ValueError("NON_FINITE_MEASUREMENT")
         return value
 
+    @root_validator(skip_on_failure=True)
+    def metric_measurement_has_calibration_or_limitations(cls, values):
+        if not values.get("calibration_acquisition_ids") and not values.get("limitations"):
+            raise ValueError("METRIC_MEASUREMENT_REQUIRES_CALIBRATION_OR_LIMITATION")
+        return values
+
 
 class InferenceRecord(ContractModel):
     inference_id: UUID
-    input_acquisition_ids: list[UUID] = Field(default_factory=list)
-    input_measurement_ids: list[UUID] = Field(default_factory=list)
+    input_acquisition_ids: tuple[UUID, ...] = ()
+    input_measurement_ids: tuple[UUID, ...] = ()
     method_id: StrictStr = Field(min_length=1, max_length=128)
     method_version: StrictStr = Field(min_length=1, max_length=64)
     proposition: StrictStr = Field(min_length=1, max_length=2000)
     result: StrictStr = Field(min_length=1, max_length=1000)
     status: Literal["PROVISIONAL", "SUPPORTED", "INCONCLUSIVE", "CONTRADICTED", "ABSTAINED"]
+    decision_eligibility: Literal["M1_ELIGIBLE", "RESEARCH_ONLY"]
     confidence: float | None = Field(default=None, ge=0, le=1)
     confidence_calibrated: StrictBool = False
-    assumptions: list[StrictStr] = Field(default_factory=list)
-    alternatives: list[StrictStr] = Field(default_factory=list)
-    missing_inputs: list[StrictStr] = Field(default_factory=list)
-    source_references: list[StrictStr] = Field(default_factory=list)
+    assumptions: tuple[StrictStr, ...] = ()
+    alternatives: tuple[StrictStr, ...] = ()
+    missing_inputs: tuple[StrictStr, ...] = ()
+    source_references: tuple[StrictStr, ...] = ()
     vehicle_applicability: StrictStr | None = Field(default=None, max_length=512)
     source_revision: StrictStr | None = Field(default=None, max_length=128)
     effective_date: StrictStr | None = Field(default=None, max_length=32)
@@ -200,14 +204,16 @@ class InferenceRecord(ContractModel):
             raise ValueError("UNCALIBRATED_CONFIDENCE_FORBIDDEN")
         if values.get("status") == "ABSTAINED" and not values.get("missing_inputs"):
             raise ValueError("ABSTENTION_REQUIRES_MISSING_INPUT_REASON")
+        if not (values.get("input_acquisition_ids") or values.get("input_measurement_ids")):
+            raise ValueError("INFERENCE_REQUIRES_EVIDENCE_INPUTS")
         return values
 
 
 class DecisionRecord(ContractModel):
     decision_id: UUID
-    input_inference_ids: list[UUID] = Field(min_length=1)
+    input_inference_ids: tuple[UUID, ...] = Field(min_length=1)
     action: Literal["LOW_SEVERITY_TRIAGE", "HIGH_SEVERITY_TRIAGE", "HUMAN_REVIEW", "ABSTAIN", "NO_ACTION"]
-    reason_codes: list[StrictStr] = Field(min_length=1)
+    reason_codes: tuple[StrictStr, ...] = Field(min_length=1)
     decided_by: StrictStr = Field(min_length=1, max_length=128)
     decided_at_utc: StrictStr
 
@@ -234,6 +240,10 @@ class CustodyAttestation(ContractModel):
     certificate_artifact_id: UUID | None = None
     certifier_qualification_reference: StrictStr | None = Field(default=None, max_length=512)
     certified_at_utc: StrictStr | None = Field(default=None, max_length=40)
+
+    @validator("certified_at_utc")
+    def certified_timestamp_must_be_utc(cls, value):
+        return _require_utc_timestamp(value) if value is not None else value
 
     @root_validator(skip_on_failure=True)
     def certification_is_not_self_asserted(cls, values):
@@ -265,15 +275,15 @@ class CaptureSlotRecord(ContractModel):
 
 
 class EvidenceSubstantiationContract(ContractModel):
-    contract_version: Literal["1.1.0"] = "1.1.0"
+    contract_version: Literal["1.1.0"]
     session_id: UUID
-    capture_protocol_version: Literal["claims2car-12-v1"] = DEFAULT_CAPTURE_PROTOCOL
-    capture_slots: list[CaptureSlotRecord] = Field(min_length=12, max_length=12)
-    acquisitions: list[AcquisitionRecord] = Field(default_factory=list)
-    quality_assessments: list[QualityAssessment] = Field(default_factory=list)
-    measurements: list[MeasurementRecord] = Field(default_factory=list)
-    inferences: list[InferenceRecord] = Field(default_factory=list)
-    decisions: list[DecisionRecord] = Field(default_factory=list)
+    capture_protocol_version: Literal["claims2car-12-v1"]
+    capture_slots: tuple[CaptureSlotRecord, ...] = Field(min_length=12, max_length=12)
+    acquisitions: tuple[AcquisitionRecord, ...] = ()
+    quality_assessments: tuple[QualityAssessment, ...] = ()
+    measurements: tuple[MeasurementRecord, ...] = ()
+    inferences: tuple[InferenceRecord, ...] = ()
+    decisions: tuple[DecisionRecord, ...] = ()
     custody: CustodyAttestation
 
     @root_validator(skip_on_failure=True)
@@ -283,9 +293,28 @@ class EvidenceSubstantiationContract(ContractModel):
         slot_ids = [slot.slot_id for slot in slots]
         if slot_ids != list(protocol.slots):
             raise ValueError("CAPTURE_SLOTS_MUST_MATCH_CLAIMS2CAR_12_V1_EXACTLY")
-        acquisitions = {x.acquisition_id for x in values.get("acquisitions", [])}
-        measurements = {x.measurement_id for x in values.get("measurements", [])}
-        artifact_ids = {a.artifact.artifact_id for a in values.get("acquisitions", [])}
+        acquisition_records = values.get("acquisitions", [])
+        measurement_records = values.get("measurements", [])
+        inference_records = values.get("inferences", [])
+        quality_records = values.get("quality_assessments", [])
+        decision_records = values.get("decisions", [])
+        for label, identifiers in (
+            ("ACQUISITION", [x.acquisition_id for x in acquisition_records]),
+            ("ARTIFACT", [x.artifact.artifact_id for x in acquisition_records]),
+            ("QUALITY", [x.quality_id for x in quality_records]),
+            ("MEASUREMENT", [x.measurement_id for x in measurement_records]),
+            ("INFERENCE", [x.inference_id for x in inference_records]),
+            ("DECISION", [x.decision_id for x in decision_records]),
+        ):
+            if len(identifiers) != len(set(identifiers)):
+                raise ValueError(f"DUPLICATE_{label}_ID")
+        acquisitions = {x.acquisition_id for x in acquisition_records}
+        measurements = {x.measurement_id for x in measurement_records}
+        artifact_ids = {a.artifact.artifact_id for a in acquisition_records}
+        for acquisition in acquisition_records:
+            artifact = acquisition.artifact
+            if artifact.role == "DERIVATIVE" and artifact.parent_artifact_id not in artifact_ids:
+                raise ValueError("DERIVATIVE_PARENT_ARTIFACT_NOT_REGISTERED")
         for slot in slots:
             if slot.status == "CAPTURED" and slot.artifact_id not in artifact_ids:
                 raise ValueError("CAPTURE_SLOT_REFERENCES_UNKNOWN_ARTIFACT")
@@ -294,14 +323,21 @@ class EvidenceSubstantiationContract(ContractModel):
         for quality in values.get("quality_assessments", []):
             if quality.artifact_id not in {a.artifact.artifact_id for a in values.get("acquisitions", [])}:
                 raise ValueError("QUALITY_REFERENCES_UNKNOWN_ARTIFACT")
-        inferences = {x.inference_id for x in values.get("inferences", [])}
-        for item in values.get("measurements", []):
+        inferences = {x.inference_id for x in inference_records}
+        acquisition_by_id = {x.acquisition_id: x for x in acquisition_records}
+        for item in measurement_records:
             if not set(item.source_acquisition_ids + item.calibration_acquisition_ids) <= acquisitions:
                 raise ValueError("MEASUREMENT_REFERENCES_UNKNOWN_ACQUISITION")
-        for item in values.get("inferences", []):
+            if item.calibration_acquisition_ids and any(acquisition_by_id[identifier].modality != "CAMERA_CALIBRATION" for identifier in item.calibration_acquisition_ids):
+                raise ValueError("MEASUREMENT_CALIBRATION_REFERENCE_NOT_CALIBRATION_ACQUISITION")
+        for item in inference_records:
             if not set(item.input_acquisition_ids) <= acquisitions or not set(item.input_measurement_ids) <= measurements:
                 raise ValueError("INFERENCE_REFERENCES_UNKNOWN_INPUT")
+        inference_by_id = {item.inference_id: item for item in values.get("inferences", [])}
         for item in values.get("decisions", []):
+            if any(inference_by_id[inference_id].decision_eligibility != "M1_ELIGIBLE" for inference_id in item.input_inference_ids):
+                raise ValueError("RESEARCH_ONLY_INFERENCE_CANNOT_DRIVE_M1_DECISION")
+        for item in decision_records:
             if not set(item.input_inference_ids) <= inferences:
                 raise ValueError("DECISION_REFERENCES_UNKNOWN_INFERENCE")
         return values

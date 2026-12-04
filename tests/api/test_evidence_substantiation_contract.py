@@ -51,7 +51,7 @@ def envelope():
             "input_measurement_ids": [str(measurement_id)], "method_id": "test-inference",
             "method_version": "0.1.0", "proposition": "A bounded test proposition",
             "result": "inconclusive in synthetic fixture", "status": "INCONCLUSIVE",
-            "confidence": None, "confidence_calibrated": False, "assumptions": [],
+            "confidence": None, "confidence_calibrated": False, "decision_eligibility": "M1_ELIGIBLE", "assumptions": [],
             "alternatives": ["alternative explanation"], "missing_inputs": [],
             "source_references": ["synthetic-fixture://reference"],
         }],
@@ -187,6 +187,68 @@ class EvidenceSubstantiationContractTests(TestCase):
         data["capture_slots"][0] = {"slot_id": "vin_ocr", "status": "CAPTURED", "artifact_id": str(uuid4())}
         with self.assertRaisesRegex(ValidationError, "CAPTURE_SLOT_REFERENCES_UNKNOWN_ARTIFACT"):
             EvidenceSubstantiationContract.model_validate(data)
+
+
+    def test_certified_timestamp_must_be_valid_utc(self):
+        data = envelope()
+        data["custody"].update({
+            "certification_status": "CERTIFIED_BY_QUALIFIED_PERSON",
+            "certification_basis": "FRE_902_14",
+            "certifier_identity": "qualified-reviewer",
+            "certificate_artifact_id": str(uuid4()),
+            "certifier_qualification_reference": "qualification://reviewer",
+            "certified_at_utc": "yesterday",
+        })
+        self.assert_contract_error(data, "INVALID_CAPTURE_TIMESTAMP")
+
+    def test_metric_measurement_requires_calibration_or_explicit_limitation(self):
+        data = envelope()
+        data["measurements"][0]["limitations"] = []
+        self.assert_contract_error(data, "METRIC_MEASUREMENT_REQUIRES_CALIBRATION_OR_LIMITATION")
+
+    def test_inference_requires_evidence_inputs(self):
+        data = envelope()
+        data["inferences"][0]["input_acquisition_ids"] = []
+        data["inferences"][0]["input_measurement_ids"] = []
+        data["inferences"][0]["source_references"] = []
+        self.assert_contract_error(data, "INFERENCE_REQUIRES_EVIDENCE_INPUTS")
+
+    def test_derivative_parent_must_be_registered(self):
+        data = envelope()
+        artifact = data["acquisitions"][0]["artifact"]
+        artifact.update({"role": "DERIVATIVE", "parent_artifact_id": str(uuid4()), "transformation_id": "rectify-v1"})
+        self.assert_contract_error(data, "DERIVATIVE_PARENT_ARTIFACT_NOT_REGISTERED")
+
+    def test_contract_and_protocol_versions_are_required(self):
+        data = envelope()
+        data.pop("contract_version")
+        self.assert_contract_error(data, "contract_version")
+        data = envelope()
+        data.pop("capture_protocol_version")
+        self.assert_contract_error(data, "capture_protocol_version")
+
+    def test_quality_assessment_cannot_be_non_advisory(self):
+        data = envelope()
+        data["quality_assessments"][0]["advisory_only"] = False
+        self.assert_contract_error(data, "advisory_only")
+
+    def test_duplicate_record_ids_are_rejected(self):
+        data = envelope()
+        duplicate = dict(data["acquisitions"][0])
+        data["acquisitions"].append(duplicate)
+        self.assert_contract_error(data, "DUPLICATE_ACQUISITION_ID")
+
+    def test_research_only_inference_cannot_drive_m1_decision(self):
+        data = envelope()
+        data["inferences"][0]["decision_eligibility"] = "RESEARCH_ONLY"
+        self.assert_contract_error(data, "RESEARCH_ONLY_INFERENCE_CANNOT_DRIVE_M1_DECISION")
+
+    def test_contract_models_are_frozen_and_collections_are_immutable(self):
+        model = EvidenceSubstantiationContract.model_validate(envelope())
+        with self.assertRaises(ValidationError):
+            model.session_id = uuid4()
+        with self.assertRaises(AttributeError):
+            model.capture_slots.append(model.capture_slots[0])
 
     def test_cloud_worm_claim_is_not_available_in_application_contract(self):
         data = envelope()
