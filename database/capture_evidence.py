@@ -1544,15 +1544,21 @@ class CaptureEvidenceService:
                 manifest = self._verified_manifest(actor, session_id, history, session.capture_protocol_version)
                 if seal[2].get("manifest_digest") != manifest.digest():
                     raise CaptureSessionConflict("SEALED_MANIFEST_MISMATCH")
-                if (carrier.get("session_id") != session_id
-                        or carrier.get("capture_protocol_version") != session.capture_protocol_version
-                        or carrier.get("manifest_digest") != manifest.digest()
-                        or carrier.get("seal_event_id") != seal[3]
-                        or type(carrier.get("report_revision")) is not int
-                        or carrier.get("report_revision") != report_revision
-                        or type(carrier.get("estimate_total_cents")) is not int
-                        or carrier.get("estimate_total_cents") != estimate_total_cents):
-                    raise CaptureSessionConflict("DAMAGE_REPORT_CAPTURE_CONTEXT_MISMATCH")
+                context_mismatch = []
+                if carrier.get("session_id") != session_id:
+                    context_mismatch.append("SESSION_ID")
+                if carrier.get("capture_protocol_version") != session.capture_protocol_version:
+                    context_mismatch.append("CAPTURE_PROTOCOL_VERSION")
+                if carrier.get("manifest_digest") != manifest.digest():
+                    context_mismatch.append("MANIFEST_DIGEST")
+                if carrier.get("seal_event_id") != seal[3]:
+                    context_mismatch.append("SEAL_EVENT_ID")
+                if type(carrier.get("report_revision")) is not int or carrier.get("report_revision") != report_revision:
+                    context_mismatch.append("REPORT_REVISION")
+                if type(carrier.get("estimate_total_cents")) is not int or carrier.get("estimate_total_cents") != estimate_total_cents:
+                    context_mismatch.append("ESTIMATE_TOTAL_CENTS")
+                if context_mismatch:
+                    raise CaptureSessionConflict("DAMAGE_REPORT_CAPTURE_CONTEXT_MISMATCH:" + ",".join(context_mismatch))
                 manifest_by_id = {entry.artifact_id: entry for entry in manifest.entries}
                 carrier_images = carrier.get("evidence_images")
                 if type(carrier_images) is not list:
