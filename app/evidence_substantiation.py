@@ -333,11 +333,11 @@ class EvidenceSubstantiationContract(ContractModel):
         for item in inference_records:
             if not set(item.input_acquisition_ids) <= acquisitions or not set(item.input_measurement_ids) <= measurements:
                 raise ValueError("INFERENCE_REFERENCES_UNKNOWN_INPUT")
-        inference_by_id = {item.inference_id: item for item in values.get("inferences", [])}
-        for item in values.get("decisions", []):
-            if any(inference_by_id[inference_id].decision_eligibility != "M1_ELIGIBLE" for inference_id in item.input_inference_ids):
-                raise ValueError("RESEARCH_ONLY_INFERENCE_CANNOT_DRIVE_M1_DECISION")
         for item in decision_records:
             if not set(item.input_inference_ids) <= inferences:
                 raise ValueError("DECISION_REFERENCES_UNKNOWN_INFERENCE")
+        inference_by_id = {item.inference_id: item for item in inference_records}
+        for item in decision_records:
+            if any(inference_by_id[inference_id].decision_eligibility != "M1_ELIGIBLE" for inference_id in item.input_inference_ids):
+                raise ValueError("RESEARCH_ONLY_INFERENCE_CANNOT_DRIVE_M1_DECISION")
         return values
