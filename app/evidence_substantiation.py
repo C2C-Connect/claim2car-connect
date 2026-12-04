@@ -227,7 +227,6 @@ class CustodyAttestation(ContractModel):
     hash_algorithm: Literal["SHA-256"] = "SHA-256"
     serialization_version: StrictStr = Field(min_length=1, max_length=64)
     storage_claim: Literal["APPEND_ONLY_EVENT_LEDGER"] = "APPEND_ONLY_EVENT_LEDGER"
-    storage_claim: Literal["DURABLE_STORAGE", "APPEND_ONLY_POLICY"] = "DURABLE_STORAGE"
     immutability_verification_ref: StrictStr | None = Field(default=None, max_length=512)
     certification_status: Literal["NOT_CERTIFIED", "PENDING_QUALIFIED_CERTIFIER", "CERTIFIED_BY_QUALIFIED_PERSON"] = "NOT_CERTIFIED"
     certification_basis: Literal["FRE_902_13", "FRE_902_14"] | None = None
@@ -270,9 +269,6 @@ class EvidenceSubstantiationContract(ContractModel):
     session_id: UUID
     capture_protocol_version: Literal["claims2car-12-v1"] = DEFAULT_CAPTURE_PROTOCOL
     capture_slots: list[CaptureSlotRecord] = Field(min_length=12, max_length=12)
-class EvidenceSubstantiationContract(ContractModel):
-    contract_version: Literal["1.0.0"] = "1.0.0"
-    session_id: UUID
     acquisitions: list[AcquisitionRecord] = Field(default_factory=list)
     quality_assessments: list[QualityAssessment] = Field(default_factory=list)
     measurements: list[MeasurementRecord] = Field(default_factory=list)
