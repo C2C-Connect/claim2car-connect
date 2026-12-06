@@ -170,17 +170,24 @@ class CaptureSessionIntegration(unittest.TestCase):
             from backend.app.reports.damage_assessment import DAMAGE_BOX_DISCLOSURE
             carrier = {
                 "schema_version": "damage-assessment-carrier-v1",
+                "currency": "USD",
                 "session_id": case.capture_session_id,
                 "capture_protocol_version": report_details["capture_protocol_version"],
                 "manifest_digest": report_details["manifest_digest"],
                 "seal_event_id": report_details["seal_event_id"],
+                "report_revision": 1,
+                "estimate_total_cents": 0,
+                "reviewer_actor_id": report_details["review"]["actor_id"],
+                "reviewer_disposition": report_details["review"]["disposition"],
+                "reviewer_reason_code": report_details["review"]["reason"],
+                "reviewed_at": report_details["review"]["reviewed_at"],
                 "evidence_images": [{
                     "artifact_id": first_artifact, "slot_id": source["slot"],
                     "storage_key": source_key, "sha256": source["sha256"],
                     "registered_at": source.get("registered_at") or "NOT_RECORDED",
                 }],
                 "findings": [{
-                    "finding_id": "D-001", "slot_id": source["slot"],
+                    "finding_id": "D-001", "slot_id": source["slot"], "status": "PROVISIONAL",
                     "bbox_normalized": {"x_min": 0.1, "y_min": 0.2, "x_max": 0.7, "y_max": 0.8},
                     "reviewer_attribution": {
                         "actor_id": report_details["review"]["actor_id"],
@@ -192,6 +199,7 @@ class CaptureSessionIntegration(unittest.TestCase):
                     },
                     "bbox_disclosure": DAMAGE_BOX_DISCLOSURE,
                 }],
+                "estimate_lines": [],
                 "disclosures": [DAMAGE_BOX_DISCLOSURE],
             }
             report_json_bytes = json.dumps(carrier, sort_keys=True, separators=(",", ":")).encode("utf-8")
@@ -201,7 +209,7 @@ class CaptureSessionIntegration(unittest.TestCase):
                 request_id=report_request, pdf_bytes=report_bytes,
                 report_sha256=report_sha, report_json_bytes=report_json_bytes,
                 report_json_sha256=report_json_sha, report_revision=1,
-                finding_ids=["D-001"], estimate_total_cents=18750,
+                finding_ids=["D-001"], estimate_total_cents=0,
                 request_payload_sha256=request_digest,
             )
             self.assertEqual(report["manifest_digest"], sealed["manifest_digest"])
@@ -213,7 +221,7 @@ class CaptureSessionIntegration(unittest.TestCase):
                 request_id=report_request, pdf_bytes=report_bytes,
                 report_sha256=report_sha, report_json_bytes=report_json_bytes,
                 report_json_sha256=report_json_sha, report_revision=1,
-                finding_ids=["D-001"], estimate_total_cents=18750,
+                finding_ids=["D-001"], estimate_total_cents=0,
                 request_payload_sha256=request_digest,
             )
             self.assertTrue(retry["replayed"])
@@ -228,7 +236,9 @@ class CaptureSessionIntegration(unittest.TestCase):
                 self.owner_auth(), case.capture_session_id,
                 request_id=uuid.uuid4(), accepted=False, scope="capture_review",
             )
-            self.assertEqual(withdrawn["deleted_original_artifacts"], len(originals) + 2)
+            self.assertEqual(withdrawn["deleted_original_artifacts"], len(originals))
+            self.assertEqual(withdrawn["deleted_derived_artifacts"], 2)
+            self.assertEqual(withdrawn["pending_derived_artifacts"], 0)
             with self.assertRaises(CaptureSessionConflict):
                 service.retrieve_damage_assessment_report(
                     self.reviewer_auth(), case.capture_session_id, report["report_artifact_id"],

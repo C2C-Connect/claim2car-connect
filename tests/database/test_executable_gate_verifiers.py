@@ -1,4 +1,4 @@
-"""Unit tests for 14-gate acceptance, 36 migrations, and versioned manifest-root binding."""
+"""Unit tests for 14-gate acceptance, 38 migrations, and versioned manifest-root binding."""
 import unittest
 
 from verify_gates import (
@@ -35,9 +35,7 @@ class ExecutableGateVerifierTests(unittest.TestCase):
         self.assertEqual(results[-1]["id"], "DB-14")
         self.assertEqual(results[-1]["status"], "NOT AWARDED")
 
-    def test_authority_migration_inventory_requires_all_thirty_three_ordered_files(self):
-    def test_authority_migration_inventory_requires_all_thirty_four_ordered_files(self):
-    def test_authority_migration_inventory_requires_all_thirty_six_ordered_files(self):
+    def test_authority_migration_inventory_requires_all_thirty_eight_ordered_files(self):
         names = [
             '0001_tenant_registry.sql',
             '0002_event_journal.sql',
@@ -71,11 +69,12 @@ class ExecutableGateVerifierTests(unittest.TestCase):
             '0030_runtime_manifest_registration.sql',
             '0031_faos_v2_manifest_root_protocol.sql',
             '0032_original_artifact_deletion_outbox.sql',
-            '0033_damage_assessment_reports_and_derived_deletion.sql',
             '0033_damage_assessment_report_and_deletion.sql',
             '0034_gavel_12_v1_default.sql',
             '0035_consent_withdrawal_queue_ack.sql',
             '0036_consent_deletion_worker.sql',
+            '0037_damage_assessment_reports_and_derived_deletion.sql',
+            '0038_derived_report_event_kind_compatibility.sql',
         ]
         selectors = (
             'test_candidate_manifest.CandidateManifestTests.test_added_migration_detected',
@@ -107,9 +106,7 @@ class ExecutableGateVerifierTests(unittest.TestCase):
         self.assertEqual(verify_db_01(context)['status'], 'PASS')
         self.assertEqual(verify_db_02(context)['status'], 'PASS')
 
-    def test_db14_requires_complete_33_migration_same_run_evidence(self):
-    def test_db14_requires_complete_35_migration_same_run_evidence(self):
-    def test_db14_requires_complete_36_migration_same_run_evidence(self):
+    def test_db14_requires_complete_38_migration_same_run_evidence(self):
         selectors = (
             "test_counted_runner.CountedRunnerTests.test_passing_case_is_recorded",
             "test_evidence_finalizer.EvidenceFinalizerTests.test_success_verifies_checksums",
@@ -127,9 +124,7 @@ class ExecutableGateVerifierTests(unittest.TestCase):
             "tested_checkout_commit": "checkout",
             "migration_inventory": [
                 (f"{number:04d}_migration.sql", "0" * 64)
-                for number in range(1, 34)
-                for number in range(1, 36)
-                for number in range(1, 37)
+                for number in range(1, 39)
             ],
         }
         context = {
