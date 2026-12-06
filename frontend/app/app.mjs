@@ -5,7 +5,7 @@ import { buildDamageAssessmentRequest } from "./damage_report_builder.mjs";
 const API = "/api";
 const MAX_BYTES = 25 * 1024 * 1024;
 const DEFAULT_CAPTURE_PROTOCOL = "claims2car-12-v1";
-const state = { token:null, role:null, actorId:null, tenantId:null, claimId:null, sessionId:null, captureProtocolVersion:DEFAULT_CAPTURE_PROTOCOL, captureProtocolSlots:{}, consentRecorded:false, vehicleRecorded:false, sealed:false, qualityRecorded:false, capturePaused:false, qualityResults:{}, activeExceptions:[], artifacts:new Map(), previews:new Map(), slotRefs:new Map(), queueLastError:null, pendingQueueCount:0, queueStatusUnavailable:false, queueScopeVerified:false };
+const state = { token:null, role:null, actorId:null, tenantId:null, claimId:null, sessionId:null, captureProtocolVersion:DEFAULT_CAPTURE_PROTOCOL, captureProtocolSlots:{}, consentRecorded:false, vehicleRecorded:false, vin:null, vehicleProfile:null, sealed:false, qualityRecorded:false, capturePaused:false, qualityResults:{}, activeExceptions:[], artifacts:new Map(), previews:new Map(), slotRefs:new Map(), queueLastError:null, pendingQueueCount:0, queueStatusUnavailable:false, queueScopeVerified:false };
 
 let offlineEvidenceQueue = null;
 let offlineEvidenceQueueError = null;
@@ -56,7 +56,7 @@ function setConnected(role){
 }
 function disconnect(){
   state.token=null;state.role=null;state.actorId=null;state.tenantId=null;state.claimId=null;state.sessionId=null;state.captureProtocolVersion=DEFAULT_CAPTURE_PROTOCOL;state.captureProtocolSlots={};state.queueScopeVerified=false;state.consentRecorded=false;state.qualityRecorded=false;state.capturePaused=false;state.qualityResults={};state.activeExceptions=[];
-  state.vehicleRecorded=false;state.sealed=false;state.artifacts.clear();
+  state.vehicleRecorded=false;state.vin=null;state.vehicleProfile=null;state.sealed=false;state.artifacts.clear();
   state.previews.forEach((url)=>URL.revokeObjectURL(url));state.previews.clear();
   byId("access-token").value="";byId("owner-token").value="";byId("vin-input").value="";byId("review-session-id").value="";message("review-session-status","");
   show("workspace",false);show("connect-panel",true);
@@ -109,10 +109,10 @@ byId("create-case").addEventListener("click",async()=>{
     if(!created||created.claim_id!==claimId||typeof created.capture_session_id!=="string"||!created.capture_session_id){
       throw new Error("PERSISTENT_CLAIM_CASE_RESPONSE_INVALID");
     }
-    state.claimId=created.claim_id;state.sessionId=created.capture_session_id;state.captureProtocolVersion=created.capture_protocol_version||byId("capture-protocol-version").value||DEFAULT_CAPTURE_PROTOCOL;state.queueScopeVerified=false;await refreshOfflineQueueStatus();state.sealed=false;state.qualityRecorded=false;state.capturePaused=false;state.qualityResults={};state.activeExceptions=[];state.artifacts.clear();state.previews.forEach((url)=>URL.revokeObjectURL(url));state.previews.clear();show("vin-panel",false);show("capture-panel",false);byId("owner-token").value="";byId("consent-check").checked=false;byId("vin-input").value="";
+    state.claimId=created.claim_id;state.sessionId=created.capture_session_id;state.captureProtocolVersion=created.capture_protocol_version||byId("capture-protocol-version").value||DEFAULT_CAPTURE_PROTOCOL;state.queueScopeVerified=false;await refreshOfflineQueueStatus();state.sealed=false;state.qualityRecorded=false;state.capturePaused=false;state.qualityResults={};state.activeExceptions=[];state.artifacts.clear();state.previews.forEach((url)=>URL.revokeObjectURL(url));state.previews.clear();show("vin-panel",false);show("capture-panel",false);state.vin=null;state.vehicleProfile=null;state.vehicleRecorded=false;state.consentRecorded=false;byId("owner-token").value="";byId("consent-check").checked=false;byId("vin-input").value="";
     byId("case-id").textContent="CLAIM ID  "+state.claimId+"\nCAPTURE SESSION  "+state.sessionId;show("case-id");
     refreshCaseList();
-    show("consent-panel");message("consent-status","Persistent claim case created using "+state.captureProtocolVersion+" protocol. Owner consent is required before vehicle identification or evidence capture.");
+    show("vin-panel");show("consent-panel");message("consent-status","Public NHTSA vehicle specifications can be decoded immediately. Owner consent is required before incident VIN/profile persistence and evidence capture.");
   }catch(error){message("case-status",error.message,true);}
   finally{byId("create-case").disabled=false;}
 });
@@ -122,19 +122,52 @@ byId("record-consent").addEventListener("click",async()=>{
   try{
     await api("/v1/capture-sessions/"+state.sessionId+"/consent",ownerToken,{method:"POST",body:JSON.stringify({request_id:uuid(),accepted:true,scope:"capture_review"})});
     byId("owner-token").value="";state.consentRecorded=true;
-    message("consent-status","Owner consent recorded by the server. Owner token cleared from the form.");show("vin-panel");
+    message("consent-status","Owner capture consent recorded by the server. Owner token cleared from the form.");
+    if(state.vin)await persistIncidentVehicle();
   }catch(error){message("consent-status",error.message,true);}
 });
+async function persistIncidentVehicle(){
+  if(!state.consentRecorded||!state.vin||state.vehicleRecorded)return;
+  await api("/v1/capture-sessions/"+state.sessionId+"/vehicle-reference",state.token,{
+    method:"POST",body:JSON.stringify({request_id:uuid(),vin:state.vin})
+  });
+  state.vehicleRecorded=true;
+  const profile=await api("/v1/capture-sessions/"+state.sessionId+"/vehicle-profile",state.token,{
+    method:"POST",body:JSON.stringify({request_id:uuid(),vin:state.vin})
+  });
+  state.vehicleProfile=profile;
+  const attrs=profile.attributes||{};
+  const bodyClass=attrs.body_class?.value||"Body class unavailable";
+  const make=attrs.make?.value||"Make unavailable";
+  const model=attrs.model?.value||"Model unavailable";
+  const year=attrs.model_year?.value||"Year unavailable";
+  message("vin-status","VIN validated and retained in the incident evidence packet. NHTSA vPIC: "+year+" "+make+" "+model+" · "+bodyClass+". Specifications are manufacturer-reported, not physical measurements.");
+  renderCaptureSlots();show("capture-panel");
+}
 byId("record-vin").addEventListener("click",async()=>{
   const normalized=byId("vin-input").value.trim().toUpperCase();const checked=validateVin(normalized);
-  if(!checked.ok||checked.normalizationChanged||!state.consentRecorded){message("vin-status",checked.message||"Active owner consent is required.",true);return;}
+  if(!checked.ok||checked.normalizationChanged){message("vin-status",checked.message||"Enter the exact validated 17-character VIN.",true);return;}
+  if(!state.token||!state.sessionId){message("vin-status","Create an authenticated claim case before decoding the VIN.",true);return;}
+  if(state.vin&&state.vin!==checked.vin){message("vin-status","This case is already bound to another VIN. Create a new case to change vehicles.",true);return;}
   try{
-    await api("/v1/capture-sessions/"+state.sessionId+"/vehicle-reference",state.token,{method:"POST",body:JSON.stringify({request_id:uuid(),vin:checked.vin})});
-    byId("vin-input").value="";state.vehicleRecorded=true;
-    message("vin-status","VIN accepted. The server recorded a keyed reference; the raw VIN is not retained by this page.");
-    renderCaptureSlots();show("capture-panel");
+    const preview=await api("/v1/vehicle-decode-preview",state.token,{
+      method:"POST",body:JSON.stringify({request_id:uuid(),vin:checked.vin})
+    });
+    if(!["DECODED","PARTIAL"].includes(preview.status))throw new Error(preview.decode_error_code||"VEHICLE_DECODE_UNRESOLVED");
+    state.vin=checked.vin;state.vehicleProfile=preview;
+    const attrs=preview.attributes||{};
+    const bodyClass=attrs.body_class?.value||"Body class unavailable";
+    const make=attrs.make?.value||"Make unavailable";
+    const model=attrs.model?.value||"Model unavailable";
+    const year=attrs.model_year?.value||"Year unavailable";
+    if(state.consentRecorded){
+      await persistIncidentVehicle();
+    }else{
+      message("vin-status","Public NHTSA vPIC decode complete: "+year+" "+make+" "+model+" · "+bodyClass+". No owner-consent prompt was required for this public specification lookup. Owner consent is still required before incident persistence and evidence capture.");
+    }
   }catch(error){message("vin-status",error.message,true);}
 });
+
 function bytesToBase64(bytes){
   let binary="";const chunk=0x8000;
   for(let offset=0;offset<bytes.length;offset+=chunk)binary+=String.fromCharCode(...bytes.subarray(offset,Math.min(offset+chunk,bytes.length)));
