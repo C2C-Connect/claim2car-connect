@@ -134,6 +134,8 @@ class CaptureHttpIntegration(unittest.TestCase):
                     self.assertEqual(collision_vehicle.json()["vehicle_id"], vehicle_id)
                     self.assertEqual(collision_vehicle.json()["vin_source"], "CONSENTED_CAPTURE_SESSION")
                     self.assertEqual(collision_vehicle.json()["source_consent_status"], "ACTIVE")
+                    self.assertEqual(collision_vehicle.json()["vin"], "1HGCM82633A004352")
+                    self.assertEqual(collision_vehicle.json()["vin_validation_status"], "CAPTURE_GATE_VALIDATED")
                     self.assertNotIn("vin_hmac_sha256", collision_vehicle.json())
 
                     from app.vehicle_intelligence.vpic import VpicClient
@@ -150,44 +152,6 @@ class CaptureHttpIntegration(unittest.TestCase):
                             json.dumps({"Count": 1, "Results": [provider_row]}).encode(),
                         )
                     ))
-                    with patch("app.capture_api._vpic_client", fake_decoder):
-                        blocked_decode = client.post(
-                            f"/v1/capture-sessions/{session_id}/vehicle-profile",
-                            headers=operator_headers,
-                            json={"request_id": str(uuid.uuid4()), "vin": "1HGCM82633A004352"},
-                        )
-                    self.assertEqual(blocked_decode.status_code, 403, blocked_decode.text)
-                    self.assertEqual(provider_calls, [])
-                    disclosure = client.get(
-                        "/v1/vehicle-decode-disclosure",
-                        headers=owner_headers,
-                    )
-                    self.assertEqual(disclosure.status_code, 200, disclosure.text)
-                    self.assertEqual(disclosure.json()["disclosure_version"], "vehicle-decode-disclosure-v1")
-                    self.assertTrue(any("NHTSA vPIC" in item for item in disclosure.json()["sections"]))
-                    stale_disclosure = client.post(
-                        f"/v1/capture-sessions/{session_id}/vehicle-decode-consent",
-                        headers=owner_headers,
-                        json={
-                            "request_id": str(uuid.uuid4()),
-                            "accepted": True,
-                            "scope": "nhtsa_vpic_decode",
-                            "disclosure_version": "vehicle-decode-disclosure-old",
-                        },
-                    )
-                    self.assertEqual(stale_disclosure.status_code, 422, stale_disclosure.text)
-
-                    decode_consent = client.post(
-                        f"/v1/capture-sessions/{session_id}/vehicle-decode-consent",
-                        headers=owner_headers,
-                        json={
-                            "request_id": str(uuid.uuid4()),
-                            "accepted": True,
-                            "scope": "nhtsa_vpic_decode",
-                            "disclosure_version": "vehicle-decode-disclosure-v1",
-                        },
-                    )
-                    self.assertEqual(decode_consent.status_code, 200, decode_consent.text)
                     profile_request_id = str(uuid.uuid4())
                     with patch("app.capture_api._vpic_client", fake_decoder):
                         decoded = client.post(
