@@ -164,7 +164,6 @@ class CaptureEvidenceService:
         }
         return next((item for item in reversed(history) if item[0] not in sidecar), None)
 
-    @staticmethod
     def _vehicle_decode_consent_state(history, capture_consent):
         if capture_consent is None:
             return None
@@ -793,52 +792,6 @@ class CaptureEvidenceService:
                 first_failure or "DERIVED_ARTIFACT_DELETION_PENDING"
             ) from None
         return deleted, pending
-
-    def record_vehicle_decode_consent(self, authorization, session_id, *, request_id, accepted, scope, disclosure_version):
-        session_id = self._session_id(session_id)
-        request_id = self._request_id(request_id)
-        if (type(accepted) is not bool or scope != "nhtsa_vpic_decode"
-                or disclosure_version != VEHICLE_DECODE_DISCLOSURE_VERSION):
-            raise ValueError("INVALID_VEHICLE_DECODE_CONSENT")
-        with self.sessions._authorized(authorization) as (conn, actor):
-            if actor.actor_role != "owner":
-                raise CaptureAuthorizationError("OWNER_IDENTITY_REQUIRED")
-            _session, history = self._history(conn, actor, session_id, creator_required=False)
-            capture_consent = self._consent_state(history)
-            if capture_consent is None or capture_consent[0] != actor.actor_id:
-                raise CaptureAuthorizationError("ACTIVE_CAPTURE_OWNER_CONSENT_REQUIRED")
-            event_id = "vehicle-decode-consent:" + request_id
-            payload = {
-                "accepted": accepted,
-                "owner_actor_id": actor.actor_id,
-                "disclosure_version": VEHICLE_DECODE_DISCLOSURE_VERSION,
-                "scope": scope,
-                "request_id": request_id,
-            }
-            replayed = False
-            for kind, _event_actor, old, old_id in history:
-                if old_id == event_id:
-                    if kind == "VEHICLE_DECODE_CONSENT_RECORDED" and old == payload:
-                        replayed = True
-                        break
-                    raise CaptureSessionConflict("IDEMPOTENCY_CONFLICT")
-            if not replayed:
-                self._append(
-                    conn, actor, session_id, history, event_id=event_id,
-                    kind="VEHICLE_DECODE_CONSENT_RECORDED",
-                    reason="owner vehicle-decoding consent state recorded",
-                    payload=payload,
-                )
-            if not accepted:
-                conn.execute(
-                    "SELECT faos.revoke_vehicle_decode_profiles(%s::uuid,%s::text,%s::text)",
-                    (actor.tenant_id, session_id, actor.actor_id),
-                )
-        return {
-            "session_id": session_id, "accepted": accepted,
-            "scope": scope, "disclosure_version": VEHICLE_DECODE_DISCLOSURE_VERSION,
-            "replayed": replayed,
-        }
 
     def decode_vehicle_profile(self, authorization, session_id, *, request_id, vin, decoder):
         """Decode public NHTSA manufacturer specifications for a validated incident VIN.
