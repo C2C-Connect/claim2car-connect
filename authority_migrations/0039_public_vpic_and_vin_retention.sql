@@ -50,13 +50,24 @@ BEGIN
 EXCEPTION WHEN unique_violation THEN RAISE EXCEPTION 'VEHICLE_PROFILE_REQUEST_CONFLICT';
 END $$;
 
--- Keep the validated VIN on the canonical tenant-scoped VehicleRecord. The
--- append-only VEHICLE_RECORDED event is the source of provenance; the current
--- vehicles.vin projection is cleared/reconciled when its source is withdrawn.
+-- Keep the validated VIN and exact validation scope on the canonical
+-- tenant-scoped VehicleRecord. The append-only VEHICLE_RECORDED event is the
+-- provenance source; the current projection is reconciled on source withdrawal.
+ALTER TABLE faos.vehicles DROP CONSTRAINT vehicles_vin_validation_status_check;
+ALTER TABLE faos.vehicles ADD CONSTRAINT vehicles_vin_validation_status_check
+ CHECK(vin_validation_status IN ('UNVERIFIED','CAPTURE_GATE_VALIDATED','ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED'));
+ALTER TABLE faos.vehicles
+ ADD COLUMN vin_checksum_status text NOT NULL DEFAULT 'UNVERIFIED'
+   CHECK(vin_checksum_status IN ('UNVERIFIED','PASS')),
+ ADD COLUMN vin_validation_scope text NOT NULL DEFAULT 'unverified'
+   CHECK(vin_validation_scope IN ('unverified','format-and-check-digit-only')),
+ ADD COLUMN vin_provenance text NOT NULL DEFAULT 'UNVERIFIED'
+   CHECK(vin_provenance IN ('UNVERIFIED','OPERATOR_CAPTURE_ENTRY'));
+
 CREATE FUNCTION faos.sync_vehicle_vin_from_capture_source()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,faos,pg_temp AS $$
-DECLARE source_payload jsonb; resolved_vin text;
+DECLARE source_payload jsonb; resolved_vin text; resolved_status text; resolved_checksum text; resolved_scope text; resolved_provenance text;
 BEGIN
  IF TG_OP='INSERT' AND NEW.source_status='ACTIVE' THEN
   SELECT payload_json::jsonb INTO source_payload
@@ -76,14 +87,21 @@ BEGIN
     WHERE tenant_id=NEW.tenant_id AND vehicle_id=NEW.vehicle_id;
   END IF;
  ELSIF TG_OP='UPDATE' AND OLD.source_status='ACTIVE' AND NEW.source_status='REVOKED' THEN
-  SELECT e.payload_json::jsonb->>'vin' INTO resolved_vin
+  SELECT e.payload_json::jsonb->>'vin',e.payload_json::jsonb->>'vin_validation_status',
+         e.payload_json::jsonb->>'vin_checksum_status',e.payload_json::jsonb->>'vin_validation_scope',
+         e.payload_json::jsonb->>'vin_provenance'
+    INTO resolved_vin,resolved_status,resolved_checksum,resolved_scope,resolved_provenance
    FROM faos.vehicle_identity_sources s
    JOIN faos.events e ON e.tenant_id=s.tenant_id AND e.session_id=s.source_session_id
       AND e.event_id=s.source_event_id AND e.kind='VEHICLE_RECORDED'
    WHERE s.tenant_id=NEW.tenant_id AND s.vehicle_id=NEW.vehicle_id
      AND s.source_status='ACTIVE' AND s.vin_hmac_sha256 IS NOT NULL
    ORDER BY s.recorded_at DESC LIMIT 1;
-  UPDATE faos.vehicles SET vin=resolved_vin
+  UPDATE faos.vehicles SET vin=resolved_vin,
+   vin_validation_status=COALESCE(resolved_status,'UNVERIFIED'),
+   vin_checksum_status=COALESCE(resolved_checksum,'UNVERIFIED'),
+   vin_validation_scope=COALESCE(resolved_scope,'unverified'),
+   vin_provenance=COALESCE(resolved_provenance,'UNVERIFIED')
    WHERE tenant_id=NEW.tenant_id AND vehicle_id=NEW.vehicle_id;
  END IF;
  RETURN NEW;
