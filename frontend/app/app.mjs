@@ -244,7 +244,7 @@ function renderCaptureSlots(readiness=null){
     meta.textContent=legacyDocumentSlot
       ?(notApplicable?"Not collected · disclosure-v1 has no document scope":"Not authorized by disclosure-v1 · record a safety exception; do not capture")
       :existing?"Previously uploaded · "+existing.byte_length.toLocaleString()+" bytes · SHA-256 "+existing.sha256.slice(0,12)+"…":"Original image not uploaded";
-    void localQueueRecords.then(records=>{if(!existing&&records.length){meta.textContent="Saved locally · "+records[records.length-1].byteLength.toLocaleString()+" bytes · awaiting retry";meta.classList.add("pending");input.disabled=state.qualityRecorded||state.sealed||state.capturePaused;}});
+    void localQueueRecords.then(records=>{if(!existing&&records.length){meta.textContent="Saved locally · "+records[records.length-1].byteLength.toLocaleString()+" bytes · awaiting retry";meta.classList.add("pending");input.disabled=legacyDocumentSlot||notApplicable||state.qualityRecorded||state.sealed||state.capturePaused;}});
     if(existing)meta.classList.add("done");
     const preview=document.createElement("canvas");preview.className="slot-preview";preview.setAttribute("aria-label","Safe local preview for "+label);preview.hidden=true;
     state.slotRefs.set(slot,{meta,preview,input});
@@ -264,7 +264,7 @@ function renderCaptureSlots(readiness=null){
         if(navigator.onLine)await syncQueuedEvidence();
         renderExceptionPanel();updateSealButton();
       }catch(error){state.queueLastError=error.message;state.queueStatusUnavailable=true;state.pendingQueueCount=Number.POSITIVE_INFINITY;meta.textContent=error.message;meta.classList.add("error");updateSealButton();}
-      finally{input.disabled=state.qualityRecorded||state.sealed||state.capturePaused;}
+      finally{input.disabled=legacyDocumentSlot||notApplicable||state.qualityRecorded||state.sealed||state.capturePaused;}
     });
     card.append(heading,input,meta,preview);grid.append(card);
     const row=document.createElement("div");row.className="quality-item";
@@ -326,11 +326,13 @@ async function resolveException(slot,resolutionCode,explanation){
   }catch(error){message("exception-status",error.message,true);}
 }
 function updateCaptureProgress(){
-  const accepted=captureSlots().filter(([slot])=>state.artifacts.has(slot)).length;
+  const captured=captureSlots().filter(([slot])=>state.artifacts.has(slot)).length;
+  const notApplicable=state.notApplicableSlots.length;
+  const accepted=captured+notApplicable;
   const total=captureSlots().length;
   const label=byId("capture-progress-label"),queueLabel=byId("capture-progress-queue-label"),detail=byId("capture-progress-detail"),bar=byId("capture-progress-bar"),fill=byId("capture-progress-fill");
   if(!label||!queueLabel||!detail||!bar||!fill)return;
-  label.textContent=accepted+" of "+total+" originals accepted";
+  label.textContent=captured+" captured · "+notApplicable+" not applicable · "+total+" slots satisfied";
   bar.setAttribute("aria-valuemax",String(total));
   bar.setAttribute("aria-valuenow",String(accepted));
   fill.style.width=(accepted/total*100)+"%";
