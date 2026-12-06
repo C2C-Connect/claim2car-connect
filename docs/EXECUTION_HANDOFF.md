@@ -19,7 +19,7 @@
 - NHTSA vPIC `DecodeVinValuesExtended` is a public manufacturer-specification lookup, not a DMV/title/ownership/driver/insurance query. An authenticated operator may preview it immediately after VIN validation, before owner capture consent, with no separate vPIC consent screen.
 - Owner capture consent remains required before the VIN and decoded profile are persisted to the incident and before evidence collection. The append-only `VEHICLE_RECORDED` event and sealed evidence packet retain the validated 17-character VIN, ISO 3779 format/check-digit status, keyed HMAC, and provenance.
 - The typed insurance-card, vehicle-registration, and driver's-license OCR contracts are post-M1 work. The legacy `doc_ocr` slot is not permission to collect or OCR those documents.
-- Active implementation branch: `fix/m1-vpic-public-decode-final`. It is not merged or deployed; verify exact-head CI and migration execution before considering it complete.
+- Active implementation branch: `fix/m1-vpic-public-decode-final2`. It is not merged or deployed; verify exact-head CI and migration execution before considering it complete.
 
 ## Next execution priorities
 
