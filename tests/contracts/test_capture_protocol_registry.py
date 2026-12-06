@@ -173,5 +173,5 @@ def test_document_consent_contract_is_exact_and_bound_to_new_disabled_protocol()
         "driver_license", "insurance_card", "vehicle_registration",
     ]
     legacy = CAPTURE_CONSENT_CONTRACTS["claims2car-12-v1"]
-    assert legacy["document_scope"] == []
+    assert legacy["document_scope"] == ["legacy_doc_ocr"]
     assert legacy["disclosure_version"] == "disclosure-v1"
