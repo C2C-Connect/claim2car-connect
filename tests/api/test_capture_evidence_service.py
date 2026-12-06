@@ -243,7 +243,7 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         self.assertFalse(readiness["review_recorded"])
 
     def test_owner_consent_and_keyed_vin_reference_never_store_raw_vin(self):
-        self.service.record_consent(
+        self.record_capture_consent(
             "owner-token", self.session_id, request_id=UUID(int=3),
             accepted=True, scope="capture_review",
         )
@@ -260,20 +260,20 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         self.sessions.scope = "persistent-claim-case"
         self.sessions.claim_id = str(UUID(int=77))
         self.sessions.actors["other-owner-token"] = Actor("owner-2", self.tenant, "owner")
-        self.service.record_consent(
+        self.record_capture_consent(
             "owner-token", self.session_id, request_id=UUID(int=78),
             accepted=True, scope="capture_review",
         )
         self.assertEqual(self.sessions.conn.owner_bindings[self.session_id], "owner-1")
         with self.assertRaisesRegex(CaptureAuthorizationError, "CLAIM_CASE_OWNER_BINDING_DENIED"):
-            self.service.record_consent(
+            self.record_capture_consent(
                 "other-owner-token", self.session_id, request_id=UUID(int=79),
                 accepted=True, scope="capture_review",
             )
         self.assertEqual(len([event for event in self.sessions.conn.appended if event[0] == "CONSENT_RECORDED"]), 1)
 
     def test_declined_or_withdrawn_consent_blocks_vehicle_recording(self):
-        self.service.record_consent(
+        self.record_capture_consent(
             "owner-token", self.session_id, request_id=UUID(int=5),
             accepted=False, scope="capture_review",
         )
@@ -283,11 +283,11 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
             )
 
     def test_withdrawal_queue_purge_report_is_idempotent_and_explicitly_unverified(self):
-        self.service.record_consent(
+        self.record_capture_consent(
             "owner-token", self.session_id, request_id=UUID(int=810),
             accepted=True, scope="capture_review",
         )
-        self.service.record_consent(
+        self.record_capture_consent(
             "owner-token", self.session_id, request_id=UUID(int=811),
             accepted=False, scope="capture_review",
         )
@@ -319,11 +319,11 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         )
 
     def test_owner_can_report_local_purge_after_recording_withdrawal(self):
-        self.service.record_consent(
+        self.record_capture_consent(
             "owner-token", self.session_id, request_id=UUID(int=818),
             accepted=True, scope="capture_review",
         )
-        self.service.record_consent(
+        self.record_capture_consent(
             "owner-token", self.session_id, request_id=UUID(int=819),
             accepted=False, scope="capture_review",
         )
@@ -355,7 +355,7 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         self.assertFalse(initial["vehicle_reference_present"])
         self.assertFalse(initial["capture_allowed"])
 
-        self.service.record_consent(
+        self.record_capture_consent(
             "owner-token", self.session_id, request_id=UUID(int=80),
             accepted=True, scope="capture_review",
         )
@@ -370,7 +370,7 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         ready = self.service.evidence_readiness("operator-token", self.session_id)
         self.assertTrue(ready["capture_allowed"])
 
-        self.service.record_consent(
+        self.record_capture_consent(
             "owner-token", self.session_id, request_id=UUID(int=82),
             accepted=False, scope="capture_review",
         )
@@ -387,11 +387,11 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
 
     def test_only_owner_role_can_record_consent_and_only_operator_can_record_vehicle(self):
         with self.assertRaisesRegex(CaptureAuthorizationError, "OWNER_IDENTITY_REQUIRED"):
-            self.service.record_consent(
+            self.record_capture_consent(
                 "operator-token", self.session_id, request_id=UUID(int=7),
                 accepted=True, scope="capture_review",
             )
-        self.service.record_consent(
+        self.record_capture_consent(
             "owner-token", self.session_id, request_id=UUID(int=8),
             accepted=True, scope="capture_review",
         )
@@ -401,7 +401,7 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
             )
 
     def test_original_bytes_are_registered_only_under_active_consent(self):
-        self.service.record_consent(
+        self.record_capture_consent(
             "owner-token", self.session_id, request_id=UUID(int=10),
             accepted=True, scope="capture_review",
         )
@@ -426,7 +426,7 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         self.assertEqual(result["sha256"], digest)
         self.assertNotIn(encoded, json.dumps(self.sessions.conn.appended))
 
-        self.service.record_consent(
+        self.record_capture_consent(
             "owner-token", self.session_id, request_id=UUID(int=13),
             accepted=False, scope="capture_review",
         )
@@ -446,7 +446,7 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         failing_store = FailingByteStore(self.tempdir)
         self.service.byte_store = failing_store
         self.byte_store = failing_store
-        self.service.record_consent(
+        self.record_capture_consent(
             "owner-token", self.session_id, request_id=UUID(int=17),
             accepted=True, scope="capture_review",
         )
@@ -461,7 +461,7 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
             sha256_hex=digest,
         )
         with self.assertRaises(OriginalArtifactDeletionPending):
-            self.service.record_consent(
+            self.record_capture_consent(
                 "owner-token", self.session_id, request_id=UUID(int=21),
                 accepted=False, scope="capture_review",
             )
@@ -474,7 +474,7 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         self.assertIn("CONSENT_ARTIFACT_DELETION_RETRY_SCHEDULED", deletion_events)
 
     def test_quality_is_advisory_then_integrity_seal_and_human_review(self):
-        self.service.record_consent(
+        self.record_capture_consent(
             "owner-token", self.session_id, request_id=UUID(int=30),
             accepted=True, scope="capture_review",
         )
@@ -640,7 +640,7 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         self.assertEqual({item["slot"] for item in details["artifacts"]}, set(slots))
 
     def test_server_detected_mime_is_bound_to_artifact_event_and_readiness(self):
-        self.service.record_consent(
+        self.record_capture_consent(
             "owner-token", self.session_id, request_id=UUID(int=1200),
             accepted=True, scope="capture_review",
         )
