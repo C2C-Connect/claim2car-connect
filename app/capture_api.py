@@ -117,6 +117,10 @@ class ConsentRequest(BaseModel):
     request_id: UUID
     accepted: StrictBool
     scope: StrictStr = Field(min_length=1, max_length=128)
+    disclosure_version: StrictStr = Field(min_length=1, max_length=64)
+    capture_protocol_version: StrictStr = Field(min_length=1, max_length=64)
+    capture_purpose: StrictStr = Field(min_length=1, max_length=64)
+    document_scope: list[StrictStr]
     class Config:
         extra = 'forbid'
 
@@ -616,7 +620,11 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
         @api.post('/v1/capture-sessions/{session_id}/consent')
         def record_consent(session_id: UUID, body: ConsentRequest, authorization: str = Depends(authorize)):
             return invoke_evidence(evidence.record_consent, authorization, session_id,
-                                   request_id=body.request_id, accepted=body.accepted, scope=body.scope)
+                                   request_id=body.request_id, accepted=body.accepted, scope=body.scope,
+                                   disclosure_version=body.disclosure_version,
+                                   capture_protocol_version=body.capture_protocol_version,
+                                   capture_purpose=body.capture_purpose,
+                                   document_scope=body.document_scope)
 
         @api.post('/v1/capture-sessions/{session_id}/consent-queue-purge-ack')
         def record_consent_queue_purge_ack(
