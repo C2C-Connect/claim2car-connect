@@ -120,7 +120,7 @@ byId("record-consent").addEventListener("click",async()=>{
   const ownerToken=byId("owner-token").value.trim();
   if(!state.sessionId||!byId("consent-check").checked||!ownerToken){message("consent-status","Owner authorization token and explicit consent confirmation are required.",true);return;}
   try{
-    await api("/v1/capture-sessions/"+state.sessionId+"/consent",ownerToken,{method:"POST",body:JSON.stringify({request_id:uuid(),accepted:true,scope:"capture_review",disclosure_version:"disclosure-v1",capture_protocol_version:"claims2car-12-v1",capture_purpose:"vehicle_condition_capture",document_scope:[]})});
+    await api("/v1/capture-sessions/"+state.sessionId+"/consent",ownerToken,{method:"POST",body:JSON.stringify({request_id:uuid(),accepted:true,scope:"capture_review",disclosure_version:"disclosure-v1",capture_protocol_version:"claims2car-12-v1",capture_purpose:"vehicle_condition_capture",document_scope:["legacy_doc_ocr"]})});
     byId("owner-token").value="";state.consentRecorded=true;
     message("consent-status","Owner consent recorded by the server. Owner token cleared from the form.");show("vin-panel");
   }catch(error){message("consent-status",error.message,true);}
