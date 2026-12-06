@@ -16,7 +16,7 @@ from uuid import UUID
 from app.artifact_storage import ArtifactStorageUnavailable, OriginalByteStore
 from app.evidence_manifest import LEGACY_CANONICAL_SLOTS as CANONICAL_SLOTS
 from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL, HISTORICAL_16_V1_CAPTURE_PROTOCOL, LEGACY_CAPTURE_PROTOCOL, resolve_capture_protocol
-from database.capture_evidence import CaptureEvidenceService, OriginalArtifactDeletionPending
+from database.capture_evidence import CaptureEvidenceService, OriginalArtifactDeletionPending, CAPTURE_CONSENT_CONTRACTS
 from database.capture_sessions import (
     CaptureAuthorizationError, CaptureSession, CaptureSessionConflict, CaptureSessionStore,
 )
@@ -185,6 +185,17 @@ class FailingByteStore(RecordingByteStore):
 
 
 class CaptureEvidenceServiceTests(unittest.TestCase):
+    def record_capture_consent(self, authorization, **kwargs):
+        contract = CAPTURE_CONSENT_CONTRACTS[self.sessions.protocol_version]
+        return self.service.record_consent(
+            authorization, self.session_id,
+            disclosure_version=contract["disclosure_version"],
+            capture_protocol_version=self.sessions.protocol_version,
+            capture_purpose=contract["capture_purpose"],
+            document_scope=contract["document_scope"],
+            **kwargs,
+        )
+
     def setUp(self):
         self.session_id = str(UUID(int=2))
         self.tenant = UUID(int=1)
@@ -523,7 +534,7 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         sessions = FakeSessions(self.operator.actor_id, DEFAULT_CAPTURE_PROTOCOL)
         sessions.actors = self.sessions.actors
         service = CaptureEvidenceService(sessions, self.byte_store, "p" * 43)
-        service.record_consent("owner-token", self.session_id, request_id=UUID(int=700), accepted=True, scope="capture_review")
+        self.record_capture_consent("owner-token", request_id=UUID(int=700), accepted=True, scope="capture_review")
         service.record_vehicle("operator-token", self.session_id, request_id=UUID(int=701), vin="1HGCM82633A004352")
         for index, slot in enumerate(slots[:-1], start=1):
             raw = ("exception-test:" + slot).encode()
@@ -567,7 +578,7 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         sessions = FakeSessions(self.operator.actor_id, DEFAULT_CAPTURE_PROTOCOL)
         sessions.actors = self.sessions.actors
         service = CaptureEvidenceService(sessions, self.byte_store, "p" * 43)
-        service.record_consent("owner-token", self.session_id, request_id=UUID(int=920), accepted=True, scope="capture_review")
+        self.record_capture_consent("owner-token", request_id=UUID(int=920), accepted=True, scope="capture_review")
         service.record_vehicle("operator-token", self.session_id, request_id=UUID(int=921), vin="1HGCM82633A004352")
         paused = service.pause_capture_session("operator-token", self.session_id,
             request_id=UUID(int=922), reason="Operator must leave the roadside.")
@@ -600,7 +611,7 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         self.assertEqual(readiness["capture_protocol_version"], HISTORICAL_16_V1_CAPTURE_PROTOCOL)
         self.assertEqual(readiness["capture_protocol_status"], "implemented")
         self.assertFalse(readiness["capture_allowed"])
-        service.record_consent("owner-token", self.session_id, request_id=UUID(int=430),
+        self.record_capture_consent("owner-token", request_id=UUID(int=430),
                                accepted=True, scope="capture_review")
         service.record_vehicle("operator-token", self.session_id, request_id=UUID(int=431),
                                vin="1HGCM82633A004352")
