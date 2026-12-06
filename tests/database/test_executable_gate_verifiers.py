@@ -75,6 +75,7 @@ class ExecutableGateVerifierTests(unittest.TestCase):
             '0036_consent_deletion_worker.sql',
             '0037_damage_assessment_reports_and_derived_deletion.sql',
             '0038_derived_report_event_kind_compatibility.sql',
+            '0039_capture_consent_contract_binding.sql',
         ]
         selectors = (
             'test_candidate_manifest.CandidateManifestTests.test_added_migration_detected',
