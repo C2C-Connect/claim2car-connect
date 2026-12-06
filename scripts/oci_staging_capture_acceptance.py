@@ -179,7 +179,7 @@ def main():
 
     details = json_request(base, "GET", f"/v1/review-sessions/{session_id}", reviewer, expected=200)
     if details.get("manifest_digest") != manifest_digest or len(details.get("artifacts", [])) != len(SLOTS):
-        raise RuntimeError("Reviewer manifest or artifact count does not match sealed 16-slot capture.")
+        raise RuntimeError("Reviewer manifest or artifact count does not match the 12-slot capture contract with one authorized safety exception.")
     for artifact_id, (_slot, expected_bytes, expected_digest) in originals.items():
         raw, _ = request(base, "GET", f"/v1/review-sessions/{session_id}/artifacts/{artifact_id}", reviewer)
         if raw != expected_bytes or hashlib.sha256(raw).hexdigest() != expected_digest:
