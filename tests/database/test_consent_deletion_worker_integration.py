@@ -109,6 +109,8 @@ class ConsentDeletionWorkerIntegration(unittest.TestCase):
         service.record_consent(
             self.owner_auth(index), claim.capture_session_id,
             request_id=uuid.uuid4(), accepted=True, scope="capture_review",
+            disclosure_version="disclosure-v1", capture_protocol_version="claims2car-12-v1",
+            capture_purpose="vehicle_condition_capture", document_scope=[],
         )
         service.record_vehicle(
             self.auth(index), claim.capture_session_id,
@@ -137,6 +139,8 @@ class ConsentDeletionWorkerIntegration(unittest.TestCase):
             service.record_consent(
                 self.owner_auth(index), claim.capture_session_id,
                 request_id=uuid.uuid4(), accepted=False, scope="capture_review",
+                disclosure_version="disclosure-v1", capture_protocol_version="claims2car-12-v1",
+                capture_purpose="vehicle_condition_capture", document_scope=[],
             )
         return claim.capture_session_id, artifact_id, key
 
