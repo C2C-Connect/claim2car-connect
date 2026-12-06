@@ -32,8 +32,6 @@ try {
     if (path === "/api/v1/claim-cases" && request.method() === "POST") { claimId = JSON.parse(request.postData() || "{}").claim_id; return json(201,{scope:"persistent-claim-case",claim_id:claimId,capture_session_id:sessionId,created:true}); }
     if (path.endsWith("/consent") && request.method() === "POST") return json(201,{accepted:true});
     if (path.endsWith("/vehicle-reference") && request.method() === "POST") return json(201,{recorded:true});
-    if (path === "/api/v1/vehicle-decode-disclosure" && request.method() === "GET") return json(200,{disclosure_version:"test-disclosure-v1"});
-    if (path.endsWith("/vehicle-decode-consent") && request.method() === "POST") return json(201,{accepted:true});
     if (path.endsWith("/artifacts") && request.method() === "POST") {
       const body=JSON.parse(request.postData()||"{}");
       return json(200,{request_id:body.request_id,artifact_id:body.artifact_id,slot:body.slot,sha256:body.sha256,byte_length:68,replayed:false,
