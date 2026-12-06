@@ -24,7 +24,7 @@ from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL, HISTORICAL_16_V1_CAP
 
 class CaptureSessionIntegration(unittest.TestCase):
     def record_capture_consent(self, service, authorization, session_id, **kwargs):
-        return self.record_capture_consent(service, 
+        return service.record_consent(
             authorization, session_id,
             disclosure_version="disclosure-v1",
             capture_protocol_version="claims2car-12-v1",
