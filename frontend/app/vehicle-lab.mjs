@@ -93,9 +93,35 @@ $("record-capture-consent").addEventListener("click", async () => {
     });
     $("owner-capture-token").value = ""; $("owner-capture-token").disabled = true;
     $("owner-capture-consent").disabled = true; state.captureConsentRecorded = true;
-    backendStatus("Owner capture consent recorded by the server · VIN acquisition is enabled.");
+    if (state.vin && state.profile && !state.vehicleRecorded) {
+      await persistVehicleAndProfile();
+    }
+    backendStatus("Owner capture consent recorded by the server · Incident VIN and profile persisted; evidence capture is enabled.");
   } catch (error) { backendStatus(error.message, true); button.disabled = false; }
 });
+
+async function persistVehicleAndProfile() {
+  if (!state.captureConsentRecorded || !state.captureToken || !state.sessionId || !state.vin || state.vehicleRecorded) return;
+  await captureApi("/v1/capture-sessions/" + state.sessionId + "/vehicle-reference", state.captureToken, {
+    method:"POST", body:JSON.stringify({request_id:uuid(),vin:state.vin})
+  });
+  state.vehicleRecorded = true;
+  const persisted = await captureApi("/v1/capture-sessions/" + state.sessionId + "/vehicle-profile", state.captureToken, {
+    method:"POST", body:JSON.stringify({request_id:uuid(),vin:state.vin})
+  });
+  if (["DECODED","PARTIAL"].includes(persisted.status)) {
+    state.profile = {
+      ...state.profile,
+      providerStatus:persisted.status,
+      provider:persisted.provider,
+      responseSha256:persisted.response_sha256,
+      physicsInputEligibility:persisted.physics_input_eligibility
+    };
+    state.retrievedAt = persisted.requested_at;
+    renderProfile();
+  }
+  await refreshEvidenceReadiness();
+}
 
 const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({
   "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
@@ -369,21 +395,15 @@ async function decodeVin() {
     setMessage("This server-authoritative capture route requires a VIN that passes its check-digit validation. The manual override is not accepted for a persisted vehicle profile.", true);
     return;
   }
-  if (!state.captureToken || !state.sessionId || !state.captureConsentRecorded) {
-    setMessage("Create an authenticated capture session and record owner capture consent before decoding or collecting evidence.", true); return;
+  if (!state.captureToken || !state.sessionId) {
+    setMessage("Create an authenticated capture session before decoding the vehicle.", true); return;
   }
   if (state.vehicleRecorded && state.vin !== check.vin) { setMessage("This session is already bound to a different vehicle. Start a new capture session to change VIN.", true); return; }
   if (state.photos.size > 0) { setMessage("This session already contains uploaded evidence. Continue the current inspection; start a new session to restart it.", true); return; }
   resetVehicleEvidence(); state.vin = check.vin; $("decode-vin").disabled = true;
-  setMessage("Recording the validated VIN and retrieving public NHTSA manufacturer specifications…");
+  setMessage("Validating the VIN and querying public NHTSA manufacturer specifications…");
   try {
-    if (!state.vehicleRecorded) {
-      await captureApi("/v1/capture-sessions/" + state.sessionId + "/vehicle-reference", state.captureToken, {
-        method:"POST", body:JSON.stringify({request_id:uuid(),vin:check.vin})
-      });
-      state.vehicleRecorded = true;
-    }
-    const profile = await captureApi("/v1/capture-sessions/" + state.sessionId + "/vehicle-profile", state.captureToken, {
+    const profile = await captureApi("/v1/vehicle-decode-preview", state.captureToken, {
       method:"POST", body:JSON.stringify({request_id:uuid(),vin:check.vin})
     });
     if (!["DECODED","PARTIAL"].includes(profile.status)) throw new Error(profile.decode_error_code || "VEHICLE_DECODE_UNRESOLVED");
@@ -400,9 +420,13 @@ async function decodeVin() {
       responseSha256:profile.response_sha256, physicsInputEligibility:profile.physics_input_eligibility
     };
     state.retrievedAt = profile.requested_at; renderProfile();
-    setMessage("Vehicle profile decoded and recorded by the authenticated evidence service. Attributes remain provider-reported; no ownership or condition finding is implied.");
-    backendStatus("Capture session active · Vehicle identity recorded · NHTSA profile snapshot stored.");
-    await refreshEvidenceReadiness();
+    if (state.captureConsentRecorded) {
+      await persistVehicleAndProfile();
+      setMessage("Vehicle specifications decoded and VIN/profile persisted to the authorized incident. Attributes remain manufacturer-reported; no ownership or condition finding is implied.");
+    } else {
+      setMessage("Vehicle specifications decoded. This public lookup required no owner-consent prompt. The VIN and profile will be attached to the incident after the owner accepts the ordinary capture disclosure.");
+      backendStatus("Public NHTSA vehicle decode complete · Awaiting owner capture authorization before incident persistence.");
+    }
   } catch (error) {
     state.profile = null; show("vehicle-panel",false); show("inspection-panel",false); show("report-panel",false);
     setMessage("Server-authoritative vehicle decode unavailable: " + error.message + ". Verify the VIN and network connection, then retry.", true);
