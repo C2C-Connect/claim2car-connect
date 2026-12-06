@@ -74,7 +74,9 @@ function message(id, text, bad = false) {
 }
 function applyProtocolCaptureState() {
   const enabled = Boolean(activeSession) && Array.isArray(PROTOCOL_SLOTS[activeProtocolVersion]) && PROTOCOL_SLOTS[activeProtocolVersion].length > 0;
-  for (const input of $("capture-slots").querySelectorAll('input[type="file"], .quality-check input')) input.disabled = !enabled;
+  for (const input of $("capture-slots").querySelectorAll('input[type="file"], .quality-check input, .not-applicable-slot')) {
+    input.disabled = !enabled || input.dataset.protocolBlocked === "true" || input.dataset.notApplicable === "true";
+  }
   $("record-quality").disabled = !enabled;
   $("seal-case").disabled = !enabled;
   if (!enabled) {
@@ -536,25 +538,62 @@ function buildSlots() {
     const title = document.createElement("label"); title.textContent = label;
     const input = document.createElement("input"); input.type = "file"; input.accept = "image/*"; input.setAttribute("capture","environment");
     const status = document.createElement("span"); status.className = "fine slot-status"; status.dataset.slot = slot; status.dataset.uploaded = "false"; status.textContent = "Not captured";
+    const legacyDocumentSlot = slot === "doc_ocr" && activeProtocolVersion === "claims2car-12-v1";
+    let exceptionButton = null;
+    if (legacyDocumentSlot) {
+      input.hidden = true; input.disabled = true; input.dataset.protocolBlocked = "true";
+      status.textContent = "Not authorized by disclosure-v1. Record a safety exception; do not capture documents.";
+      exceptionButton = document.createElement("button");
+      exceptionButton.type = "button"; exceptionButton.className = "button secondary not-applicable-slot";
+      exceptionButton.textContent = "Record as not applicable";
+      exceptionButton.addEventListener("click", async () => {
+        exceptionButton.disabled = true;
+        try {
+          await api(`/api/v1/capture-sessions/${encodeURIComponent(activeSession)}/exceptions`,{
+            method:"POST",headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({request_id:uuid(),slot,reason_code:"OTHER",
+              explanation:"Disclosure-v1 authorizes no document capture or OCR."})
+          });
+          await api(`/api/v1/capture-sessions/${encodeURIComponent(activeSession)}/exceptions/resolve`,{
+            method:"POST",headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({request_id:uuid(),slot,resolution_code:"NO_LONGER_APPLICABLE",
+              explanation:"Typed document collection is deferred to incident-documents-v1 and claims2car-14-v1."})
+          });
+          row.dataset.notApplicable = "true";
+          status.dataset.notApplicable = "true";
+          status.textContent = "Not collected · audited safety exception recorded.";
+          quality.checked = false; quality.disabled = true;
+          exceptionButton.textContent = "Not applicable recorded";
+          exceptionButton.dataset.notApplicable = "true";
+          exceptionButton.disabled = true;
+        } catch (error) {
+          status.textContent = error.message;
+          exceptionButton.disabled = false;
+        }
+      });
+    }
     const qualityLabel = document.createElement("label"); qualityLabel.className = "quality-check";
     const quality = document.createElement("input"); quality.type = "checkbox";
     const qualityText = document.createElement("span"); qualityText.textContent = "I checked this original: correct view, readable, and usable.";
     qualityLabel.append(quality,qualityText);
     input.addEventListener("change",()=>{ quality.checked=false; upload(slot,input.files?.[0],status); });
-    row.append(title,input,status,qualityLabel); root.append(row);
+    if (legacyDocumentSlot) quality.disabled = true;
+    row.append(title,input,status);
+    if (exceptionButton) row.append(exceptionButton);
+    row.append(qualityLabel); root.append(row);
   }
 }
 async function recordQuality() {
   const id = $("session-id").value.trim();
   if (!SLOTS.length) return message("operator-message","The selected capture protocol has no executable slot contract.",true);
   const uploaded = [...$("capture-slots").querySelectorAll(".slot")];
-  if (uploaded.length !== SLOTS.length || uploaded.some(row => row.querySelector("span").dataset.uploaded !== "true")) {
+  if (uploaded.length !== SLOTS.length || uploaded.some(row => row.dataset.notApplicable !== "true" && row.querySelector("span").dataset.uploaded !== "true")) {
     return message("operator-message","Upload an original image for every required capture slot before recording quality.",true);
   }
-  if (uploaded.some(row => !row.querySelector(".quality-check input").checked)) {
+  if (uploaded.some(row => row.dataset.notApplicable !== "true" && !row.querySelector(".quality-check input").checked)) {
     return message("operator-message","Review every original. If any image is unclear or incorrect, upload a replacement before recording quality.",true);
   }
-  const results = Object.fromEntries(SLOTS.map(([slot], index) => [slot, uploaded[index].querySelector(".quality-check input").checked]));
+  const results = Object.fromEntries(SLOTS.map(([slot], index) => [slot, uploaded[index].dataset.notApplicable !== "true" && uploaded[index].querySelector(".quality-check input").checked]));
   try {
     await api(`/api/v1/capture-sessions/${encodeURIComponent(id)}/quality`,{
       method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({request_id:uuid(),results})
