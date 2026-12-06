@@ -105,6 +105,31 @@ class CaptureHttpIntegration(unittest.TestCase):
                     owner_headers = {"Authorization": self.db.owner_auth()}
                     operator_headers = {"Authorization": self.db.auth()}
 
+                    from app.vehicle_intelligence.vpic import VpicClient
+                    preview_row = {
+                        "VIN": "1HGCM82633A004352", "ErrorCode": "0", "SuggestedVIN": "",
+                        "Make": "HONDA", "Model": "Accord", "ModelYear": "2003",
+                        "BodyClass": "Sedan", "VehicleType": "PASSENGER CAR",
+                    }
+                    preview_calls = []
+                    preview_decoder = VpicClient(fetcher=lambda *args: (
+                        preview_calls.append(args) or (
+                            200, "application/json",
+                            json.dumps({"Count": 1, "Results": [preview_row]}).encode(),
+                        )
+                    ))
+                    with patch("app.capture_api._vpic_client", preview_decoder):
+                        preview = client.post(
+                            "/v1/vehicle-decode-preview",
+                            headers=operator_headers,
+                            json={"request_id": str(uuid.uuid4()), "vin": "1HGCM82633A004352"},
+                        )
+                    self.assertEqual(preview.status_code, 200, preview.text)
+                    self.assertEqual(preview.json()["status"], "DECODED")
+                    self.assertEqual(preview.json()["attributes"]["body_class"]["value"], "Sedan")
+                    self.assertFalse(preview.json()["persisted_to_incident"])
+                    self.assertEqual(len(preview_calls), 1)
+
                     consent = client.post(
                         f"/v1/capture-sessions/{session_id}/consent",
                         headers=owner_headers,
