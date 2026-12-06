@@ -157,7 +157,7 @@ class CaptureSessionIntegration(unittest.TestCase):
             ).fetchone()[0]
             self.assertEqual(event["capture_protocol_version"], "claims2car-12-v1")
             self.assertEqual(event["capture_purpose"], "vehicle_condition_capture")
-            self.assertEqual(event["document_scope"], [])
+            self.assertEqual(event["document_scope"], ["legacy_doc_ocr"])
 
     def test_legacy_untyped_document_slot_is_rejected(self):
         case = self.claim_cases.create(self.auth(), claim_id=str(uuid.uuid4()), request_id=str(uuid.uuid4()))
