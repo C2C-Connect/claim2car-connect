@@ -67,6 +67,7 @@ jobs:
               "frontend/tests/slice2_workbench.test.mjs",
               "frontend/tests/capture_quality_gate.test.mjs",
               "frontend/tests/damage_report_builder.test.mjs",
+              "frontend/tests/public_vpic_m1_flow.test.mjs",
               "contracts/disclosure-v1.json",
               ".github/workflows/frontend-guided-capture.yml",
           }
