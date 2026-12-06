@@ -1,10 +1,10 @@
 # Claim2Car — Tangible Execution Charter & Thread Handoff
 
 **Effective:** 2 December 2026  
-**Last updated:** 3 December 2026  
+**Last updated:** 6 December 2026  
 **Status:** Active execution authority  
 **Canonical repository:** `C2C-Connect/claim2car-connect`  
-**Product-code baseline:** `99fe2e972cb4f15bee984feb52d53dd2ae988ae6` (PR #210 merge; documentation-only commits may advance main)  
+**Product-code baseline at 6 December 2026 checkpoint:** `90651c08aa8731eca95ad7e1d411114e5b6daec6` (PR #215 merge; later documentation-only commits may advance main)  
 **Selected milestone:** **Gavel M1 Recovery & Field Qualification**
 
 > This document governs current engineering execution and continuity between ChatGPT work sessions. It does not override the Founder Decision Register on product, commercial, device, or protocol decisions. Where older plans conflict with this charter's execution order or evidence standard, this charter controls execution sequencing and status reporting. Historical records remain preserved but are not current instructions.
@@ -189,3 +189,40 @@ When documents conflict, the higher authority wins. A document's age, length, co
 The owner has explicitly directed that the Evidence Measurement and Substantiation Contract be the immediate workstream before returning to the previously listed Step 2 consent-binding implementation. PR #213 is the current-main implementation vehicle for that contract. This is a sequencing override only: it does not waive or remove exact server-enforced consent/disclosure binding, backup/recovery, integrated UI, physical-device qualification, guarded staging, or controlled M1 acceptance.
 
 Contract scope is frozen to `claims2car-12-v1` for new M1 cases; 16-point protocols remain read/readback compatibility only. Calibration must reflect actual sensor output; unavailable browser/device calibration is null with explicit uncertainty. The client outbox and PostgreSQL journal are an Append-Only Event Ledger, not physical WORM. Cloud WORM archival remains a separately verified infrastructure requirement. DARCI physics/stress/entropy outputs remain detached shadow telemetry and cannot drive M1 commercial decisions.
+
+
+## 8. Live continuity addendum — 5 December 2026
+
+This addendum is the latest repository-state checkpoint; it does not change founder decisions or release gates.
+
+- Live `main` at inspection: `c80e384f41b41f9b7be879894b479120d497690b`.
+- PR #203 reviewer workbench and PR #204 estimate parser correction are merged.
+- PR #213 evidence substantiation contract v1.1 is merged at `eb8e79a6e37299b5e3cfdec05237c124e513eb67`.
+- PR #202 durable PDF/JSON report pipeline and derived-artifact deletion outbox is merged as `c80e384f41b41f9b7be879894b479120d497690b`.
+- PR #215 repair branch head `1802a5ff9ccb94a6f977d30d565ac9e8fd643336` has 13/13 inspected workflow runs successful, but remains open and unmerged. Review its complete diff and findings before merge.
+- PR #214 head `607a8beb6cadd820fe5cb469ed452a03bf953c6a` has 12 failed and one successful inspected workflow runs; do not merge as-is. Compare with #215 before superseding.
+- Current next executable action: review PR #215; if accepted, merge and verify exact main. Then implement server-enforced consent/disclosure binding, followed by backup/restore, UI consolidation, founder iPad qualification, guarded OCI staging with worker supervision, and controlled M1 acceptance.
+- M1 remains **NOT ACCEPTED**. PR merges and CI do not establish integrated staging, field qualification, real participant readiness, or product acceptance.
+
+### Continuity maintenance rule
+
+Before every new ChatGPT thread, refresh `docs/EXECUTION_HANDOFF.md` and `docs/EXECUTION_STATUS.md` from live GitHub. The new thread must inspect live state again, use the charter and founder decision register as governing authority, and continue the first incomplete executable task. Do not create a competing roadmap or restart architecture discussions without concrete evidence. For each increment, preserve the cycle: orient → baseline → define acceptance → implement → test/fix/rerun → exact-SHA review → merge → verify main → deploy → exercise real journey → record evidence. Update the handoff after every material merge, deployment, acceptance change, or before context exhaustion.
+
+
+## 9. Live continuity addendum — 6 December 2026
+
+This addendum is the latest repository-state checkpoint; it does not change founder decisions or release gates.
+
+- Live `main`: `90651c08aa8731eca95ad7e1d411114e5b6daec6`, squash merge of PR #215.
+- PR #215 exact candidate `05eea4ab40f82337607f30c1ea99889461b2479d`: 13/13 unique workflow types passed (18 successful runs); full suite 1,148 passed, 7 deselected, 233 subtests; isolated PostgreSQL authority 429/429 with DB-01–DB-14 14/14; ARM64 integrated-container smoke passed.
+- Post-merge main push checks for `90651c0` passed 13/13.
+- PR #215 restored migration 0037 byte-for-byte and introduced forward-only migration 0038; the PostgreSQL regression test proves a database already at 0037 advances with only 0038 pending and no 0037 checksum change.
+- PR #214 was closed as superseded; its unique three-file contract/type/test corrections are present in main.
+- PR #216 is the open draft continuity-documentation PR. Refresh and verify it before merging.
+- Next code task: server-enforced consent/disclosure binding to exact disclosure version, immutable `claims2car-12-v1` protocol, purpose, and approved document scope. The 12-v1 `doc_ocr` slot remains ambiguous: current disclosure covers vehicle photos and a VIN plate image, but no precise owner-approved document list/wording exists. Do not broaden document collection until the owner resolves it.
+- Then proceed to PostgreSQL/original-evidence backup/restore and deletion reconciliation, canonical UI consolidation, founder iPad qualification, guarded OCI staging with supervised worker, and controlled M1 acceptance.
+- Overall M1 remains **NOT ACCEPTED**. CI/synthetic database results do not establish persistent staging, field qualification, real-participant readiness, or product acceptance.
+
+### Continuity maintenance rule
+
+Before every new ChatGPT thread, refresh `docs/EXECUTION_HANDOFF.md` and `docs/EXECUTION_STATUS.md` from live GitHub. The new thread must inspect live state again, use the charter and founder decision register as governing authority, and continue the first incomplete executable task. Do not create a competing roadmap or restart architecture discussions without concrete evidence. For each increment, preserve the cycle: orient → baseline → define acceptance → implement → test/fix/rerun → exact-SHA review → merge → verify main → deploy → exercise real journey → record evidence. Update the handoff after every material merge, deployment, acceptance change, or before context exhaustion.

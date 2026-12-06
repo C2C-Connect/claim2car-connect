@@ -1,3 +1,23 @@
+# Live continuity checkpoint — 6 December 2026
+
+> **Latest checkpoint authority:** This dated snapshot supersedes older "current" dates and next-task statements elsewhere in this README. The active execution rules remain in [the Tangible Execution Charter](docs/TANGIBLE_EXECUTION_CHARTER_2026-12-02.md), and the exact implementation state is in [Execution Status](docs/EXECUTION_STATUS.md). Always re-check live GitHub state before acting; this note is a handoff, not a substitute for live verification.
+
+- Canonical repository: `C2C-Connect/claim2car-connect`; canonical product branch: `main`.
+- Live main SHA at this checkpoint: `90651c08aa8731eca95ad7e1d411114e5b6daec6` (squash merge of PR #215).
+- Active milestone: **Gavel M1 Recovery & Field Qualification**. Overall M1 remains **NOT ACCEPTED**.
+- **PR #215 merged** as `90651c08aa8731eca95ad7e1d411114e5b6daec6`. Its exact candidate head `05eea4ab40f82337607f30c1ea99889461b2479d` passed 13/13 unique workflow types (18 successful workflow runs total); full suite 1,148 passed, 7 deselected, 233 subtests passed; isolated PostgreSQL authority suite 429/429 passed with DB-01–DB-14 14/14 criteria; ARM64 integrated-container smoke passed.
+- PR #215 restored migration 0037 byte-for-byte and added forward-only migration 0038, with a PostgreSQL regression test proving an existing database at 0037 advances using only 0038.
+- **PR #214 closed as superseded** by #215 after verifying its three contract/type/test fixes are present on current main; no unique change was dropped.
+- PR #203 reviewer damage-assessment workbench and PR #204 estimate-price parser correction remain merged.
+- PR #213 evidence-substantiation contract v1.1 merged at `eb8e79a6e37299b5e3cfdec05237c124e513eb67`; PR #215 advances the runtime contract to v1.2.0.
+- PR #202 durable evidence-linked PDF/JSON report pipeline and derived-artifact deletion outbox merged at `c80e384f41b41f9b7be879894b479120d497690b`.
+- Post-merge `main` push checks for `90651c0`: **13/13 succeeded**.
+- PR #216 is the draft documentation/continuity PR on `docs/claim2car-continuity-handoff-2026-12-05`; its purpose is to make this handoff permanent. Keep it draft until it is updated to this checkpoint and its exact-head checks pass.
+- No persistent integrated OCI staging deployment, complete physical-device field qualification, live payment/dispatch activation, real-participant readiness, or M1 acceptance is established.
+- PR #210 deletion-worker source is merged/tested, but the worker is not launched/supervised in persistent staging.
+
+**Immediate sequence:** (1) finish the handoff PR #216 update/verification; (2) implement server-enforced consent/disclosure binding to exact disclosure version, frozen `claims2car-12-v1`, purpose, and approved document scope; (3) resolve the existing `doc_ocr` scope ambiguity before broadening document collection; (4) prove PostgreSQL + original-evidence backup/restore and deletion reconciliation, including no resurrection after restore; (5) consolidate operator/reviewer UI into one canonical root application; (6) qualify the founder's 11-inch M5 iPad Pro, 512GB, on the complete workflow; (7) deploy guarded integrated OCI staging with PostgreSQL 16 + PostGIS, durable original evidence, and a separately supervised deletion worker; (8) execute controlled M1 acceptance with retained artifacts. Do not mark M1 accepted until every applicable gate passes in its required environment.
+
 # Current governing calibration — 30 November 2026
 
 > **Authority notice:** This is the current project calibration. Older dated checkpoints and “next task” statements below this notice are retained as history only. They are not active instructions where they conflict with this notice, the Foundational Vision & Technical White Paper, the M1 acceptance matrix, the merged acceptance registry and the current [Release Gate Crosswalk](docs/acceptance/RELEASE_GATE_CROSSWALK.md), or a newer exact-head verified checkpoint.

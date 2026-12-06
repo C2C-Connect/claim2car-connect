@@ -1,4 +1,47 @@
-# Claim2Car Execution Status — 3 December 2026
+# Live repository update — 6 December 2026
+
+**Live main:** `90651c08aa8731eca95ad7e1d411114e5b6daec6` (PR #215 squash merge).  
+**M1:** **NOT ACCEPTED**. Post-merge main checks passed 13/13; no persistent integrated OCI staging, physical-device field qualification, or controlled M1 acceptance is established.
+
+## Merged product increments
+
+- **PR #203** — reviewer damage-assessment workbench merged; feature head `afdbb8e9a002825e959828d5fe4b645616bcf561`. Human-authored reviewer findings/report workflow exist in source; this is not a consolidated production UI or field qualification.
+- **PR #204** — estimate-price parser correction merged.
+- **PR #213** — evidence-substantiation contract v1.1 merged as `eb8e79a6e37299b5e3cfdec05237c124e513eb67`.
+- **PR #202** — durable evidence-linked PDF/JSON report pipeline and tenant-scoped derived-artifact deletion outbox merged as `c80e384f41b41f9b7be879894b479120d497690b`.
+- **PR #215** — merged to main as `90651c08aa8731eca95ad7e1d411114e5b6daec6`. It repairs report persistence/retrieval, typed derived storage, report-to-review metadata binding, migration inventory/order, strict request validation, and the evidence-substantiation contract v1.2.0. It restores migration 0037 byte-for-byte and introduces additive migration 0038 for event-kind compatibility.
+- **PR #214** — closed as superseded after confirming its unique three-file contract/type/test fixes are present on current main.
+
+## Exact verification evidence for PR #215
+
+- Candidate head: `05eea4ab40f82337607f30c1ea99889461b2479d`.
+- **13/13 unique workflow types passed**; 18 successful exact-head workflow runs total.
+- Full suite: **1,148 passed, 7 deselected, 233 subtests passed** (116.02s).
+- Isolated PostgreSQL authority suite: **429/429 passed**, zero failures/errors/skips; DB-01–DB-14 criteria **14/14 PASS**; complete 38-migration inventory.
+- Integrated ARM64 runtime-container smoke passed.
+- The post-merge `main` push workflow set for merge commit `90651c0` passed **13/13**.
+
+These are source/CI/synthetic-environment results. They do not establish persistent staging, physical-device qualification, real-participant readiness, or M1 product acceptance.
+
+## Current next executable sequence
+
+1. Finish and verify the documentation/continuity PR #216 update.
+2. Implement server-enforced consent/disclosure binding to exact disclosure version, immutable `claims2car-12-v1` protocol, purpose, and approved document scope. Keep `doc_ocr` blocked from any expanded document collection until its allowed content is explicitly resolved; the current repository has no precise owner-approved document list/wording.
+3. Prove PostgreSQL and original-evidence backup/restore, including deletion reconciliation and no resurrection after restore.
+4. Consolidate operator/reviewer UI into one canonical root-app journey: claim intake → consent → 12-v1 capture → offline sync → server verification → reviewer decision → report → withdrawal.
+5. Qualify the founder's company-issued 11-inch M5 iPad Pro, 512GB, on the complete workflow; record real model/OS/browser/network and device provenance.
+6. Deploy guarded persistent OCI staging with PostgreSQL 16 + PostGIS, durable original evidence, and a separately supervised deletion worker.
+7. Execute controlled M1 acceptance with retained artifacts. Do not promote M1 from NOT ACCEPTED until all applicable gates pass in their required environment.
+
+## Current open workstreams
+
+- **PR #216** — documentation/continuity handoff only; open draft. Update its checkpoint and rerun checks after the PR #215 mainline repair.
+- No active code repair PR supersedes #215 at this checkpoint.
+- No deployment, field qualification, real-participant use, live payments, live dispatch, or M1 acceptance is claimed.
+
+---
+
+# Claim2Car Execution Status — 5 December 2026 (historical baseline follows)
 
 **Authority:** [Tangible Execution Charter & Thread Handoff](TANGIBLE_EXECUTION_CHARTER_2026-12-02.md)  
 **Canonical repository:** `C2C-Connect/claim2car-connect`  
