@@ -14,8 +14,8 @@
     "rear_right",
     "passenger_side",
     "front_right",
-    "interior_front",
-    "undercarriage_engine"
+    "interior_restraints",
+    "instrument_cluster_odometer"
   ],
   "descriptions": {
     "vin_ocr": "Physical VIN evidence for vehicle identity review",
@@ -30,7 +30,7 @@
     "rear_right": "Rear-right exterior quarter view",
     "passenger_side": "Passenger-side exterior profile",
     "front_right": "Front-right exterior quarter view",
-    "interior_front": "Front cabin and visible restraint indicators",
-    "undercarriage_engine": "Undercarriage or engine-bay evidence where safely accessible"
+    "interior_restraints": "Cabin interior and visible airbag/restraint indicators",
+    "instrument_cluster_odometer": "Instrument cluster and odometer display"
   }
 }
