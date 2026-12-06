@@ -923,7 +923,7 @@ class CaptureEvidenceService:
             self._append(
                 conn, actor, session_id, history, event_id=event_id,
                 kind="VEHICLE_PROFILE_DECODED",
-                reason="consented NHTSA vPIC vehicle profile result recorded",
+                reason="public NHTSA vPIC manufacturer specification result recorded",
                 payload=event_payload,
             )
         return {
