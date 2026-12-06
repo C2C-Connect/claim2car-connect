@@ -34,3 +34,14 @@ The founder has authorized implementation autonomy within the recorded governanc
 No vaporware, placeholder-only work, mock deployment, status-only monitoring, unsupported AI/forensic claims, or acceptance-by-documentation. Do not alter branch protection, provision paid infrastructure, activate live payment/dispatch, or bypass release gates. Preserve historical records; mark superseded guidance rather than erasing audit evidence.
 
 Historical thread handoffs and dated progress snapshots remain in Git history. They are not active task instructions.
+
+
+## 6 December 2026 execution continuation
+
+## 6 December 2026 execution continuation
+
+The active work is PR [#217](https://github.com/C2C-Connect/claim2car-connect/pull/217), branch `feat/server-consent-contract-binding`. It is open and unmerged. The founder explicitly approved capture/OCR scope for insurance cards, vehicle registrations, and driver's licenses, plus separate NHTSA vPIC VIN decoding.
+
+Read `docs/privacy/INCIDENT_DOCUMENT_CAPTURE_SCOPE_V1.md` and `docs/privacy/INCIDENT_DOCUMENTS_DISCLOSURE_V1.md` before continuing. The 14-slot `claims2car-14-v1` protocol and its matching disclosure are defined but disabled. Frozen `claims2car-12-v1` is unchanged; its ambiguous `doc_ocr` slot is blocked under `disclosure-v1`. The server consent contract now requires exact disclosure, protocol, purpose, and document scope, and the NHTSA profile persistence SQL gate independently checks that contract.
+
+Do not call the document feature complete: typed document upload, OCR extraction/provenance, derived-data deletion, UI, review authorization, and physical iPad qualification are still outstanding. Verify the exact PR head and CI before merging. No staging deployment or M1 acceptance is implied by this branch.
