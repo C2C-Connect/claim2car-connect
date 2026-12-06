@@ -127,15 +127,20 @@ byId("record-consent").addEventListener("click",async()=>{
   }catch(error){message("consent-status",error.message,true);}
 });
 async function persistIncidentVehicle(){
-  if(!state.consentRecorded||!state.vin||state.vehicleRecorded)return;
-  await api("/v1/capture-sessions/"+state.sessionId+"/vehicle-reference",state.token,{
-    method:"POST",body:JSON.stringify({request_id:uuid(),vin:state.vin})
-  });
-  state.vehicleRecorded=true;
-  const profile=await api("/v1/capture-sessions/"+state.sessionId+"/vehicle-profile",state.token,{
-    method:"POST",body:JSON.stringify({request_id:uuid(),vin:state.vin})
-  });
-  state.vehicleProfile=profile;
+  if(!state.consentRecorded||!state.vin||!state.sessionId)return;
+  if(!state.vehicleRecorded){
+    await api("/v1/capture-sessions/"+state.sessionId+"/vehicle-reference",state.token,{
+      method:"POST",body:JSON.stringify({request_id:uuid(),vin:state.vin})
+    });
+    state.vehicleRecorded=true;
+  }
+  if(state.vehicleProfile?.persisted_to_incident!==true){
+    const profile=await api("/v1/capture-sessions/"+state.sessionId+"/vehicle-profile",state.token,{
+      method:"POST",body:JSON.stringify({request_id:uuid(),vin:state.vin})
+    });
+    state.vehicleProfile=profile;
+  }
+  const profile=state.vehicleProfile;
   const attrs=profile.attributes||{};
   const bodyClass=attrs.body_class?.value||"Body class unavailable";
   const make=attrs.make?.value||"Make unavailable";
