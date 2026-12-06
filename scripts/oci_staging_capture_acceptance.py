@@ -18,11 +18,10 @@ import uuid
 from pathlib import Path
 
 SLOTS = (
-    "vin_ocr", "front", "front_left", "driver_side", "rear_left",
+    "vin_ocr", "doc_ocr", "front", "front_left", "driver_side", "rear_left",
     "rear", "rear_right", "passenger_side", "front_right", "interior_front",
     "undercarriage_engine",
 )
-SAFETY_EXCEPTION_SLOTS = ("doc_ocr",)
 TEST_VIN = "1HGCM82633A004352"
 CLEANUP_BASE = CLEANUP_SESSION = CLEANUP_OWNER = ""
 CLEANUP_CONSENT = False
@@ -152,14 +151,6 @@ def main():
     CLEANUP_CONSENT = True
     json_request(base, "POST", f"/v1/capture-sessions/{session_id}/vehicle-reference", operator,
                  {"request_id": rid(), "vin": TEST_VIN}, 200)
-    for slot in SAFETY_EXCEPTION_SLOTS:
-        json_request(base, "POST", f"/v1/capture-sessions/{session_id}/exceptions", operator,
-                     {"request_id": rid(), "slot": slot, "reason_code": "OTHER",
-                      "explanation": "Disclosure-v1 authorizes no typed document collection; legacy doc_ocr is intentionally not captured."}, 200)
-        json_request(base, "POST", f"/v1/capture-sessions/{session_id}/exceptions/resolve", operator,
-                     {"request_id": rid(), "slot": slot, "resolution_code": "NO_LONGER_APPLICABLE",
-                      "explanation": "Document collection is deferred to incident-documents-v1 and claims2car-14-v1."}, 200)
-
     originals = {}
     for slot in SLOTS:
         artifact_id = rid()
@@ -169,17 +160,15 @@ def main():
         json_request(base, "POST", f"/v1/capture-sessions/{session_id}/artifacts", operator,
                      {"request_id": rid(), "artifact_id": artifact_id, "slot": slot,
                       "payload_base64": base64.b64encode(raw).decode("ascii"), "sha256": digest}, 200)
-    quality_results = {slot: True for slot in SLOTS}
-    quality_results.update({slot: False for slot in SAFETY_EXCEPTION_SLOTS})
     json_request(base, "POST", f"/v1/capture-sessions/{session_id}/quality", operator,
-                 {"request_id": rid(), "results": quality_results}, 200)
+                 {"request_id": rid(), "results": {slot: True for slot in SLOTS}}, 200)
     sealed = json_request(base, "POST", f"/v1/capture-sessions/{session_id}/seal", operator,
                           {"request_id": rid()}, 200)
     manifest_digest = sealed["manifest_digest"]
 
     details = json_request(base, "GET", f"/v1/review-sessions/{session_id}", reviewer, expected=200)
     if details.get("manifest_digest") != manifest_digest or len(details.get("artifacts", [])) != len(SLOTS):
-        raise RuntimeError("Reviewer manifest or artifact count does not match the 12-slot capture contract with one authorized safety exception.")
+        raise RuntimeError("Reviewer manifest or artifact count does not match the frozen 12-slot capture contract.")
     for artifact_id, (_slot, expected_bytes, expected_digest) in originals.items():
         raw, _ = request(base, "GET", f"/v1/review-sessions/{session_id}/artifacts/{artifact_id}", reviewer)
         if raw != expected_bytes or hashlib.sha256(raw).hexdigest() != expected_digest:
@@ -226,7 +215,6 @@ def main():
         "synthetic_only": True,
         "capture_protocol": "claims2car-12-v1",
         "slots_uploaded": len(SLOTS),
-        "safety_exception_slots": list(SAFETY_EXCEPTION_SLOTS),
         "manifest_sha256": manifest_digest,
         "restart_verified": not args.skip_container_restart,
         "reviewer_retrieval_verified": True,
