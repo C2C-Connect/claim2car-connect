@@ -268,12 +268,13 @@ class CaptureEvidenceService:
             exceptions = list(self._active_capture_exceptions(history).values())
             not_applicable_slots = set()
             for kind, _event_actor, payload, _event_id in history:
-                if kind == "CAPTURE_EXCEPTION_RECORDED" and type(payload) is dict:
+                if kind in ("CAPTURE_EXCEPTION_RECORDED", "ARTIFACT_REGISTERED") and type(payload) is dict:
                     not_applicable_slots.discard(payload.get("slot"))
                 elif (kind == "CAPTURE_EXCEPTION_RESOLVED" and type(payload) is dict
                       and payload.get("resolution_code") == "NO_LONGER_APPLICABLE"):
                     not_applicable_slots.add(payload.get("slot"))
             not_applicable_slots.difference_update(item["slot"] for item in exceptions)
+            not_applicable_slots.difference_update(latest_artifacts.keys())
             slots = tuple(protocol.slots)
             latest_artifacts = {}
             quality_results = {}
