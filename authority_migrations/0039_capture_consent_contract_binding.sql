@@ -9,6 +9,7 @@ CREATE OR REPLACE FUNCTION faos.record_vehicle_decode_snapshot(
 SET search_path=pg_catalog,faos,pg_temp AS $$
 DECLARE
  capture_actor text;
+ capture_event_id text;
  capture_payload jsonb;
  decode_actor text;
  decode_payload jsonb;
@@ -35,7 +36,7 @@ BEGIN
   RAISE EXCEPTION 'SESSION_NOT_FOUND';
  END IF;
 
- SELECT actor,payload_json::jsonb INTO capture_actor,capture_payload
+ SELECT event_id,actor,payload_json::jsonb INTO capture_event_id,capture_actor,capture_payload
    FROM faos.events
   WHERE tenant_id=p_tenant AND session_id=p_session AND kind='CONSENT_RECORDED'
   ORDER BY sequence DESC LIMIT 1;
@@ -44,6 +45,7 @@ BEGIN
     AND capture_payload->>'accepted'='true'
     AND capture_payload->>'scope'='capture_review'
     AND capture_payload->>'owner_actor_id'=capture_actor
+    AND capture_event_id='consent:'||(capture_payload->>'request_id')
     AND capture_payload->>'capture_protocol_version'=session_protocol THEN
   capture_contract_valid := CASE session_protocol
    WHEN 'claims2car-12-v1' THEN
