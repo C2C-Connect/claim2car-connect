@@ -112,7 +112,7 @@ class CaptureSessionIntegration(unittest.TestCase):
                          {item.session_id for item in self.store.list_owned(self.auth())})
         with tempfile.TemporaryDirectory() as root:
             service = CaptureEvidenceService(self.store, OriginalByteStore(root), 'P'*43)
-            service.record_consent(self.owner_auth(), case.capture_session_id,
+            self.record_capture_consent(service, self.owner_auth(), case.capture_session_id,
                 request_id=uuid.uuid4(), accepted=True, scope='capture_review')
             bound = self.store.get(self.auth(), case.capture_session_id)
             self.assertEqual(bound.owner_actor_id, 'claim-owner-0')
@@ -130,7 +130,7 @@ class CaptureSessionIntegration(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             byte_store = OriginalByteStore(root)
             service = CaptureEvidenceService(self.store, byte_store, 'P'*43)
-            service.record_consent(self.owner_auth(), case.capture_session_id,
+            self.record_capture_consent(service, self.owner_auth(), case.capture_session_id,
                 request_id=uuid.uuid4(), accepted=True, scope='capture_review')
             service.record_vehicle(self.auth(), case.capture_session_id,
                 request_id=uuid.uuid4(), vin='1HGCM82633A004352')
@@ -242,7 +242,7 @@ class CaptureSessionIntegration(unittest.TestCase):
             self.assertEqual(retrieved["json_bytes"], report_json_bytes)
             self.assertEqual(retrieved["metadata"]["report_sha256"], report_sha)
             self.assertEqual(retrieved["metadata"]["report_json_sha256"], report_json_sha)
-            withdrawn = service.record_consent(
+            withdrawn = self.record_capture_consent(service,
                 self.owner_auth(), case.capture_session_id,
                 request_id=uuid.uuid4(), accepted=False, scope="capture_review",
             )
@@ -264,7 +264,7 @@ class CaptureSessionIntegration(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             byte_store = OriginalByteStore(root)
             service = CaptureEvidenceService(self.store, byte_store, 'P'*43)
-            service.record_consent(self.owner_auth(), session_id,
+            self.record_capture_consent(service, self.owner_auth(), session_id,
                 request_id=uuid.uuid4(), accepted=True, scope='capture_review')
             service.record_vehicle(self.auth(), session_id,
                 request_id=uuid.uuid4(), vin='1HGCM82633A004352')
@@ -287,11 +287,11 @@ class CaptureSessionIntegration(unittest.TestCase):
 
             byte_store.delete = fail_first_delete
             with self.assertRaisesRegex(OSError, 'synthetic transient'):
-                service.record_consent(self.owner_auth(), session_id,
+                self.record_capture_consent(service, self.owner_auth(), session_id,
                     request_id=uuid.uuid4(), accepted=False, scope='capture_review')
             self.assertEqual(byte_store.get(key, expected_sha256=expected_sha256), raw)
 
-            retried = service.record_consent(self.owner_auth(), session_id,
+            retried = self.record_capture_consent(service, self.owner_auth(), session_id,
                 request_id=uuid.uuid4(), accepted=False, scope='capture_review')
             self.assertFalse(retried['accepted'])
             self.assertEqual(retried['deleted_original_artifacts'], 1)
@@ -467,7 +467,7 @@ class CaptureSessionIntegration(unittest.TestCase):
         claim = self.claim_cases.create(self.auth(), claim_id=str(uuid.uuid4()), request_id=str(uuid.uuid4()))
         with tempfile.TemporaryDirectory() as root:
             service = CaptureEvidenceService(self.store, OriginalByteStore(root), 'P'*43)
-            service.record_consent(self.owner_auth(), claim.capture_session_id,
+            self.record_capture_consent(service, self.owner_auth(), claim.capture_session_id,
                 request_id=uuid.uuid4(), accepted=True, scope='capture_review')
             service.record_vehicle(self.auth(), claim.capture_session_id,
                 request_id=uuid.uuid4(), vin='1HGCM82633A004352')
@@ -560,7 +560,7 @@ class CaptureSessionIntegration(unittest.TestCase):
             incident.record_incident(self.owner_auth(), case.capture_session_id,
                 request_id=uuid.uuid4(), occurred_at='2026-11-08T09:30:00-06:00',
                 incident_type='collision', city='San Antonio', region='TX', postal_code='78201')
-            evidence.record_consent(self.owner_auth(), case.capture_session_id,
+            self.record_capture_consent(evidence, self.owner_auth(), case.capture_session_id,
                 request_id=uuid.uuid4(), accepted=False, scope='capture_review')
             self.assertIsNone(self.f.seed.execute(
                 'SELECT 1 FROM faos.claim_case_incident_intake WHERE tenant_id=%s AND claim_id=%s',
@@ -586,7 +586,7 @@ class CaptureSessionIntegration(unittest.TestCase):
         owner_request = uuid.uuid4()
         with tempfile.TemporaryDirectory() as root:
             service = CaptureEvidenceService(self.store, OriginalByteStore(root), 'P'*43)
-            service.record_consent(self.owner_auth(), case.capture_session_id,
+            self.record_capture_consent(service, self.owner_auth(), case.capture_session_id,
                 request_id=owner_request, accepted=True, scope='capture_review')
             tampered_payload = json.dumps({
                 'accepted': False,
