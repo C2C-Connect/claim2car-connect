@@ -193,14 +193,6 @@ class CaptureSessionIntegration(unittest.TestCase):
                 request_id=uuid.uuid4(), vin='1HGCM82633A004352')
             originals = {}
             for slot in LEGACY_CANONICAL_SLOTS:
-                if slot == "doc_ocr":
-                    service.record_capture_exception(self.auth(), case.capture_session_id,
-                        request_id=uuid.uuid4(), slot=slot, reason_code="OTHER",
-                        explanation="Disclosure-v1 authorizes no document capture or OCR.")
-                    service.resolve_capture_exception(self.auth(), case.capture_session_id,
-                        request_id=uuid.uuid4(), slot=slot, resolution_code="NO_LONGER_APPLICABLE",
-                        explanation="Typed document collection is deferred to incident-documents-v1.")
-                    continue
                 raw = ('claim-case-original:' + slot).encode('ascii')
                 artifact_id = str(uuid.uuid4())
                 originals[artifact_id] = raw
@@ -208,7 +200,7 @@ class CaptureSessionIntegration(unittest.TestCase):
                     request_id=uuid.uuid4(), artifact_id=artifact_id, slot=slot,
                     payload_base64=base64.b64encode(raw).decode('ascii'),
                     sha256_hex=hashlib.sha256(raw).hexdigest())
-            quality = {slot: slot != "doc_ocr" for slot in LEGACY_CANONICAL_SLOTS}
+            quality = {slot: True for slot in LEGACY_CANONICAL_SLOTS}
             self.assertTrue(service.record_quality(self.auth(), case.capture_session_id,
                 request_id=uuid.uuid4(), results=quality)['advisory_only'])
             sealed = service.seal_capture(self.auth(), case.capture_session_id, request_id=uuid.uuid4())
@@ -226,7 +218,7 @@ class CaptureSessionIntegration(unittest.TestCase):
             self.assertIn(case.capture_session_id, {item['session_id'] for item in queue})
             details = service.get_review_details(self.reviewer_auth(), case.capture_session_id)
             self.assertEqual(details['manifest_digest'], sealed['manifest_digest'])
-            self.assertEqual(len(details['artifacts']), len(LEGACY_CANONICAL_SLOTS) - 1)
+            self.assertEqual(len(details['artifacts']), len(LEGACY_CANONICAL_SLOTS))
             first_artifact = next(iter(originals))
             self.assertEqual(service.retrieve_for_review(
                 self.reviewer_auth(), case.capture_session_id, first_artifact), originals[first_artifact])
