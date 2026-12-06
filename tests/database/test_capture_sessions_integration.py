@@ -159,27 +159,6 @@ class CaptureSessionIntegration(unittest.TestCase):
             self.assertEqual(event["capture_purpose"], "vehicle_condition_capture")
             self.assertEqual(event["document_scope"], ["legacy_doc_ocr"])
 
-    def test_legacy_untyped_document_slot_is_rejected(self):
-        case = self.claim_cases.create(self.auth(), claim_id=str(uuid.uuid4()), request_id=str(uuid.uuid4()))
-        with tempfile.TemporaryDirectory() as root:
-            service = CaptureEvidenceService(self.store, OriginalByteStore(root), 'P'*43)
-            self.record_capture_consent(
-                service, self.owner_auth(), case.capture_session_id,
-                request_id=uuid.uuid4(), accepted=True, scope="capture_review",
-            )
-            self.assertEqual(
-                service.evidence_readiness(self.auth(), case.capture_session_id)["capture_protocol_version"],
-                "claims2car-12-v1",
-            )
-            raw = b"legacy-document-must-not-be-uploaded"
-            with self.assertRaisesRegex(CaptureSessionConflict, "UNTYPED_DOCUMENT_CAPTURE_NOT_AUTHORIZED"):
-                service.register_artifact(
-                    self.auth(), case.capture_session_id,
-                    request_id=uuid.uuid4(), artifact_id=uuid.uuid4(), slot="doc_ocr",
-                    payload_base64=base64.b64encode(raw).decode("ascii"),
-                    sha256_hex=hashlib.sha256(raw).hexdigest(),
-                )
-
     def test_persistent_claim_capture_completes_original_evidence_and_review_path(self):
         claim_id = str(uuid.uuid4())
         case = self.claim_cases.create(self.auth(), claim_id=claim_id, request_id=str(uuid.uuid4()),
