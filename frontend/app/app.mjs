@@ -55,7 +55,7 @@ function setConnected(role){
   if(role==="operator")refreshCaseList();
 }
 function disconnect(){
-  state.token=null;state.role=null;state.actorId=null;state.tenantId=null;state.claimId=null;state.sessionId=null;state.captureProtocolVersion=DEFAULT_CAPTURE_PROTOCOL;state.captureProtocolSlots={};state.queueScopeVerified=false;state.consentRecorded=false;state.qualityRecorded=false;state.capturePaused=false;state.qualityResults={};state.activeExceptions=[];
+  state.token=null;state.role=null;state.actorId=null;state.tenantId=null;state.claimId=null;state.sessionId=null;state.captureProtocolVersion=DEFAULT_CAPTURE_PROTOCOL;state.captureProtocolSlots={};state.queueScopeVerified=false;state.consentRecorded=false;state.qualityRecorded=false;state.capturePaused=false;state.qualityResults={};state.activeExceptions=[];state.notApplicableSlots=[];
   state.vehicleRecorded=false;state.sealed=false;state.artifacts.clear();
   state.previews.forEach((url)=>URL.revokeObjectURL(url));state.previews.clear();
   byId("access-token").value="";byId("owner-token").value="";byId("vin-input").value="";byId("review-session-id").value="";message("review-session-status","");
@@ -109,7 +109,7 @@ byId("create-case").addEventListener("click",async()=>{
     if(!created||created.claim_id!==claimId||typeof created.capture_session_id!=="string"||!created.capture_session_id){
       throw new Error("PERSISTENT_CLAIM_CASE_RESPONSE_INVALID");
     }
-    state.claimId=created.claim_id;state.sessionId=created.capture_session_id;state.captureProtocolVersion=created.capture_protocol_version||byId("capture-protocol-version").value||DEFAULT_CAPTURE_PROTOCOL;state.queueScopeVerified=false;await refreshOfflineQueueStatus();state.sealed=false;state.qualityRecorded=false;state.capturePaused=false;state.qualityResults={};state.activeExceptions=[];state.artifacts.clear();state.previews.forEach((url)=>URL.revokeObjectURL(url));state.previews.clear();show("vin-panel",false);show("capture-panel",false);byId("owner-token").value="";byId("consent-check").checked=false;byId("vin-input").value="";
+    state.claimId=created.claim_id;state.sessionId=created.capture_session_id;state.captureProtocolVersion=created.capture_protocol_version||byId("capture-protocol-version").value||DEFAULT_CAPTURE_PROTOCOL;state.queueScopeVerified=false;await refreshOfflineQueueStatus();state.sealed=false;state.qualityRecorded=false;state.capturePaused=false;state.qualityResults={};state.activeExceptions=[];state.notApplicableSlots=[];state.artifacts.clear();state.previews.forEach((url)=>URL.revokeObjectURL(url));state.previews.clear();show("vin-panel",false);show("capture-panel",false);byId("owner-token").value="";byId("consent-check").checked=false;byId("vin-input").value="";
     byId("case-id").textContent="CLAIM ID  "+state.claimId+"\nCAPTURE SESSION  "+state.sessionId;show("case-id");
     refreshCaseList();
     show("consent-panel");message("consent-status","Persistent claim case created using "+state.captureProtocolVersion+" protocol. Owner consent is required before vehicle identification or evidence capture.");
@@ -244,7 +244,12 @@ function renderCaptureSlots(readiness=null){
     meta.textContent=legacyDocumentSlot
       ?(notApplicable?"Not collected · disclosure-v1 has no document scope":"Not authorized by disclosure-v1 · record a safety exception; do not capture")
       :existing?"Previously uploaded · "+existing.byte_length.toLocaleString()+" bytes · SHA-256 "+existing.sha256.slice(0,12)+"…":"Original image not uploaded";
-    void localQueueRecords.then(records=>{if(!existing&&records.length){meta.textContent="Saved locally · "+records[records.length-1].byteLength.toLocaleString()+" bytes · awaiting retry";meta.classList.add("pending");input.disabled=legacyDocumentSlot||notApplicable||state.qualityRecorded||state.sealed||state.capturePaused;}});
+    void localQueueRecords.then(records=>{if(!existing&&records.length){
+      meta.textContent=legacyDocumentSlot
+        ?"Legacy document is queued locally but server upload is blocked by disclosure-v1; do not retry this slot."
+        :"Saved locally · "+records[records.length-1].byteLength.toLocaleString()+" bytes · awaiting retry";
+      meta.classList.add("pending");input.disabled=legacyDocumentSlot||notApplicable||state.qualityRecorded||state.sealed||state.capturePaused;
+    }});
     if(existing)meta.classList.add("done");
     const preview=document.createElement("canvas");preview.className="slot-preview";preview.setAttribute("aria-label","Safe local preview for "+label);preview.hidden=true;
     state.slotRefs.set(slot,{meta,preview,input});
