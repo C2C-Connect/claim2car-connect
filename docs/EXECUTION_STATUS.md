@@ -1,4 +1,4 @@
-# Claim2Car Execution Status — 3 December 2026
+# Claim2Car Execution Status — 6 December 2026
 
 **Authority:** [Tangible Execution Charter & Thread Handoff](TANGIBLE_EXECUTION_CHARTER_2026-12-02.md)  
 **Canonical repository:** `C2C-Connect/claim2car-connect`  
@@ -32,21 +32,29 @@ These results establish the worker's source implementation and synthetic integra
 
 ## Current engineering milestone
 
-**Gavel M1 Recovery & Field Qualification.** The objective remains one recoverable, demonstrable integrated application—not disconnected software-verified components.
+**Gavel M1 Recovery & Field Qualification.** Keep the first pilot on the frozen `claims2car-12-v1` protocol. Do not expand M1 to a 14- or 16-slot document workflow.
 
-The deletion-worker source/test increment is complete. Continue in this order:
+### M1 VIN and public vehicle-specification sequence
 
-1. **Next: server-enforced consent and disclosure binding.** Bind the exact disclosure version, frozen protocol, purpose, and document scope to server-side consent and enforce it across capture, sync, review, and withdrawal. Resolve the exact permitted meaning of `doc_ocr`; do not silently broaden document collection.
-2. Prove PostgreSQL and original-evidence backup/restore plus deletion reconciliation.
-3. Consolidate operator/reviewer UI and move report generation into the canonical root application.
-4. Qualify the founder's 11-inch M5 iPad Pro, 512GB, on the complete 12-v1 workflow.
-5. Deploy integrated staging through guarded OCI architecture, including the separately supervised deletion worker.
-6. Execute controlled M1 acceptance with retained artifacts.
+- The NHTSA vPIC `DecodeVinValuesExtended` service is a public manufacturer-specification lookup. It does not return title, ownership, driver, insurance, or restricted DMV records; it must not be gated behind a separate owner-consent screen.
+- The active work branch `fix/m1-vpic-public-decode` introduces an authenticated, non-persisting VIN preview before owner capture consent. After the ordinary capture disclosure is accepted, the validated VIN and normalized vPIC attributes are persisted to the incident event journal and sealed evidence packet.
+- The canonical vehicle event carries the 17-character VIN, ISO 3779 validation status, keyed HMAC reference, and operator-entry provenance. The tenant-scoped `faos.vehicles.vin` projection is populated when the incident vehicle is linked to a collision.
+- This branch is **not yet merged, deployed, or field-qualified**. Its migration, API, UI, and integration tests must pass before the change can be treated as delivered.
+- Insurance-card, vehicle-registration, and driver's-license capture/OCR remain post-M1 contract work. Do not change the frozen `doc_ocr` slot into those document workflows or add new capture slots during M1.
+
+### Ordered M1 execution
+
+1. Finish and verify the public vPIC/VIN-retention correction on the 12-v1 workbench; merge only after exact-head CI and database migration verification.
+2. Reconcile PR #195's merged evidence-substantiation contract with the live canonical root application; do not reimplement already-merged work.
+3. Consolidate the operator/reviewer journey in the canonical root application, including the evidence-linked report workflow.
+4. Deploy the integrated service to persistent OCI staging with PostgreSQL/PostGIS, original-evidence storage, backup/restore, and the supervised deletion worker.
+5. Qualify the founder's 11-inch iPad Pro, 512GB, Wi-Fi + Cellular against the complete 12-v1 roadside workflow, including offline capture and recovery.
+6. Execute controlled M1 acceptance with retained artifacts in the required persistent environment.
 
 ## Remaining blockers and limits
 
-- Capture consent is not yet fully bound server-side to exact disclosure version, protocol version, purpose, and document-capture scope.
-- The `doc_ocr` scope is not yet fully defined and authorized.
+- The public vPIC/VIN-retention correction is in an unmerged work branch; exact-head CI, database migration verification, merge, deployment, and field qualification remain pending.
+- The typed insurance-card, vehicle-registration, and driver's-license OCR contracts are deliberately deferred until after M1; legacy `doc_ocr` is not authorization for them.
 - Backup/restore witness and deletion reconciliation against restored backups/PITR are not established.
 - The root application and separate `/prototype` workbench are not yet one consolidated operator/reviewer journey; the damage-report builder remains in the prototype surface.
 - The worker is not deployed or supervised in persistent staging.
