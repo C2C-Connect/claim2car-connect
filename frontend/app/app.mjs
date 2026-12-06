@@ -158,7 +158,7 @@ byId("record-vin").addEventListener("click",async()=>{
     const preview=await api("/v1/vehicle-decode-preview",state.token,{
       method:"POST",body:JSON.stringify({request_id:uuid(),vin:checked.vin})
     });
-    if(!["DECODED","PARTIAL"].includes(preview.status))throw new Error(preview.decode_error_code||"VEHICLE_DECODE_UNRESOLVED");
+    if(!["DECODED","PARTIAL","ERROR"].includes(preview.status))throw new Error(preview.decode_error_code||"VEHICLE_DECODE_UNRESOLVED");
     if(state.vin!==checked.vin){state.vehicleRequestId=uuid();state.profileRequestId=uuid();}
     state.vin=checked.vin;state.vehicleProfile=preview;
     const attrs=preview.attributes||{};
@@ -168,6 +168,8 @@ byId("record-vin").addEventListener("click",async()=>{
     const year=attrs.model_year?.value||"Year unavailable";
     if(state.consentRecorded){
       await persistIncidentVehicle();
+    }else if(preview.status==="ERROR"){
+      message("vin-status","VIN passed ISO 3779 validation, but public NHTSA vPIC is temporarily unavailable ("+(preview.decode_error_code||"PROVIDER_UNAVAILABLE")+"). No vehicle specifications were inferred. Owner consent is still required before incident persistence and evidence capture.");
     }else{
       message("vin-status","Public NHTSA vPIC decode complete: "+year+" "+make+" "+model+" · "+bodyClass+". No owner-consent prompt was required for this public specification lookup. Owner consent is still required before incident persistence and evidence capture.");
     }
