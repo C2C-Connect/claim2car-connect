@@ -76,14 +76,50 @@ BEGIN
      AND event_id=NEW.source_event_id AND kind='VEHICLE_RECORDED';
   resolved_vin:=source_payload->>'vin';
   IF resolved_vin IS NOT NULL THEN
-   IF resolved_vin !~ '^[A-HJ-NPR-Z0-9]{17}$'
-      OR source_payload->>'vin_validation_status' IS DISTINCT FROM 'ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED'
-      OR source_payload->>'vin_checksum_status' IS DISTINCT FROM 'PASS'
-      OR source_payload->>'vin_validation_scope' IS DISTINCT FROM 'format-and-check-digit-only'
-      OR source_payload->>'vin_provenance' IS DISTINCT FROM 'OPERATOR_CAPTURE_ENTRY' THEN
+   resolved_status:=source_payload->>'vin_validation_status';
+   resolved_checksum:=source_payload->>'vin_checksum_status';
+   resolved_scope:=source_payload->>'vin_validation_scope';
+   resolved_provenance:=source_payload->>'vin_provenance';
+   IF resolved_vin !~ '^[A-HJ-NPR-Z0-9]{17}
+  END IF;
+ ELSIF TG_OP='UPDATE' AND OLD.source_status='ACTIVE' AND NEW.source_status='REVOKED' THEN
+  SELECT e.payload_json::jsonb->>'vin',e.payload_json::jsonb->>'vin_validation_status',
+         e.payload_json::jsonb->>'vin_checksum_status',e.payload_json::jsonb->>'vin_validation_scope',
+         e.payload_json::jsonb->>'vin_provenance'
+    INTO resolved_vin,resolved_status,resolved_checksum,resolved_scope,resolved_provenance
+   FROM faos.vehicle_identity_sources s
+   JOIN faos.events e ON e.tenant_id=s.tenant_id AND e.session_id=s.source_session_id
+      AND e.event_id=s.source_event_id AND e.kind='VEHICLE_RECORDED'
+   WHERE s.tenant_id=NEW.tenant_id AND s.vehicle_id=NEW.vehicle_id
+     AND s.source_status='ACTIVE' AND s.vin_hmac_sha256 IS NOT NULL
+   ORDER BY s.recorded_at DESC LIMIT 1;
+  UPDATE faos.vehicles SET vin=resolved_vin,
+   vin_validation_status=COALESCE(resolved_status,'UNVERIFIED'),
+   vin_checksum_status=COALESCE(resolved_checksum,'UNVERIFIED'),
+   vin_validation_scope=COALESCE(resolved_scope,'unverified'),
+   vin_provenance=COALESCE(resolved_provenance,'UNVERIFIED')
+   WHERE tenant_id=NEW.tenant_id AND vehicle_id=NEW.vehicle_id;
+ END IF;
+ RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION faos.sync_vehicle_vin_from_capture_source() FROM PUBLIC;
+GRANT CREATE ON SCHEMA faos TO faos_writer;
+ALTER FUNCTION faos.sync_vehicle_vin_from_capture_source() OWNER TO faos_writer;
+REVOKE CREATE ON SCHEMA faos FROM faos_writer;
+
+CREATE TRIGGER vehicle_identity_source_vin_sync
+AFTER INSERT OR UPDATE OF source_status ON faos.vehicle_identity_sources
+FOR EACH ROW EXECUTE FUNCTION faos.sync_vehicle_vin_from_capture_source();
+
+      OR resolved_status IS DISTINCT FROM 'ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED'
+      OR resolved_checksum IS DISTINCT FROM 'PASS'
+      OR resolved_scope IS DISTINCT FROM 'format-and-check-digit-only'
+      OR resolved_provenance IS DISTINCT FROM 'OPERATOR_CAPTURE_ENTRY' THEN
     RAISE EXCEPTION 'CAPTURE_VIN_PROVENANCE_INVALID';
    END IF;
-   UPDATE faos.vehicles SET vin=resolved_vin
+   UPDATE faos.vehicles SET vin=resolved_vin,vin_validation_status=resolved_status,
+    vin_checksum_status=resolved_checksum,vin_validation_scope=resolved_scope,
+    vin_provenance=resolved_provenance
     WHERE tenant_id=NEW.tenant_id AND vehicle_id=NEW.vehicle_id;
   END IF;
  ELSIF TG_OP='UPDATE' AND OLD.source_status='ACTIVE' AND NEW.source_status='REVOKED' THEN
