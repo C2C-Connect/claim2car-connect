@@ -23,6 +23,16 @@ from app.evidence_manifest import CANONICAL_SLOTS, LEGACY_CANONICAL_SLOTS
 from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL, HISTORICAL_16_V1_CAPTURE_PROTOCOL, FAOS_CAPTURE_PROTOCOL, LEGACY_CAPTURE_PROTOCOL, resolve_capture_protocol
 
 class CaptureSessionIntegration(unittest.TestCase):
+    def record_capture_consent(self, service, authorization, session_id, **kwargs):
+        return self.record_capture_consent(service, 
+            authorization, session_id,
+            disclosure_version="disclosure-v1",
+            capture_protocol_version="claims2car-12-v1",
+            capture_purpose="vehicle_condition_capture",
+            document_scope=[],
+            **kwargs,
+        )
+
     def setUp(self):
         import test_tenant_authority_integration as fixtures
         self.f=fixtures.TenantAuthorityIntegration()
@@ -506,7 +516,7 @@ class CaptureSessionIntegration(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             evidence = CaptureEvidenceService(self.store, OriginalByteStore(root), 'P'*43)
             incident = IncidentIntakeService(self.store)
-            evidence.record_consent(self.owner_auth(), case.capture_session_id,
+            self.record_capture_consent(evidence, self.owner_auth(), case.capture_session_id,
                 request_id=uuid.uuid4(), accepted=True, scope='capture_review')
             with self.assertRaises(CaptureSessionConflict):
                 incident.record_incident(self.owner_auth(), case.capture_session_id,
@@ -584,6 +594,9 @@ class CaptureSessionIntegration(unittest.TestCase):
                 'disclosure_version': 'disclosure-v1',
                 'scope': 'capture_review',
                 'request_id': str(owner_request),
+                'capture_protocol_version': 'claims2car-12-v1',
+                'capture_purpose': 'vehicle_condition_capture',
+                'document_scope': [],
             }, sort_keys=True, separators=(',', ':'))
             self.f.seed.execute('ALTER TABLE faos.events DISABLE TRIGGER faos_event_chain_guard_mutation')
             try:
