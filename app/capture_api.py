@@ -651,6 +651,13 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
             return invoke_evidence(evidence.record_vehicle, authorization, session_id,
                                    request_id=body.request_id, vin=body.vin)
 
+        @api.post('/v1/vehicle-decode-preview')
+        def preview_vehicle_decode(body: VehicleProfileRequest, authorization: str = Depends(authorize)):
+            return invoke_evidence(
+                evidence.preview_vehicle_profile, authorization,
+                vin=body.vin, decoder=_vpic_client,
+            )
+
         @api.post('/v1/capture-sessions/{session_id}/vehicle-profile')
         def decode_vehicle_profile(session_id: UUID, body: VehicleProfileRequest,
                                    authorization: str = Depends(authorize)):
