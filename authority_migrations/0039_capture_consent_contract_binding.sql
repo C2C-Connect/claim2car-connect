@@ -159,7 +159,51 @@ BEGIN
   RAISE EXCEPTION 'ROOT_CONSENT_BINDING_MISSING';
  END IF;
  consent_event_id:=seal_payload->'consent_binding'->>'consent_event_id';
- IF consent_event_id IS NULL OR consent_event_id !~ '^consent:[0-9a-f-]{36} IS DISTINCT FROM p_request::text
+ IF consent_event_id IS NULL OR consent_event_id !~ '^consent:[0-9a-f-]{36}$'
+    OR seal_payload->'consent_binding'->>'contract_sha256' IS NULL
+    OR seal_payload->'consent_binding'->>'contract_sha256' !~ '^[0-9a-f]{64}$' THEN
+  RAISE EXCEPTION 'ROOT_CONSENT_BINDING_INVALID';
+ END IF;
+ SELECT * INTO consent_row FROM faos.events
+  WHERE tenant_id=p_tenant AND session_id=p_session AND event_id=consent_event_id;
+ IF NOT FOUND OR consent_row.kind IS DISTINCT FROM 'CONSENT_RECORDED'
+    OR consent_row.sequence >= seal_row.sequence THEN
+  RAISE EXCEPTION 'ROOT_CONSENT_EVENT_NOT_FOUND';
+ END IF;
+ consent_payload:=consent_row.payload_json::jsonb;
+ IF consent_row.actor IS DISTINCT FROM consent_payload->>'owner_actor_id'
+    OR consent_payload->>'accepted' IS DISTINCT FROM 'true'
+    OR consent_payload->>'scope' IS DISTINCT FROM 'capture_review'
+    OR consent_event_id IS DISTINCT FROM ('consent:' || (consent_payload->>'request_id'))
+    OR consent_payload->>'disclosure_version' IS DISTINCT FROM (seal_payload->'consent_binding'->>'disclosure_version')
+    OR consent_payload->>'capture_protocol_version' IS DISTINCT FROM p_version
+    OR consent_payload->>'capture_protocol_version' IS DISTINCT FROM (seal_payload->'consent_binding'->>'capture_protocol_version')
+    OR consent_payload->>'capture_purpose' IS DISTINCT FROM (seal_payload->'consent_binding'->>'capture_purpose')
+    OR consent_payload->'document_scope' IS DISTINCT FROM (seal_payload->'consent_binding'->'document_scope') THEN
+  RAISE EXCEPTION 'ROOT_CONSENT_CONTRACT_MISMATCH';
+ END IF;
+ consent_contract_valid := CASE p_version
+  WHEN 'claims2car-12-v1' THEN
+   consent_payload->>'disclosure_version'='disclosure-v1'
+   AND consent_payload->>'capture_purpose'='vehicle_condition_capture'
+   AND consent_payload->'document_scope'='["legacy_doc_ocr"]'::jsonb
+  WHEN 'claims2car-14-v1' THEN
+   consent_payload->>'disclosure_version'='incident-documents-v1'
+   AND consent_payload->>'capture_purpose'='incident_evidence_capture'
+   AND consent_payload->'document_scope'='["driver_license","insurance_card","vehicle_registration"]'::jsonb
+  ELSE false
+ END;
+ IF consent_contract_valid IS DISTINCT FROM true THEN
+  RAISE EXCEPTION 'ROOT_CONSENT_CONTRACT_NOT_APPROVED';
+ END IF;
+ SELECT * INTO latest_consent_row FROM faos.events
+  WHERE tenant_id=p_tenant AND session_id=p_session AND kind='CONSENT_RECORDED'
+  ORDER BY sequence DESC LIMIT 1;
+ IF latest_consent_row.event_id IS DISTINCT FROM consent_event_id
+    OR latest_consent_row.payload_json::jsonb->>'accepted' IS DISTINCT FROM 'true' THEN
+  RAISE EXCEPTION 'ROOT_CAPTURE_CONSENT_NOT_ACTIVE';
+ END IF;
+ IF seal_payload->>'request_id' IS DISTINCT FROM p_request::text
     OR seal_payload->>'manifest_digest' IS DISTINCT FROM p_digest
     OR seal_payload->>'shot_list_version' IS DISTINCT FROM p_version
     OR seal_payload->>'schema_version' IS DISTINCT FROM '0.1'
