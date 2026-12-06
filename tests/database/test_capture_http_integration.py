@@ -168,7 +168,7 @@ class CaptureHttpIntegration(unittest.TestCase):
                         "1HGCM82633A004352", "CONSENTED_CAPTURE_SESSION", "CAPTURE_GATE_VALIDATED",
                     ))
 
-                    self.assertEqual(collision_vehicle.json()["vin_validation_status"], "CAPTURE_GATE_VALIDATED")
+                    self.assertEqual(collision_vehicle.json()["vin_validation_status"], "ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED")
                     self.assertNotIn("vin_hmac_sha256", collision_vehicle.json())
 
                     from app.vehicle_intelligence.vpic import VpicClient
