@@ -150,6 +150,32 @@ class CaptureEvidenceService:
         return False
 
     @staticmethod
+    def _vehicle_identity(history, consent):
+        if consent is None:
+            return None
+        consent_id = "consent:" + consent[1]["request_id"]
+        consent_index = next((i for i, item in enumerate(history) if item[3] == consent_id), -1)
+        for index in range(len(history) - 1, consent_index, -1):
+            kind, _actor, payload, event_id = history[index]
+            if kind != "VEHICLE_RECORDED" or type(payload) is not dict:
+                continue
+            if (isinstance(payload.get("vin"), str)
+                    and re.fullmatch(r"[A-HJ-NPR-Z0-9]{17}", payload["vin"])
+                    and payload.get("vin_validation_status") == "ISO_3779_VALIDATED"
+                    and payload.get("vin_provenance") == "OPERATOR_CAPTURE_ENTRY"
+                    and isinstance(payload.get("vin_hmac_sha256"), str)
+                    and re.fullmatch(r"[0-9a-f]{64}", payload["vin_hmac_sha256"])):
+                return {
+                    "vin": payload["vin"],
+                    "vin_validation_status": payload["vin_validation_status"],
+                    "vin_provenance": payload["vin_provenance"],
+                    "vin_hmac_sha256": payload["vin_hmac_sha256"],
+                    "source_event_id": event_id,
+                    "recorded_by_role": payload.get("recorded_by_role"),
+                }
+        return None
+
+    @staticmethod
     def _last_capture_event(history):
         # Workflow/review events do not supersede the immutable capture seal.
         # This keeps reviewer context resolvable after review, report creation,
@@ -1181,12 +1207,16 @@ class CaptureEvidenceService:
             if last_capture_event is None or last_capture_event[0] != "QUALITY_RECORDED":
                 raise CaptureSessionConflict("QUALITY_REVIEW_REQUIRED_BEFORE_SEAL")
             manifest = self._verified_manifest(actor, session_id, history, _session.capture_protocol_version)
+            vehicle_identity = self._vehicle_identity(history, self._consent_state(history))
+            if vehicle_identity is None:
+                raise CaptureSessionConflict("VALIDATED_VEHICLE_IDENTITY_REQUIRED_FOR_SEAL")
             payload = {
                 "schema_version": "0.1",
                 "request_id": request_id,
                 "manifest_digest": manifest.digest(),
                 "shot_list_version": manifest.shot_list_version,
                 "artifact_ids": [entry.artifact_id for entry in manifest.entries],
+                "vehicle_identity": vehicle_identity,
             }
             self._append(conn, actor, session_id, history, event_id=event_id,
                          kind="MANIFEST_SEALED", reason="verified original-byte manifest sealed", payload=payload)
@@ -1416,6 +1446,7 @@ class CaptureEvidenceService:
                         else str(review_time[0]) if review_time else None
                     ),
                 }
+            vehicle_identity = self._vehicle_identity(history, self._consent_state(history))
             revisions = [
                 item[2].get("report_revision", 0) for item in history
                 if item[0] == "DAMAGE_ASSESSMENT_REPORT_GENERATED" and type(item[2]) is dict
@@ -1427,6 +1458,7 @@ class CaptureEvidenceService:
                 "shot_list_version": manifest.shot_list_version,
                 "capture_protocol_version": session.capture_protocol_version,
                 "consent_recorded": True,
+                "vehicle_identity": vehicle_identity,
                 "review": review_details,
                 "next_report_revision": max((value for value in revisions if type(value) is int), default=0) + 1,
                 "artifacts": [
