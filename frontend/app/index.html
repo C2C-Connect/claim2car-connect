@@ -53,23 +53,23 @@
           <div class="step-title"><span class="step-dot">1</span><div><h3>Create a case</h3><p class="muted">The server assigns the authenticated operator and tenant.</p></div></div>
           <label for="capture-protocol-version">Capture protocol for this new case</label><select id="capture-protocol-version"><option value="claims2car-12-v1" selected>claims2car-12-v1 · frozen Gavel baseline</option></select><p class="fine-print">Frozen claims2car-12-v1 is the only protocol enabled for new Gavel sessions. Historical 16-v1 and 16-v2 sessions remain readable under their original immutable contracts.</p><button id="create-case" class="button primary" type="button">Create new case</button><div id="case-status" class="inline-status"></div><div id="case-id" class="case-id" hidden></div>
         </article>
+        <article id="vin-panel" class="panel workflow-panel" hidden>
+          <div class="step-title"><span class="step-dot">2</span><div><h3>Identify the vehicle</h3><p class="muted">Validate the VIN and immediately query public NHTSA vPIC manufacturer specifications. This lookup does not access title, ownership, driver, insurance, or restricted DMV records. The VIN and decoded profile are attached to the incident after owner capture consent.</p></div></div>
+          <label for="vin-input">17-character VIN</label><input id="vin-input" type="text" maxlength="17" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Enter VIN from the vehicle">
+          <button id="record-vin" class="button primary" type="button">Validate VIN and decode vehicle</button><div id="vin-status" class="inline-status"></div>
+        </article>
         <article id="consent-panel" class="panel workflow-panel" hidden>
-          <div class="step-title"><span class="step-dot">2</span><div><h3>Owner consent</h3><p class="muted">The vehicle owner must authorize capture and human review using their own provisioned identity.</p></div></div>
+          <div class="step-title"><span class="step-dot">3</span><div><h3>Owner consent</h3><p class="muted">The vehicle owner must authorize capture and human review using their own provisioned identity.</p></div></div>
           <label for="owner-token">Owner authorization token</label><input id="owner-token" type="password" autocomplete="off" spellcheck="false" placeholder="Owner-present authorization token">
           <label class="check-row"><input id="consent-check" type="checkbox"><span>I confirm the owner has reviewed disclosure version <strong>disclosure-v1</strong> and expressly consents to capture and human review.</span></label>
           <button id="record-consent" class="button primary" type="button">Record owner consent</button><div id="consent-status" class="inline-status"></div>
-        </article>
-        <article id="vin-panel" class="panel workflow-panel" hidden>
-          <div class="step-title"><span class="step-dot">3</span><div><h3>Identify the vehicle</h3><p class="muted">VIN format and check digit are validated. The server stores a keyed reference, not the raw VIN.</p></div></div>
-          <label for="vin-input">17-character VIN</label><input id="vin-input" type="text" maxlength="17" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Enter VIN from the vehicle">
-          <button id="record-vin" class="button primary" type="button">Validate and record VIN</button><div id="vin-status" class="inline-status"></div>
         </article>
         <article id="capture-panel" class="panel workflow-panel" hidden>
           <div class="step-title"><span class="step-dot">4</span><div><h3>Capture original evidence</h3><p class="muted">Use the device camera or choose an image. Original bytes are uploaded without resizing or recompression. Retaking a slot supersedes its prior artifact.</p></div></div>
           <div class="capture-warning"><strong>Roadside safety comes first.</strong> Never enter traffic or delay emergency response, police direction, stabilization, loading, or scene clearance to complete a capture. If a required angle is unsafe, stop and leave the case unsealed. Record a safety exception below; it is audited but does not waive any required view.</div>
           <section class="capture-progress-panel" aria-label="Capture completion progress">
-            <div class="capture-progress-heading"><strong id="capture-progress-label">0 of 16 originals accepted</strong><span id="capture-progress-queue-label">Checking local queue…</span></div>
-            <div id="capture-progress-bar" class="capture-progress-bar" role="progressbar" aria-label="Server-accepted evidence views" aria-valuemin="0" aria-valuemax="16" aria-valuenow="0"><div id="capture-progress-fill" class="capture-progress-fill"></div></div>
+            <div class="capture-progress-heading"><strong id="capture-progress-label">0 of 12 originals accepted</strong><span id="capture-progress-queue-label">Checking local queue…</span></div>
+            <div id="capture-progress-bar" class="capture-progress-bar" role="progressbar" aria-label="Server-accepted evidence views" aria-valuemin="0" aria-valuemax="12" aria-valuenow="0"><div id="capture-progress-fill" class="capture-progress-fill"></div></div>
             <p id="capture-progress-detail" class="muted">An upload is counted only after the server accepts the original.</p>
           </section>
           <div id="slot-grid" class="slot-grid"></div>
