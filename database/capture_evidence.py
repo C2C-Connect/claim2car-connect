@@ -562,6 +562,11 @@ class CaptureEvidenceService:
                         not legacy_events or consent_events[0][1].get("owner_actor_id") != actor.actor_id
                     ):
                         raise CaptureSessionConflict("CONSENT_ALREADY_RECORDED")
+                    if legacy_events and any(
+                        kind in ("QUALITY_RECORDED", "MANIFEST_SEALED", "REVIEW_RECORDED")
+                        for kind, *_ in history
+                    ):
+                        raise CaptureSessionConflict("LEGACY_SEALED_SESSION_REQUIRES_NEW_SESSION")
                     if not legacy_events and any(
                         kind in ("VEHICLE_RECORDED", "ARTIFACT_REGISTERED", "QUALITY_RECORDED", "MANIFEST_SEALED", "REVIEW_RECORDED")
                         for kind, *_ in history
