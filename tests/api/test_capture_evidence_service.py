@@ -185,9 +185,9 @@ class FailingByteStore(RecordingByteStore):
 
 
 class CaptureEvidenceServiceTests(unittest.TestCase):
-    def record_capture_consent(self, authorization, **kwargs):
+    def record_capture_consent(self, authorization, session_id=None, **kwargs):
         service = kwargs.pop("service", self.service)
-        session_id = kwargs.pop("session_id", self.session_id)
+        session_id = kwargs.pop("session_id", session_id or self.session_id)
         protocol_version = service.sessions.protocol_version
         contract = CAPTURE_CONSENT_CONTRACTS[protocol_version]
         return service.record_consent(
