@@ -10,6 +10,8 @@ from app.capture_protocols import (
     LEGACY_CAPTURE_PROTOCOL,
     HISTORICAL_16_V1_CAPTURE_PROTOCOL,
     resolve_capture_protocol,
+    INCIDENT_DOCUMENT_CAPTURE_PROTOCOL,
+    require_implemented_protocol,
 )
 from app.damage_localization import DamageLocalizationError, DamageRegion, DamageObservationAdapter, zone_for_slot
 from app.evidence_manifest import ManifestEntry, build_manifest, verify_manifest
@@ -147,3 +149,15 @@ def test_faos_16_v2_exterior_slots_keep_vehicle_zone_mapping():
     assert zone_for_slot("00_front_exterior", FAOS_CAPTURE_PROTOCOL) == "front"
     assert zone_for_slot("02_right_side_exterior", FAOS_CAPTURE_PROTOCOL) == "side"
     assert zone_for_slot("04_rear_exterior", FAOS_CAPTURE_PROTOCOL) == "rear"
+
+
+
+def test_incident_document_protocol_is_defined_but_cannot_start_a_session_yet():
+    protocol = resolve_capture_protocol(INCIDENT_DOCUMENT_CAPTURE_PROTOCOL)
+    assert protocol.status == "defined-not-enabled"
+    assert len(protocol.slots) == 14
+    assert protocol.slots[:4] == (
+        "vin_ocr", "insurance_card", "vehicle_registration", "driver_license",
+    )
+    with pytest.raises(ValueError, match="CAPTURE_PROTOCOL_NOT_IMPLEMENTED"):
+        require_implemented_protocol(INCIDENT_DOCUMENT_CAPTURE_PROTOCOL)
