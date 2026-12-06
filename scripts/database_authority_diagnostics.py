@@ -51,6 +51,7 @@ def validate_authority_migration_inventory(inventory):
     expect('0037_damage_assessment_reports_and_derived_deletion.sql' in names,'DERIVED_ARTIFACT_DELETION_OUTBOX_MIGRATION_REQUIRED')
     expect('0038_derived_report_event_kind_compatibility.sql' in names,'DERIVED_REPORT_EVENT_COMPATIBILITY_MIGRATION_REQUIRED')
     expect('0039_public_vpic_and_vin_retention.sql' in names,'PUBLIC_VPIC_AND_VIN_RETENTION_MIGRATION_REQUIRED')
+    expect(names.index('0038_derived_report_event_kind_compatibility.sql') < names.index('0039_public_vpic_and_vin_retention.sql'),'PUBLIC_VPIC_VIN_MIGRATION_ORDER_INVALID')
     expect('0033_damage_assessment_report_and_deletion.sql' in names,'DAMAGE_ASSESSMENT_REPORT_MIGRATION_REQUIRED')
     expect('0034_gavel_12_v1_default.sql' in names,'GAVEL_12_V1_DEFAULT_MIGRATION_REQUIRED')
     expect('0035_consent_withdrawal_queue_ack.sql' in names,'CONSENT_WITHDRAWAL_QUEUE_ACK_MIGRATION_REQUIRED')
