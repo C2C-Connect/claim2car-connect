@@ -267,7 +267,7 @@ class CollisionLifecycleStore:
                 "SELECT l.collision_id,l.vehicle_id,l.relationship,l.linked_by,l.linked_at,"
                 "v.vin_source,v.vin_validation_status,"
                 "l.source_session_id,l.source_event_id,COALESCE(src.source_status,'REVOKED'),"
-                "profile.decode_status,profile.provider,profile.requested_at,profile.attributes_json "
+                "profile.decode_status,profile.provider,profile.requested_at,profile.attributes_json,v.vin "
                 "FROM faos.collision_vehicle_links l "
                 "JOIN faos.collision_lifecycle_records r "
                 "ON r.tenant_id=l.tenant_id AND r.collision_id=l.collision_id "
@@ -300,7 +300,7 @@ class CollisionLifecycleStore:
                 "vehicle_profile_status": row[10] or "NOT_DECODED",
                 "vehicle_profile_provider": row[11],
                 "vehicle_profile_decoded_at": row[12].isoformat() if row[12] else None,
-                "vehicle_profile": row[13],
+                "vehicle_profile": row[13], "vin": row[14],
                 "created": False,
             } for row in rows]
 
