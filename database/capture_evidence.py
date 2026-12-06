@@ -164,24 +164,6 @@ class CaptureEvidenceService:
         }
         return next((item for item in reversed(history) if item[0] not in sidecar), None)
 
-    def _vehicle_decode_consent_state(history, capture_consent):
-        if capture_consent is None:
-            return None
-        events = [(actor, payload) for kind, actor, payload, _ in history
-                  if kind == "VEHICLE_DECODE_CONSENT_RECORDED"]
-        if not events:
-            return None
-        actor, latest = events[-1]
-        required = {"accepted", "owner_actor_id", "disclosure_version", "scope", "request_id"}
-        if (type(latest) is not dict or set(latest) != required
-                or type(latest.get("accepted")) is not bool
-                or latest.get("owner_actor_id") != actor
-                or actor != capture_consent[0]
-                or latest.get("disclosure_version") != VEHICLE_DECODE_DISCLOSURE_VERSION
-                or latest.get("scope") != "nhtsa_vpic_decode"):
-            raise CaptureSessionConflict("UNSUPPORTED_VEHICLE_DECODE_CONSENT_HISTORY")
-        return (actor, latest) if latest["accepted"] is True else None
-
     def evidence_readiness(self, authorization, session_id):
         """Return the server-authoritative consent/VIN gate before local evidence is queued."""
         session_id = self._session_id(session_id)
