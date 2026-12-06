@@ -29,7 +29,7 @@ class CaptureSessionIntegration(unittest.TestCase):
             disclosure_version="disclosure-v1",
             capture_protocol_version="claims2car-12-v1",
             capture_purpose="vehicle_condition_capture",
-            document_scope=[],
+            document_scope=["legacy_doc_ocr"],
             **kwargs,
         )
 
@@ -139,7 +139,7 @@ class CaptureSessionIntegration(unittest.TestCase):
                         "disclosure_version": "disclosure-v1",
                         "capture_protocol_version": "claims2car-12-v1",
                         "capture_purpose": "vehicle_condition_capture",
-                        "document_scope": [],
+                        "document_scope": ["legacy_doc_ocr"],
                     }
                     values.update(overrides)
                     with self.assertRaisesRegex(CaptureSessionConflict, "CONSENT_CONTRACT_MISMATCH"):
