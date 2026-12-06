@@ -574,6 +574,7 @@ function buildSlots() {
     }
     const qualityLabel = document.createElement("label"); qualityLabel.className = "quality-check";
     const quality = document.createElement("input"); quality.type = "checkbox";
+    if (legacyDocumentSlot) quality.dataset.protocolBlocked = "true";
     const qualityText = document.createElement("span"); qualityText.textContent = "I checked this original: correct view, readable, and usable.";
     qualityLabel.append(quality,qualityText);
     input.addEventListener("change",()=>{ quality.checked=false; upload(slot,input.files?.[0],status); });
