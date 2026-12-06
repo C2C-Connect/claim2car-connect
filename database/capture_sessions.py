@@ -13,7 +13,7 @@ import psycopg
 from psycopg.conninfo import conninfo_to_dict
 from app.identity import CredentialResolver
 from database.journal import tenant_transaction
-from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL, LEGACY_CAPTURE_PROTOCOL, validate_protocol_version
+from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL, LEGACY_CAPTURE_PROTOCOL, require_implemented_protocol
 
 class CaptureAuthorizationError(PermissionError):
     pass
@@ -123,7 +123,7 @@ class CaptureSessionStore:
 
     def create(self,authorization,session_id,*,protocol_version=DEFAULT_CAPTURE_PROTOCOL):
         session_id=self._identifier(session_id)
-        protocol_version=validate_protocol_version(protocol_version)
+        protocol_version=require_implemented_protocol(protocol_version).version
         with self._authorized(authorization) as (conn,actor):
             if actor.actor_role not in ('operator','supervisor'):
                 raise CaptureAuthorizationError('OPERATOR_IDENTITY_REQUIRED')
