@@ -89,7 +89,7 @@ $("record-capture-consent").addEventListener("click", async () => {
   const button = $("record-capture-consent"); button.disabled = true;
   try {
     await captureApi("/v1/capture-sessions/" + state.sessionId + "/consent", ownerToken, {
-      method:"POST", body:JSON.stringify({request_id:uuid(),accepted:true,scope:"capture_review"})
+      method:"POST", body:JSON.stringify({request_id:uuid(),accepted:true,scope:"capture_review",disclosure_version:"disclosure-v1",capture_protocol_version:"claims2car-12-v1",capture_purpose:"vehicle_condition_capture",document_scope:[]})
     });
     $("owner-capture-token").value = ""; $("owner-capture-token").disabled = true;
     $("owner-capture-consent").disabled = true; state.captureConsentRecorded = true;
