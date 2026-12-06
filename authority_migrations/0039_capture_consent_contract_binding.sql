@@ -49,7 +49,7 @@ BEGIN
    WHEN 'claims2car-12-v1' THEN
     capture_payload->>'disclosure_version'='disclosure-v1'
     AND capture_payload->>'capture_purpose'='vehicle_condition_capture'
-    AND capture_payload->'document_scope'='[]'::jsonb
+    AND capture_payload->'document_scope'='["legacy_doc_ocr"]'::jsonb
    WHEN 'claims2car-14-v1' THEN
     capture_payload->>'disclosure_version'='incident-documents-v1'
     AND capture_payload->>'capture_purpose'='incident_evidence_capture'
