@@ -10,13 +10,36 @@ import unittest
 from unittest.mock import Mock, patch
 from uuid import UUID
 from fastapi.testclient import TestClient
-from app.capture_api import CaptureRuntime, create_capture_app, load_runtime
+from pydantic import ValidationError
+from app.capture_api import CaptureRuntime, ConsentRequest, create_capture_app, load_runtime
 from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL, FAOS_CAPTURE_PROTOCOL
 from database.claim_cases import ClaimCase, ClaimCaseStore
 from database.collision_lifecycle import CollisionLifecycleRecord, CollisionClaimLink, CollisionLifecycleStore
 from app.identity import ActorBinding, Credential, CredentialResolver
 from app.main import Settings
 from database.capture_sessions import CaptureAuthorizationError, CaptureSession, CaptureSessionConflict, CaptureSessionNotFound, CaptureSessionStore, CaptureStorageUnavailable
+
+class CaptureConsentContractSchemaTests(unittest.TestCase):
+    def test_consent_request_requires_explicit_versioned_contract(self):
+        with self.assertRaises(ValidationError):
+            ConsentRequest(request_id=UUID(int=3), accepted=True, scope="capture_review")
+        request = ConsentRequest(
+            request_id=UUID(int=3), accepted=True, scope="capture_review",
+            disclosure_version="disclosure-v1",
+            capture_protocol_version="claims2car-12-v1",
+            capture_purpose="vehicle_condition_capture",
+            document_scope=[],
+        )
+        self.assertEqual(request.document_scope, [])
+        with self.assertRaises(ValidationError):
+            ConsentRequest(
+                request_id=UUID(int=3), accepted=True, scope="capture_review",
+                disclosure_version="disclosure-v1",
+                capture_protocol_version="claims2car-12-v1",
+                capture_purpose="vehicle_condition_capture",
+                document_scope=[], unexpected_scope=["driver_license"],
+            )
+
 
 class CaptureRouteTests(unittest.TestCase):
     def setUp(self):
