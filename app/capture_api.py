@@ -708,7 +708,7 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
                 "mime_type": result.get("mime_type", "application/octet-stream"),
                 "mime_type_signature_verified": result.get("mime_type_signature_verified", False), "persisted": True}}
             protocol_version = next(
-                (version for version in (DEFAULT_CAPTURE_PROTOCOL, HISTORICAL_16_V1_CAPTURE_PROTOCOL, FAOS_CAPTURE_PROTOCOL)
+                (version for version in (DEFAULT_CAPTURE_PROTOCOL, HISTORICAL_16_V1_CAPTURE_PROTOCOL, FAOS_CAPTURE_PROTOCOL, INCIDENT_DOCUMENT_CAPTURE_PROTOCOL)
                  if body.slot in resolve_capture_protocol(version).slots and zone_for_slot(body.slot, version)),
                 None,
             )
