@@ -485,6 +485,18 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
             "operator-token", self.session_id, request_id=UUID(int=31), vin="1HGCM82633A004352",
         )
         for index, slot in enumerate(CANONICAL_SLOTS, start=1):
+            if slot == "doc_ocr":
+                self.service.record_capture_exception(
+                    "operator-token", self.session_id, request_id=UUID(int=89),
+                    slot=slot, reason_code="OTHER",
+                    explanation="Disclosure-v1 authorizes no document capture or OCR.",
+                )
+                self.service.resolve_capture_exception(
+                    "operator-token", self.session_id, request_id=UUID(int=90),
+                    slot=slot, resolution_code="NO_LONGER_APPLICABLE",
+                    explanation="Typed document collection is deferred to incident-documents-v1.",
+                )
+                continue
             original = ("synthetic-image:" + slot).encode("ascii")
             self.service.register_artifact(
                 "operator-token", self.session_id,
@@ -492,7 +504,7 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
                 slot=slot, payload_base64=base64.b64encode(original).decode("ascii"),
                 sha256_hex=hashlib.sha256(original).hexdigest(),
             )
-        quality = {slot: slot != "front" for slot in CANONICAL_SLOTS}
+        quality = {slot: slot not in ("front", "doc_ocr") for slot in CANONICAL_SLOTS}
         self.assertTrue(self.service.record_quality(
             "operator-token", self.session_id, request_id=UUID(int=32), results=quality,
         )["advisory_only"])
@@ -502,13 +514,13 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         self.assertEqual(len(sealed["manifest_digest"]), 64)
         queue = self.service.list_review_queue("reviewer-token")
         self.assertEqual(queue[0]["session_id"], self.session_id)
-        self.assertEqual(len(queue[0]["artifacts"]), len(CANONICAL_SLOTS))
+        self.assertEqual(len(queue[0]["artifacts"]), len(CANONICAL_SLOTS) - 1)
         details = self.service.get_review_details("reviewer-token", self.session_id)
         self.assertEqual(details["session_id"], self.session_id)
         self.assertEqual(details["manifest_digest"], sealed["manifest_digest"])
-        self.assertEqual(len(details["artifacts"]), len(CANONICAL_SLOTS))
+        self.assertEqual(len(details["artifacts"]), len(CANONICAL_SLOTS) - 1)
         self.assertEqual(
-            {item["slot"] for item in details["artifacts"]}, set(CANONICAL_SLOTS)
+            {item["slot"] for item in details["artifacts"]}, set(CANONICAL_SLOTS) - {"doc_ocr"}
         )
         self.assertNotIn("1HGCM82633A004352", json.dumps(details))
 
@@ -539,7 +551,15 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         service = CaptureEvidenceService(sessions, self.byte_store, "p" * 43)
         self.record_capture_consent("owner-token", service=service, request_id=UUID(int=700), accepted=True, scope="capture_review")
         service.record_vehicle("operator-token", self.session_id, request_id=UUID(int=701), vin="1HGCM82633A004352")
+        service.record_capture_exception("operator-token", self.session_id,
+            request_id=UUID(int=705), slot="doc_ocr", reason_code="OTHER",
+            explanation="The active disclosure does not authorize document capture.")
+        service.resolve_capture_exception("operator-token", self.session_id,
+            request_id=UUID(int=706), slot="doc_ocr", resolution_code="NO_LONGER_APPLICABLE",
+            explanation="Document capture is deferred to the new typed protocol.")
         for index, slot in enumerate(slots[:-1], start=1):
+            if slot == "doc_ocr":
+                continue
             raw = ("exception-test:" + slot).encode()
             service.register_artifact("operator-token", self.session_id, request_id=UUID(int=710+index),
                 artifact_id=UUID(int=810+index), slot=slot, payload_base64=base64.b64encode(raw).decode(),
@@ -563,7 +583,7 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
                 explanation="Operator cannot attest a supervisor review.")
         with self.assertRaisesRegex(CaptureSessionConflict, "UNRESOLVED_CAPTURE_EXCEPTIONS"):
             service.record_quality("operator-token", self.session_id, request_id=UUID(int=900),
-                                        results={slot: True for slot in slots})
+                                        results={slot: slot != "doc_ocr" for slot in slots})
         resolved = service.resolve_capture_exception("operator-token", self.session_id,
             request_id=UUID(int=901), slot=missing, resolution_code="CAPTURED_AFTER_RETRY",
             explanation="Safe access restored; replacement view uploaded.")
@@ -572,7 +592,7 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         service.record_quality("operator-token", self.session_id, request_id=UUID(int=902),
                                     results={slot: True for slot in slots})
         sealed = service.seal_capture("operator-token", self.session_id, request_id=UUID(int=903))
-        self.assertEqual(len(sealed["artifact_ids"]), 12)
+        self.assertEqual(len(sealed["artifact_ids"]), 11)
         kinds = [item[0] for item in sessions.conn.appended]
         self.assertIn("CAPTURE_EXCEPTION_RECORDED", kinds)
         self.assertIn("CAPTURE_EXCEPTION_RESOLVED", kinds)
