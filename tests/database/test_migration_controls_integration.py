@@ -78,7 +78,7 @@ class MigrationControlsIntegration(unittest.TestCase):
 
     def test_default_entry_point_clean_full_initialization_and_rerun(self):
         plan = self.authority_plan()
-        self.assertEqual(plan[-1].name,'0037_damage_assessment_reports_and_derived_deletion.sql')
+        self.assertEqual(plan[-1].name,'0038_derived_report_event_kind_compatibility.sql')
         with patch.dict(os.environ,{'MIGRATION_DATABASE_URL':self.url}):
             self.assertEqual(run_migrations(),tuple(item.name for item in plan))
             root_constraint = self.conn.execute("SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid='faos.manifest_roots'::regclass AND conname='manifest_roots_shot_list_version_check'").fetchone()[0]
@@ -143,9 +143,38 @@ class MigrationControlsIntegration(unittest.TestCase):
         )
         self.assertEqual(result.returncode,0,result.stdout+'\n'+result.stderr)
 
+    def test_forward_event_compatibility_migration_preserves_0037_checksum(self):
+        plan = self.authority_plan()
+        migration_0037 = next(item for item in plan if item.name == '0037_damage_assessment_reports_and_derived_deletion.sql')
+        migration_0038 = plan[-1]
+        self.assertEqual(migration_0038.name, '0038_derived_report_event_kind_compatibility.sql')
+
+        # Simulate a database that has already applied 0037. The only pending
+        # change must be additive 0038; no applied migration bytes are rewritten.
+        apply(self.conn, plan[:-1])
+        before = self.history()
+        self.assertEqual(before[-1], (migration_0037.name, migration_0037.sha256))
+        self.assertEqual(apply(self.conn, plan), (migration_0038.name,))
+        after = self.history()
+        self.assertEqual(after[:-1], before)
+        self.assertEqual(after[-1], (migration_0038.name, migration_0038.sha256))
+
+        constraint = self.conn.execute(
+            "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+            "WHERE conrelid='faos.events'::regclass AND conname='events_kind_check'"
+        ).fetchone()[0]
+        for event_kind in (
+            'CONSENT_INACTIVE_QUEUE_PURGE_REPORTED',
+            'CONSENT_ARTIFACT_DELETION_ATTEMPT_RECORDED',
+            'CONSENT_ARTIFACT_DELETION_COMPLETED',
+            'CONSENT_ARTIFACT_DELETION_RETRY_SCHEDULED',
+            'CONSENT_ARTIFACT_DELETION_ATTENTION_REQUIRED',
+        ):
+            self.assertIn(event_kind, constraint)
+
     def test_manifest_binding_migration_backfills_existing_root_and_restores_rls(self):
         plan=self.authority_plan()
-        apply(self.conn,plan[:-7])
+        apply(self.conn,plan[:-8])
         from test_manifest_roots import ManifestRootTests
         admin_base=os.getenv('MIGRATION_TEST_ADMIN_URL','postgresql://postgres:synthetic-container-only@127.0.0.1:55432/claim2car_test')
         app_base=os.getenv('APP_DATABASE_URL','postgresql://faos_app:synthetic-app-only@127.0.0.1:55432/claim2car_test')
@@ -167,7 +196,7 @@ class MigrationControlsIntegration(unittest.TestCase):
                     '0034_gavel_12_v1_default.sql',
                     '0035_consent_withdrawal_queue_ack.sql',
                     '0036_consent_deletion_worker.sql',
-                    '0037_damage_assessment_reports_and_derived_deletion.sql',
+                    '0037_damage_assessment_reports_and_derived_deletion.sql','0038_derived_report_event_kind_compatibility.sql',
                 ))
                 with patch.dict(os.environ,env):
                     with tenant_transaction(fixture.conn,fixture.tenant):
@@ -548,6 +577,6 @@ class MigrationControlsIntegration(unittest.TestCase):
         apply(self.conn,plan)
         before = self.history()
         changed = plan[:-1]+(replace(plan[-1],sha256='0'*64),)
-        with self.assertRaisesRegex(ValueError,'APPLIED_MIGRATION_CHANGED:0037_damage_assessment_reports_and_derived_deletion.sql'):
+        with self.assertRaisesRegex(ValueError,'APPLIED_MIGRATION_CHANGED:0038_derived_report_event_kind_compatibility.sql'):
             apply(self.conn,changed)
         self.assertEqual(self.history(),before)
