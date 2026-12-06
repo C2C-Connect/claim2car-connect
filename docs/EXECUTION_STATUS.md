@@ -37,7 +37,7 @@ These results establish the worker's source implementation and synthetic integra
 ### M1 VIN and public vehicle-specification sequence
 
 - The NHTSA vPIC `DecodeVinValuesExtended` service is a public manufacturer-specification lookup. It does not return title, ownership, driver, insurance, or restricted DMV records; it must not be gated behind a separate owner-consent screen.
-- The active work branch `fix/m1-vpic-public-decode-final` introduces an authenticated, non-persisting VIN preview before owner capture consent. After the ordinary capture disclosure is accepted, the validated VIN and normalized vPIC attributes are persisted to the incident event journal and sealed evidence packet.
+- The active work branch `fix/m1-vpic-public-decode-final2` introduces an authenticated, non-persisting VIN preview before owner capture consent. After the ordinary capture disclosure is accepted, the validated VIN and normalized vPIC attributes are persisted to the incident event journal and sealed evidence packet.
 - The canonical vehicle event carries the 17-character VIN, ISO 3779 format/check-digit validation status, keyed HMAC reference, and operator-entry provenance. The tenant-scoped `faos.vehicles.vin` projection is populated when the incident vehicle is linked to a collision.
 - This branch is **not yet merged, deployed, or field-qualified**. Its migration, API, UI, and integration tests must pass before the change can be treated as delivered.
 - Insurance-card, vehicle-registration, and driver's-license capture/OCR remain post-M1 contract work. Do not change the frozen `doc_ocr` slot into those document workflows or add new capture slots during M1.
