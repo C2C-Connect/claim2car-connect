@@ -4,7 +4,7 @@ const html = readFileSync(new URL("../app/vehicle-lab.html", import.meta.url), "
 const source = readFileSync(new URL("../app/vehicle-lab.mjs", import.meta.url), "utf8");
 const ids = ["backend-panel","capture-operator-token","create-claim-case","owner-capture-token","owner-capture-consent","record-capture-consent","seal-evidence","seal-status","capture-paused-status","pause-capture","resume-capture","capture-pause-reason"];
 for (const id of ids) assert.match(html, new RegExp('id="' + id + '"'), "missing backend control: " + id);
-for (const route of ["/v1/claim-cases", "/v1/capture-sessions","/consent","/vehicle-reference","/vehicle-profile","/artifacts","/quality","/seal","/evidence-readiness","/exceptions","/exceptions/resolve","/pause","/resume"]) assert.ok(source.includes(route), "missing authoritative route " + route);
+for (const route of ["/v1/claim-cases", "/v1/capture-sessions","/consent","/vehicle-reference","/vehicle-decode-preview","/vehicle-profile","/artifacts","/quality","/seal","/evidence-readiness","/exceptions","/exceptions/resolve","/pause","/resume"]) assert.ok(source.includes(route), "missing authoritative route " + route);
 assert.match(source,/crypto\.subtle\.digest\("SHA-256"/);
 assert.match(source,/state\.photos\.get\(slot\)\?\.uploaded === true/);
 assert.match(source,/state\.manifestDigest = sealed\.manifest_digest/);
