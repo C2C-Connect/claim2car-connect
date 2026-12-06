@@ -1,4 +1,4 @@
-# Claim2Car — Current Engineering Handoff (3 December 2026)
+# Claim2Car — Current Engineering Handoff (6 December 2026)
 
 > **Start here:** [Tangible Execution Charter & Thread Handoff](TANGIBLE_EXECUTION_CHARTER_2026-12-02.md). It governs the execution sequence, evidence standard, and continuity contract. This file is a concise continuation pointer, not a competing roadmap.
 
@@ -13,18 +13,29 @@
 - Worker source and synthetic integration are tested, but the worker is not launched or supervised in staging. The bootstrap only provisions its separate tenant-bound credential/environment file.
 - Persistent integrated OCI staging, witnessed backup/restore, unified operator/reviewer application, and physical-device field qualification remain open.
 
-## Next task — Step 2: server-enforced consent/disclosure binding
+## Current correction — M1 VIN-first sequence
 
-Bind the exact disclosure version, frozen `claims2car-12-v1` protocol version, capture purpose, and document scope to the server-side consent record. Resolve the precise permitted meaning of `doc_ocr`. Align disclosure copy, capture UI, API request schema, server validation, persisted consent event, manifest, sync, review authorization, and withdrawal behavior. Reject mismatches and test stale disclosure, protocol mismatch, scope escalation, replay, revoked consent, offline sync after withdrawal, and cross-tenant attempts.
+- Keep M1 exclusively on frozen `claims2car-12-v1`. Do not add a new capture protocol or typed document slots during M1.
+- NHTSA vPIC `DecodeVinValuesExtended` is a public manufacturer-specification lookup, not a DMV/title/ownership/driver/insurance query. An authenticated operator may preview it immediately after VIN validation, before owner capture consent, with no separate vPIC consent screen.
+- Owner capture consent remains required before the VIN and decoded profile are persisted to the incident and before evidence collection. The append-only `VEHICLE_RECORDED` event and sealed evidence packet retain the validated 17-character VIN, ISO 3779 status, keyed HMAC, and provenance.
+- The typed insurance-card, vehicle-registration, and driver's-license OCR contracts are post-M1 work. The legacy `doc_ocr` slot is not permission to collect or OCR those documents.
+- Active implementation branch: `fix/m1-vpic-public-decode`. It is not merged or deployed; verify exact-head CI and migration execution before considering it complete.
 
-Do not treat a UI checkbox as server-enforced consent.
+## Next execution priorities
+
+1. Finish and verify the public vPIC preview, consented incident persistence, canonical VIN retention, and M1 12-v1 workbench integration.
+2. Reconcile the already-merged PR #195 evidence-substantiation contract with the live root application; do not reimplement it.
+3. Consolidate the operator/reviewer journey and evidence-linked reporting in the canonical root application.
+4. Establish persistent OCI staging, PostgreSQL/PostGIS, original-evidence storage, backup/restore, and supervised deletion worker.
+5. Qualify the founder's 11-inch iPad Pro, 512GB, Wi-Fi + Cellular against the complete 12-v1 field workflow.
+6. Execute controlled M1 acceptance with retained artifacts in the required environment.
 
 ## Resume procedure
 
 1. Read the charter and [live execution status](EXECUTION_STATUS.md).
 2. Verify current main SHA and working tree/branch state before editing.
-3. Continue Step 2 from the canonical root application and server/API/database contracts; do not reopen or reimplement PR #210 unless a concrete regression is found.
-4. Follow the remaining sequence exactly: backup/recovery; root/prototype UI consolidation; M5 iPad qualification; guarded OCI integrated staging with supervised worker; controlled M1 acceptance.
+3. Continue the M1 VIN-first correction and unified root application work; do not reopen or reimplement merged PR #195 or PR #210 unless a concrete regression is found.
+4. Follow the ordered priorities above: unified app/reporting; persistent OCI staging and backup/restore; iPad qualification; controlled M1 acceptance.
 5. Record real file changes, commit SHAs, exact test results, deployment revision, and retained acceptance artifacts. Distinguish implemented, tested, deployed, field-qualified, and accepted.
 
 ## Standing execution rules
