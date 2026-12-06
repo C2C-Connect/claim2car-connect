@@ -33,6 +33,7 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
             '0036_consent_deletion_worker.sql',
             '0037_damage_assessment_reports_and_derived_deletion.sql',
             '0038_derived_report_event_kind_compatibility.sql',
+            '0039_public_vpic_and_vin_retention.sql',
         ]))
 
     def test_requires_event_contract_parity_migration(self):
