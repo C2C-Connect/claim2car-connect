@@ -907,7 +907,7 @@ with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
                         "HONDA",
                     )
 
-                    decode_withdrawn = restarted.post(
+                    removed_decode_consent = restarted.post(
                         f"/v1/capture-sessions/{session_id}/vehicle-decode-consent",
                         headers={"Authorization": self.db.owner_auth()},
                         json={
@@ -917,14 +917,17 @@ with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
                             "disclosure_version": "vehicle-decode-disclosure-v1",
                         },
                     )
-                    self.assertEqual(decode_withdrawn.status_code, 200, decode_withdrawn.text)
-                    profile_after_decode_withdrawal = restarted.get(
+                    self.assertEqual(removed_decode_consent.status_code, 404)
+                    profile_without_separate_consent = restarted.get(
                         f"/v1/collisions/{collision_id}",
                         headers={"Authorization": self.db.auth()},
                     )
-                    self.assertEqual(profile_after_decode_withdrawal.status_code, 200)
-                    self.assertEqual(profile_after_decode_withdrawal.json()["vehicles"][0]["vehicle_profile_status"], "REVOKED")
-                    self.assertIsNone(profile_after_decode_withdrawal.json()["vehicles"][0]["vehicle_profile"])
+                    self.assertEqual(profile_without_separate_consent.status_code, 200)
+                    self.assertEqual(profile_without_separate_consent.json()["vehicles"][0]["vehicle_profile_status"], "DECODED")
+                    self.assertEqual(
+                        profile_without_separate_consent.json()["vehicles"][0]["vehicle_profile"]["make"]["value"],
+                        "HONDA",
+                    )
 
                     first_mime_artifact_id, first_bytes = next(iter(originals.items()))
                     retrieved = restarted.get(
