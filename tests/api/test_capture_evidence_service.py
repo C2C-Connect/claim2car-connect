@@ -248,6 +248,28 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         self.assertEqual([event[0] for event in self.sessions.conn.appended],
                          ["CONSENT_RECORDED", "VEHICLE_RECORDED"])
 
+    def test_public_vpic_preview_is_available_before_owner_capture_consent_and_is_not_persisted(self):
+        from app.vehicle_intelligence.vpic import VpicClient
+
+        calls = []
+        row = {
+            "VIN": "1HGCM82633A004352", "ErrorCode": "0", "SuggestedVIN": "",
+            "Make": "HONDA", "Model": "Accord", "ModelYear": "2003",
+            "BodyClass": "Sedan",
+        }
+        decoder = VpicClient(fetcher=lambda *args: (
+            calls.append(args) or (200, "application/json", json.dumps({"Count": 1, "Results": [row]}).encode())
+        ))
+        result = self.service.preview_vehicle_profile(
+            "operator-token", vin="1HGCM82633A004352", decoder=decoder,
+        )
+        self.assertEqual(result["status"], "DECODED")
+        self.assertEqual(result["attributes"]["body_class"]["value"], "Sedan")
+        self.assertEqual(result["vin_validation_status"], "ISO_3779_VALIDATED")
+        self.assertFalse(result["persisted_to_incident"])
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(self.sessions.conn.appended, [])
+
     def test_persistent_claim_consent_binds_one_owner_identity(self):
         self.sessions.scope = "persistent-claim-case"
         self.sessions.claim_id = str(UUID(int=77))
