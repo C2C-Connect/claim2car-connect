@@ -555,6 +555,10 @@ class CaptureEvidenceService:
             if first_failure is not None:
                 raise OriginalArtifactDeletionPending(first_failure) from None
         return {"session_id": session_id, "accepted": accepted, "replayed": replayed,
+                "disclosure_version": contract["disclosure_version"],
+                "capture_protocol_version": _session.capture_protocol_version,
+                "capture_purpose": contract["capture_purpose"],
+                "document_scope": contract["document_scope"],
                 "deleted_original_artifacts": deleted,
                 "pending_original_artifacts": pending,
                 "original_artifact_deletion_status": "NOT_REQUESTED" if accepted else "COMPLETE",
