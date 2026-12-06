@@ -154,9 +154,11 @@ BEGIN
   RAISE EXCEPTION 'CAPTURE_SEAL_ACTOR_OR_KIND_MISMATCH';
  END IF;
  seal_payload:=seal_row.payload_json::jsonb;
- IF jsonb_typeof(seal_payload->'consent_binding') IS DISTINCT FROM 'object'
-    OR jsonb_object_length(seal_payload->'consent_binding') IS DISTINCT FROM 6 THEN
+ IF jsonb_typeof(seal_payload->'consent_binding') IS DISTINCT FROM 'object' THEN
   RAISE EXCEPTION 'ROOT_CONSENT_BINDING_MISSING';
+ END IF;
+ IF jsonb_object_length(seal_payload->'consent_binding') IS DISTINCT FROM 6 THEN
+  RAISE EXCEPTION 'ROOT_CONSENT_BINDING_INVALID';
  END IF;
  consent_event_id:=seal_payload->'consent_binding'->>'consent_event_id';
  IF consent_event_id IS NULL OR consent_event_id !~ '^consent:[0-9a-f-]{36}$'
