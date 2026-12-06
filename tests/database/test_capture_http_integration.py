@@ -108,7 +108,7 @@ class CaptureHttpIntegration(unittest.TestCase):
                     consent = client.post(
                         f"/v1/capture-sessions/{session_id}/consent",
                         headers=owner_headers,
-                        json={"request_id": str(uuid.uuid4()), "accepted": True, "scope": "capture_review"},
+                        json={"request_id": str(uuid.uuid4()), "accepted": True, "scope": "capture_review", "disclosure_version": "disclosure-v1", "capture_protocol_version": "claims2car-12-v1", "capture_purpose": "vehicle_condition_capture", "document_scope": []},
                     )
                     self.assertEqual(consent.status_code, 200, consent.text)
 
@@ -997,7 +997,7 @@ with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
                         withdrawn = restarted.post(
                             f"/v1/capture-sessions/{session_id}/consent",
                             headers={"Authorization": self.db.owner_auth()},
-                            json={"request_id": str(uuid.uuid4()), "accepted": False, "scope": "capture_review"},
+                            json={"request_id": str(uuid.uuid4()), "accepted": False, "scope": "capture_review", "disclosure_version": "disclosure-v1", "capture_protocol_version": "claims2car-12-v1", "capture_purpose": "vehicle_condition_capture", "document_scope": []},
                         )
                     self.assertEqual(withdrawn.status_code, 503, withdrawn.text)
                     self.assertEqual(withdrawn.json(), {"detail": "CONSENT_ARTIFACT_DELETION_PENDING"})
@@ -1024,7 +1024,7 @@ with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
                     withdrawal_retry = restarted.post(
                         f"/v1/capture-sessions/{session_id}/consent",
                         headers={"Authorization": self.db.owner_auth()},
-                        json={"request_id": str(uuid.uuid4()), "accepted": False, "scope": "capture_review"},
+                        json={"request_id": str(uuid.uuid4()), "accepted": False, "scope": "capture_review", "disclosure_version": "disclosure-v1", "capture_protocol_version": "claims2car-12-v1", "capture_purpose": "vehicle_condition_capture", "document_scope": []},
                     )
                     self.assertEqual(withdrawal_retry.status_code, 200, withdrawal_retry.text)
                     self.assertEqual(withdrawal_retry.json()["pending_derived_artifacts"], 0)
