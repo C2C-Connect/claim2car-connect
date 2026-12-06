@@ -1,4 +1,4 @@
-"""Regression tests for strict 0017-0037 inventory and DB-01/DB-02 acceptance diagnostics."""
+"""Regression tests for strict 0017-0038 inventory and DB-01/DB-02 acceptance diagnostics."""
 import unittest
 
 from scripts.database_authority_diagnostics import validate_authority_migration_inventory
@@ -32,6 +32,7 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
             '0035_consent_withdrawal_queue_ack.sql',
             '0036_consent_deletion_worker.sql',
             '0037_damage_assessment_reports_and_derived_deletion.sql',
+            '0038_derived_report_event_kind_compatibility.sql',
         ]))
 
     def test_requires_event_contract_parity_migration(self):
@@ -89,7 +90,7 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
                 '0021_collision_claim_link.sql',
             ]))
 
-    def test_db01_accepts_the_37_migration_synthetic_environment(self):
+    def test_db01_accepts_the_38_migration_synthetic_environment(self):
         names = [f'{number:04d}_' + suffix for number, suffix in enumerate((
             'tenant_registry.sql', 'event_journal.sql', 'completion_lock.sql',
             'manifest_roots.sql', 'completion_receipts.sql',
@@ -106,6 +107,7 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
             'consent_withdrawal_queue_ack.sql',
             'consent_deletion_worker.sql',
             'damage_assessment_reports_and_derived_deletion.sql',
+            'derived_report_event_kind_compatibility.sql',
         ), start=1)]
         selectors = (
             'test_candidate_manifest.CandidateManifestTests.test_unchanged_candidate_compares',
@@ -230,8 +232,8 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
             '0037_damage_assessment_reports_and_derived_deletion.sql',
             ]))
 
-    def test_rejects_unreviewed_migration_after_0037(self):
-        with self.assertRaisesRegex(AssertionError, 'UNEXPECTED_AUTHORITY_MIGRATION_AFTER_0037'):
+    def test_rejects_unreviewed_migration_after_0038(self):
+        with self.assertRaisesRegex(AssertionError, 'UNEXPECTED_AUTHORITY_MIGRATION_AFTER_0038'):
             validate_authority_migration_inventory(self.inventory([
                 '0017_event_contract_parity.sql',
                 '0018_capture_protocol_session_binding.sql',
@@ -254,7 +256,7 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
                 '0035_consent_withdrawal_queue_ack.sql',
                 '0036_consent_deletion_worker.sql',
                 '0037_damage_assessment_reports_and_derived_deletion.sql',
-                '0038_unreviewed.sql',
+                '0039_unreviewed.sql',
             ]))
 
 
