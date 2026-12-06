@@ -7,8 +7,9 @@ DEFAULT_CAPTURE_PROTOCOL = "claims2car-12-v1"
 LEGACY_CAPTURE_PROTOCOL = DEFAULT_CAPTURE_PROTOCOL  # compatibility alias for existing callers
 HISTORICAL_16_V1_CAPTURE_PROTOCOL = "claims2car-16-v1"
 FAOS_CAPTURE_PROTOCOL = "claims2car-16-v2"
+INCIDENT_DOCUMENT_CAPTURE_PROTOCOL = "claims2car-14-v1"
 SUPPORTED_PROTOCOL_IDS = frozenset({
-    DEFAULT_CAPTURE_PROTOCOL, HISTORICAL_16_V1_CAPTURE_PROTOCOL, FAOS_CAPTURE_PROTOCOL,
+    DEFAULT_CAPTURE_PROTOCOL, HISTORICAL_16_V1_CAPTURE_PROTOCOL, FAOS_CAPTURE_PROTOCOL, INCIDENT_DOCUMENT_CAPTURE_PROTOCOL,
 })
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -23,6 +24,11 @@ CANONICAL_PROTOCOL_SLOTS = {
         "08_wheel_front_left", "09_wheel_front_right", "10_wheel_rear_right", "11_wheel_rear_left",
         "12_cabin_front_airbags", "13_instrument_cluster_odometer", "14_physical_vin",
         "15_license_and_insurance_docs",
+    ),
+    INCIDENT_DOCUMENT_CAPTURE_PROTOCOL: (
+        "vin_ocr", "insurance_card", "vehicle_registration", "driver_license",
+        "front", "front_left", "driver_side", "rear_left", "rear", "rear_right",
+        "passenger_side", "front_right", "interior_front", "undercarriage_engine",
     ),
     FAOS_CAPTURE_PROTOCOL: (
         "00_front_exterior", "01_front_right_exterior", "02_right_side_exterior", "03_rear_right_exterior",
@@ -77,6 +83,9 @@ def resolve_capture_protocol(version=DEFAULT_CAPTURE_PROTOCOL):
     if version == HISTORICAL_16_V1_CAPTURE_PROTOCOL:
         return _load(ROOT / "contracts" / "shot-list-16-v1.json", version, 16,
                      {"schema_version", "shot_list_version", "required_angles", "descriptions"})
+    if version == INCIDENT_DOCUMENT_CAPTURE_PROTOCOL:
+        return _load(ROOT / "contracts" / "shot-list-14-v1.json", version, 14,
+                     {"schema_version", "shot_list_version", "required_angles", "descriptions"})
     if version == FAOS_CAPTURE_PROTOCOL:
         return _load(ROOT / "contracts" / "shot-list-16-v2.json", version, 16,
                      {"schema_version", "shot_list_version", "required_angles", "descriptions"})
@@ -89,7 +98,7 @@ def require_implemented_protocol(version=DEFAULT_CAPTURE_PROTOCOL):
 
 
 def protocol_registry():
-    versions = (DEFAULT_CAPTURE_PROTOCOL, HISTORICAL_16_V1_CAPTURE_PROTOCOL, FAOS_CAPTURE_PROTOCOL)
+    versions = (DEFAULT_CAPTURE_PROTOCOL, HISTORICAL_16_V1_CAPTURE_PROTOCOL, FAOS_CAPTURE_PROTOCOL, INCIDENT_DOCUMENT_CAPTURE_PROTOCOL)
     protocols = []
     for version in versions:
         protocol = resolve_capture_protocol(version)
