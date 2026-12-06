@@ -489,6 +489,8 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
             "operator-token", self.session_id, request_id=UUID(int=33),
         )
         self.assertEqual(len(sealed["manifest_digest"]), 64)
+        self.assertEqual(sealed["vehicle_identity"]["vin"], "1HGCM82633A004352")
+        self.assertEqual(sealed["vehicle_identity"]["vin_validation_status"], "ISO_3779_VALIDATED")
         queue = self.service.list_review_queue("reviewer-token")
         self.assertEqual(queue[0]["session_id"], self.session_id)
         self.assertEqual(len(queue[0]["artifacts"]), len(CANONICAL_SLOTS))
@@ -496,10 +498,11 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         self.assertEqual(details["session_id"], self.session_id)
         self.assertEqual(details["manifest_digest"], sealed["manifest_digest"])
         self.assertEqual(len(details["artifacts"]), len(CANONICAL_SLOTS))
+        self.assertEqual(details["vehicle_identity"]["vin"], "1HGCM82633A004352")
+        self.assertEqual(details["vehicle_identity"]["vin_provenance"], "OPERATOR_CAPTURE_ENTRY")
         self.assertEqual(
             {item["slot"] for item in details["artifacts"]}, set(CANONICAL_SLOTS)
         )
-        self.assertNotIn("1HGCM82633A004352", json.dumps(details))
 
         first_slot = CANONICAL_SLOTS[0]
         first_artifact = UUID(int=201)
