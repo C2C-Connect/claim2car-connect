@@ -1214,8 +1214,6 @@ class CaptureEvidenceService:
                 raise CaptureSessionConflict("QUALITY_REVIEW_REQUIRED_BEFORE_SEAL")
             manifest = self._verified_manifest(actor, session_id, history, _session.capture_protocol_version)
             vehicle_identity = self._vehicle_identity(history, self._consent_state(history))
-            if vehicle_identity is None:
-                raise CaptureSessionConflict("VALIDATED_VEHICLE_IDENTITY_REQUIRED_FOR_SEAL")
             vehicle_profile_event = next((
                 item for item in reversed(history)
                 if item[0] == "VEHICLE_PROFILE_DECODED" and type(item[2]) is dict
