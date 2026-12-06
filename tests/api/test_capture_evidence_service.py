@@ -243,7 +243,9 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         self.assertEqual(len(result["vin_hmac_sha256"]), 64)
         vehicle_event = self.sessions.conn.appended[-1][2]
         self.assertEqual(vehicle_event["vin"], vin)
-        self.assertEqual(vehicle_event["vin_validation_status"], "ISO_3779_VALIDATED")
+        self.assertEqual(vehicle_event["vin_validation_status"], "ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED")
+        self.assertEqual(vehicle_event["vin_checksum_status"], "PASS")
+        self.assertEqual(vehicle_event["vin_validation_scope"], "format-and-check-digit-only")
         self.assertEqual(vehicle_event["vin_provenance"], "OPERATOR_CAPTURE_ENTRY")
         self.assertEqual([event[0] for event in self.sessions.conn.appended],
                          ["CONSENT_RECORDED", "VEHICLE_RECORDED"])
@@ -265,7 +267,7 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         )
         self.assertEqual(result["status"], "DECODED")
         self.assertEqual(result["attributes"]["body_class"]["value"], "Sedan")
-        self.assertEqual(result["vin_validation_status"], "ISO_3779_VALIDATED")
+        self.assertEqual(result["vin_validation_status"], "ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED")
         self.assertFalse(result["persisted_to_incident"])
         self.assertEqual(len(calls), 1)
         self.assertEqual(self.sessions.conn.appended, [])
@@ -512,7 +514,7 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         )
         self.assertEqual(len(sealed["manifest_digest"]), 64)
         self.assertEqual(sealed["vehicle_identity"]["vin"], "1HGCM82633A004352")
-        self.assertEqual(sealed["vehicle_identity"]["vin_validation_status"], "ISO_3779_VALIDATED")
+        self.assertEqual(sealed["vehicle_identity"]["vin_validation_status"], "ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED")
         queue = self.service.list_review_queue("reviewer-token")
         self.assertEqual(queue[0]["session_id"], self.session_id)
         self.assertEqual(len(queue[0]["artifacts"]), len(CANONICAL_SLOTS))
