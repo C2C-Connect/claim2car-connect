@@ -93,6 +93,8 @@ REQUIRED += ['frontend/app/styles.css','.github/workflows/frontend-guided-captur
 
 
 
+REQUIRED += ['authority_migrations/0039_capture_consent_contract_binding.sql', 'docs/privacy/INCIDENT_DOCUMENT_CAPTURE_SCOPE_V1.md', 'docs/privacy/INCIDENT_DOCUMENTS_DISCLOSURE_V1.md']
+
 if __name__ == '__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('mode',choices=['capture','compare'])
@@ -105,5 +107,3 @@ if __name__ == '__main__':
         if args.second is None:
             parser.error('compare requires two manifests')
         compare(json.loads(Path(args.first).read_text()), json.loads(Path(args.second).read_text()))
-
-REQUIRED += ['authority_migrations/0039_capture_consent_contract_binding.sql', 'docs/privacy/INCIDENT_DOCUMENT_CAPTURE_SCOPE_V1.md', 'docs/privacy/INCIDENT_DOCUMENTS_DISCLOSURE_V1.md']
