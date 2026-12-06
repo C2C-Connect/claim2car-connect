@@ -47,7 +47,7 @@ class CapturePauseExceptionHttpIntegration(unittest.TestCase):
                     session_id = created.json()["capture_session_id"]
 
                     consent = client.post(f"/v1/capture-sessions/{session_id}/consent", headers=owner,
-                        json={"request_id": str(uuid.uuid4()), "accepted": True, "scope": "capture_review"})
+                        json={"request_id": str(uuid.uuid4()), "accepted": True, "scope": "capture_review", "disclosure_version": "disclosure-v1", "capture_protocol_version": "claims2car-12-v1", "capture_purpose": "vehicle_condition_capture", "document_scope": []})
                     self.assertEqual(consent.status_code, 200, consent.text)
                     vehicle = client.post(f"/v1/capture-sessions/{session_id}/vehicle-reference", headers=operator,
                         json={"request_id": str(uuid.uuid4()), "vin": "1HGCM82633A004352"})
