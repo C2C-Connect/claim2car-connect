@@ -92,6 +92,7 @@ BEGIN
       AND e.event_id=s.source_event_id AND e.kind='VEHICLE_RECORDED'
    WHERE s.tenant_id=NEW.tenant_id AND s.vehicle_id=NEW.vehicle_id
      AND s.source_status='ACTIVE' AND s.vin_hmac_sha256 IS NOT NULL
+     AND e.payload_json::jsonb ? 'vin'
    ORDER BY s.recorded_at DESC LIMIT 1;
   UPDATE faos.vehicles SET vin=resolved_vin,
    vin_validation_status=COALESCE(resolved_status,'UNVERIFIED'),
