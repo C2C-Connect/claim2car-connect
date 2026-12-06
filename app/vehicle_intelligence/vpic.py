@@ -1,10 +1,9 @@
-"""Consent-gated NHTSA vPIC decoder with explicit attribute provenance.
+"""NHTSA vPIC decoder for public manufacturer-reported vehicle specifications.
 
-This adapter performs no work at import time and stores no raw VIN or raw
-provider response. Callers must establish and re-check the owner's separate
-vehicle-decoding consent before and after the external request. A successful
-decode is vehicle-description data, not proof of ownership, physical condition,
-curb mass, or eligibility for physics calculations.
+This adapter performs no work at import time and stores no raw provider
+response. The caller must validate the VIN and bind it to an authorized
+incident capture session. A successful decode is descriptive metadata, not
+proof of ownership, physical condition, curb mass, or physics eligibility.
 """
 from __future__ import annotations
 
