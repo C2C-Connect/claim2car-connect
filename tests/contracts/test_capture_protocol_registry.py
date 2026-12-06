@@ -162,3 +162,16 @@ def test_incident_document_protocol_is_defined_but_cannot_start_a_session_yet():
     assert protocol.slots[-2:] == ("interior_restraints", "instrument_cluster_odometer")
     with pytest.raises(ValueError, match="CAPTURE_PROTOCOL_NOT_IMPLEMENTED"):
         require_implemented_protocol(INCIDENT_DOCUMENT_CAPTURE_PROTOCOL)
+
+
+def test_document_consent_contract_is_exact_and_bound_to_new_disabled_protocol():
+    from database.capture_evidence import CAPTURE_CONSENT_CONTRACTS
+    contract = CAPTURE_CONSENT_CONTRACTS[INCIDENT_DOCUMENT_CAPTURE_PROTOCOL]
+    assert contract["disclosure_version"] == "incident-documents-v1"
+    assert contract["capture_purpose"] == "incident_evidence_capture"
+    assert contract["document_scope"] == [
+        "driver_license", "insurance_card", "vehicle_registration",
+    ]
+    legacy = CAPTURE_CONSENT_CONTRACTS["claims2car-12-v1"]
+    assert legacy["document_scope"] == []
+    assert legacy["disclosure_version"] == "disclosure-v1"
