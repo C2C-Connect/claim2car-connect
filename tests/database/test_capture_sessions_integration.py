@@ -117,11 +117,68 @@ class CaptureSessionIntegration(unittest.TestCase):
             bound = self.store.get(self.auth(), case.capture_session_id)
             self.assertEqual(bound.owner_actor_id, 'claim-owner-0')
             with self.assertRaises(CaptureAuthorizationError):
-                service.record_consent(self.owner_auth(other=True), case.capture_session_id,
+                self.record_capture_consent(service, self.owner_auth(other=True), case.capture_session_id,
                     request_id=uuid.uuid4(), accepted=True, scope='capture_review')
         self.assertEqual(self.f.seed.execute(
             "SELECT count(*) FROM faos.events WHERE tenant_id=%s AND session_id=%s AND kind='CONSENT_RECORDED'",
             (self.f.tenants[0],case.capture_session_id)).fetchone()[0], 1)
+
+    def test_capture_consent_rejects_stale_disclosure_protocol_purpose_and_scope(self):
+        case = self.claim_cases.create(self.auth(), claim_id=str(uuid.uuid4()), request_id=str(uuid.uuid4()))
+        with tempfile.TemporaryDirectory() as root:
+            service = CaptureEvidenceService(self.store, OriginalByteStore(root), 'P'*43)
+            invalid_contracts = [
+                {"disclosure_version": "disclosure-v0"},
+                {"capture_protocol_version": "claims2car-14-v1"},
+                {"capture_purpose": "insurance_verification"},
+                {"document_scope": ["driver_license", "insurance_card", "vehicle_registration"]},
+            ]
+            for overrides in invalid_contracts:
+                with self.subTest(overrides=overrides):
+                    values = {
+                        "disclosure_version": "disclosure-v1",
+                        "capture_protocol_version": "claims2car-12-v1",
+                        "capture_purpose": "vehicle_condition_capture",
+                        "document_scope": [],
+                    }
+                    values.update(overrides)
+                    with self.assertRaisesRegex(CaptureSessionConflict, "CONSENT_CONTRACT_MISMATCH"):
+                        service.record_consent(
+                            self.owner_auth(), case.capture_session_id,
+                            request_id=uuid.uuid4(), accepted=True, scope="capture_review", **values,
+                        )
+            consent = self.record_capture_consent(
+                service, self.owner_auth(), case.capture_session_id,
+                request_id=uuid.uuid4(), accepted=True, scope="capture_review",
+            )
+            event = self.f.seed.execute(
+                "SELECT payload_json FROM faos.events WHERE tenant_id=%s AND session_id=%s AND kind='CONSENT_RECORDED'",
+                (self.f.tenants[0], case.capture_session_id),
+            ).fetchone()[0]
+            self.assertEqual(event["capture_protocol_version"], "claims2car-12-v1")
+            self.assertEqual(event["capture_purpose"], "vehicle_condition_capture")
+            self.assertEqual(event["document_scope"], [])
+
+    def test_legacy_untyped_document_slot_is_rejected(self):
+        case = self.claim_cases.create(self.auth(), claim_id=str(uuid.uuid4()), request_id=str(uuid.uuid4()))
+        with tempfile.TemporaryDirectory() as root:
+            service = CaptureEvidenceService(self.store, OriginalByteStore(root), 'P'*43)
+            self.record_capture_consent(
+                service, self.owner_auth(), case.capture_session_id,
+                request_id=uuid.uuid4(), accepted=True, scope="capture_review",
+            )
+            self.assertEqual(
+                service.evidence_readiness(self.auth(), case.capture_session_id)["capture_protocol_version"],
+                "claims2car-12-v1",
+            )
+            raw = b"legacy-document-must-not-be-uploaded"
+            with self.assertRaisesRegex(CaptureSessionConflict, "UNTYPED_DOCUMENT_CAPTURE_NOT_AUTHORIZED"):
+                service.register_artifact(
+                    self.auth(), case.capture_session_id,
+                    request_id=uuid.uuid4(), artifact_id=uuid.uuid4(), slot="doc_ocr",
+                    payload_base64=base64.b64encode(raw).decode("ascii"),
+                    sha256_hex=hashlib.sha256(raw).hexdigest(),
+                )
 
     def test_persistent_claim_capture_completes_original_evidence_and_review_path(self):
         claim_id = str(uuid.uuid4())
