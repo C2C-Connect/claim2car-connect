@@ -141,6 +141,15 @@ class CaptureEvidenceService:
         if not consents:
             return None
         actor, latest = consents[-1]
+        legacy_keys = {"accepted", "owner_actor_id", "disclosure_version", "scope", "request_id"}
+        if (type(latest) is dict and set(latest) == legacy_keys
+                and type(latest.get("accepted")) is bool
+                and latest.get("owner_actor_id") == actor
+                and latest.get("disclosure_version") == DISCLOSURE_VERSION
+                and latest.get("scope") == "capture_review"):
+            # Legacy records remain auditable but are inactive until the owner
+            # re-consents to the exact protocol-bound contract.
+            return None
         required = {
             "accepted", "owner_actor_id", "disclosure_version", "scope", "request_id",
             "capture_protocol_version", "capture_purpose", "document_scope",
