@@ -61,7 +61,7 @@ CAPTURE_CONSENT_CONTRACTS = {
     "claims2car-12-v1": {
         "disclosure_version": DISCLOSURE_VERSION,
         "capture_purpose": "vehicle_condition_capture",
-        "document_scope": [],
+        "document_scope": ["legacy_doc_ocr"],
     },
     "claims2car-14-v1": {
         "disclosure_version": INCIDENT_DOCUMENT_DISCLOSURE_VERSION,
@@ -1146,8 +1146,6 @@ class CaptureEvidenceService:
             slots = frozenset(require_implemented_protocol(_session.capture_protocol_version).slots)
             if slot not in slots:
                 raise ValueError("INVALID_CAPTURE_SLOT")
-            if slot == "doc_ocr" and _session.capture_protocol_version == "claims2car-12-v1":
-                raise CaptureSessionConflict("UNTYPED_DOCUMENT_CAPTURE_NOT_AUTHORIZED")
             if self._capture_paused(history):
                 raise CaptureSessionConflict("CAPTURE_SESSION_PAUSED")
             consent = self._consent_state(history)
