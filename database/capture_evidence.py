@@ -56,6 +56,7 @@ class OriginalArtifactDeletionPending(OSError):
 DISCLOSURE_VERSION = "disclosure-v1"
 VEHICLE_DECODE_DISCLOSURE_VERSION = "vehicle-decode-disclosure-v1"
 INCIDENT_DOCUMENT_DISCLOSURE_VERSION = "incident-documents-v1"
+HISTORICAL_CAPTURE_DISCLOSURE_VERSION = "historical-capture-v1"
 CAPTURE_CONSENT_CONTRACTS = {
     "claims2car-12-v1": {
         "disclosure_version": DISCLOSURE_VERSION,
@@ -66,6 +67,17 @@ CAPTURE_CONSENT_CONTRACTS = {
         "disclosure_version": INCIDENT_DOCUMENT_DISCLOSURE_VERSION,
         "capture_purpose": "incident_evidence_capture",
         "document_scope": ["driver_license", "insurance_card", "vehicle_registration"],
+    },
+    # Historical compatibility only; not selectable for new Gavel claim cases.
+    "claims2car-16-v1": {
+        "disclosure_version": HISTORICAL_CAPTURE_DISCLOSURE_VERSION,
+        "capture_purpose": "historical_evidence_readback",
+        "document_scope": ["historical_combined_identity_documents"],
+    },
+    "claims2car-16-v2": {
+        "disclosure_version": HISTORICAL_CAPTURE_DISCLOSURE_VERSION,
+        "capture_purpose": "historical_evidence_readback",
+        "document_scope": [],
     },
 }
 
