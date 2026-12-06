@@ -182,6 +182,12 @@ class CaptureRouteTests(unittest.TestCase):
         self.assertEqual(by_version['claims2car-16-v2']['required_slots'][8],'08_front_left_structural')
         self.assertEqual(by_version['claims2car-16-v2']['required_slots'][13],'13_rear_cabin_restraints')
         self.assertEqual(by_version['claims2car-16-v2']['required_slots'][-1],'15_vehicle_identity_vin')
+        self.assertEqual(by_version['claims2car-14-v1']['status'],'defined-not-enabled')
+        self.assertFalse(by_version['claims2car-14-v1']['capture_enabled'])
+        self.assertFalse(by_version['claims2car-14-v1']['selectable_for_new_sessions'])
+        self.assertEqual(by_version['claims2car-14-v1']['required_slots'][:4],[
+            'vin_ocr','insurance_card','vehicle_registration','driver_license'])
+        self.assertEqual(len(by_version['claims2car-14-v1']['required_slots']),14)
         self.assertEqual(unauthorized.status_code,401)
 
     def test_claim_case_request_defaults_to_frozen_12_v1_and_rejects_historical_16_v1(self):
