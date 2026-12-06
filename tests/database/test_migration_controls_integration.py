@@ -81,6 +81,15 @@ class MigrationControlsIntegration(unittest.TestCase):
         self.assertEqual(plan[-1].name,'0039_public_vpic_and_vin_retention.sql')
         with patch.dict(os.environ,{'MIGRATION_DATABASE_URL':self.url}):
             self.assertEqual(run_migrations(),tuple(item.name for item in plan))
+            vpic_snapshot_function = self.admin_db.execute(
+                "SELECT pg_get_functiondef('faos.record_vehicle_decode_snapshot(uuid,uuid,text,uuid,text,text,timestamptz,text,text,text,jsonb,text,text)'::regprocedure)"
+            ).fetchone()[0]
+            self.assertIn('ACTIVE_CAPTURE_VEHICLE_IDENTITY_REQUIRED', vpic_snapshot_function)
+            self.assertNotIn('VEHICLE_DECODE_CONSENT_RECORDED', vpic_snapshot_function)
+            vin_sync_trigger = self.admin_db.execute(
+                "SELECT pg_get_triggerdef(oid) FROM pg_trigger WHERE tgrelid='faos.vehicle_identity_sources'::regclass AND tgname='vehicle_identity_source_vin_sync' AND NOT tgisinternal"
+            ).fetchone()
+            self.assertIsNotNone(vin_sync_trigger)
             root_constraint = self.conn.execute("SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid='faos.manifest_roots'::regclass AND conname='manifest_roots_shot_list_version_check'").fetchone()[0]
             self.assertIn('claims2car-16-v2',root_constraint)
             deletion_functions = [
