@@ -104,7 +104,7 @@
           <p>This capture session records vehicle condition evidence for a claim file.</p>
           <p>Participation is voluntary; you may pause or stop at any time without penalty.</p>
           <p>The session captures vehicle photographs and a VIN plate image. It does not decode your VIN, authenticate the vehicle, or make ownership claims.</p>
-          <p class="fine">Disclosure-v1 authorizes no document capture or document OCR. The legacy doc_ocr slot is blocked by the server. Insurance cards, vehicle registrations, and driver's licenses require the separate incident-documents-v1 disclosure and claims2car-14-v1 protocol, which are defined but not enabled. This is a controlled-test surface; do not use real participant data.</p>
+          <p class="fine">Disclosure-v1 is a controlled-test disclosure and does not define the typed insurance-card, vehicle-registration, or driver's-license collection now approved for a future protocol. The existing doc_ocr slot is legacy compatibility only; it is not the production document workflow. Do not use real participant documents until incident-documents-v1 and claims2car-14-v1 are fully implemented and enabled.</p>
           <p>Captured originals are stored at full resolution and may be shared with your insurance carrier, a repair shop, or a dealership as part of claim handling.</p>
           <p>No payment or compensation is offered or implied for participation in this capture session.</p>
           <p>By proceeding you affirmatively consent to the capture described above.</p>
