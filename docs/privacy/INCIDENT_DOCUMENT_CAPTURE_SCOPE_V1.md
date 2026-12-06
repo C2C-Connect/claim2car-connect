@@ -26,7 +26,7 @@ The owner has authorized the product to capture and OCR these three document cla
 ## Contract requirements
 
 - These categories must be separate, explicit scopes; the legacy catch-all `doc_ocr` permission is not sufficient.
-- Under frozen `claims2car-12-v1`, the active `disclosure-v1` contract has an empty document scope. The server rejects uploads to its legacy `doc_ocr` slot with `UNTYPED_DOCUMENT_CAPTURE_NOT_AUTHORIZED`; that slot is retained only for historical contract compatibility and must be recorded as a safety exception in new controlled-test evidence sets.
+- Under frozen `claims2car-12-v1`, the active `disclosure-v1` contract retains the frozen legacy `doc_ocr` slot as `legacy_doc_ocr` for compatibility only. It is not the new typed document workflow and must not be used for real participant documents or treated as authorization for OCR-derived processing. The new 14-slot protocol has separate document classes.
 - The new `claims2car-14-v1` contract binds `incident-documents-v1`, purpose `incident_evidence_capture`, and exactly `driver_license`, `insurance_card`, and `vehicle_registration`. This protocol is currently `defined-not-enabled`; session creation must continue to reject it until capture, OCR, review, withdrawal, and deletion are fully integrated.
 - A future protocol must assign a distinct slot to each document class. The frozen `claims2car-12-v1` slot map is immutable and must not be repurposed.
 - The server-side consent event must bind the exact disclosure version, capture protocol version, capture purpose, owner identity, and the exact accepted document-scope set.
