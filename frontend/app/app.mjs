@@ -26,7 +26,7 @@ async function loadCaptureProtocols(token){
   for(const protocol of registry.protocols){
     state.captureProtocolSlots[protocol.version]=protocol.required_slots.map(slot=>[slot,protocol.slot_descriptions?.[slot]||slot.replaceAll("_"," ")]);
     const option=document.createElement("option");option.value=protocol.version;option.disabled=!protocol.capture_enabled;
-    option.textContent=protocol.version+(protocol.capture_enabled?" · "+protocol.required_slots.length+" slots":" · historical only");select.append(option);
+    option.textContent=protocol.version+(protocol.capture_enabled?" · "+protocol.required_slots.length+" slots":protocol.status==="defined-not-enabled"?" · not enabled":" · historical only");select.append(option);
   }
   state.captureProtocolVersion=registry.default_protocol_version;select.value=registry.default_protocol_version;
 }
