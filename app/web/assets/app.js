@@ -127,13 +127,13 @@ async function loadCaptureProtocols() {
     const option = document.createElement("option");
     option.value = protocol.version;
     option.disabled = !protocol.capture_enabled;
-    option.textContent = protocol.version + (protocol.capture_enabled ? " · " + protocol.required_slots.length + " slots" : " · historical only");
+    option.textContent = protocol.version + (protocol.capture_enabled ? " · " + protocol.required_slots.length + " slots" : protocol.status === "defined-not-enabled" ? " · not enabled" : " · historical only");
     PROTOCOL_SLOTS[protocol.version] = protocol.required_slots.map(slot => [slot, protocol.slot_descriptions?.[slot] || slot.replaceAll("_", " ")]);
     select.append(option);
   }
   select.value = registry.default_protocol_version;
   SLOTS = PROTOCOL_SLOTS[registry.default_protocol_version] || [];
-  $("capture-protocol-help").textContent = "Frozen 12-v1 is the only protocol enabled for new Gavel sessions. Historical 16-v1 and 16-v2 sessions remain readable under their original immutable contracts.";
+  $("capture-protocol-help").textContent = "Frozen 12-v1 remains the active legacy protocol. The typed 14-v1 document protocol is defined but not enabled; historical 16-v1 and 16-v2 sessions remain readable under their original immutable contracts.";
 }
 function disconnect() {
   token = null; identity = null; activeSession = null; activeReadiness = null;
