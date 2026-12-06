@@ -512,12 +512,19 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
             "operator-token", self.session_id, request_id=UUID(int=33),
         )
         self.assertEqual(len(sealed["manifest_digest"]), 64)
+        seal_event = next(item for item in self.sessions.conn.appended if item[0] == "MANIFEST_SEALED")
+        consent_binding = seal_event[2]["consent_binding"]
+        self.assertEqual(consent_binding["consent_event_id"], "consent:" + str(UUID(int=30)))
+        self.assertEqual(consent_binding["capture_protocol_version"], "claims2car-12-v1")
+        self.assertEqual(consent_binding["document_scope"], [])
+        self.assertRegex(consent_binding["contract_sha256"], r"^[0-9a-f]{64}$")
         queue = self.service.list_review_queue("reviewer-token")
         self.assertEqual(queue[0]["session_id"], self.session_id)
         self.assertEqual(len(queue[0]["artifacts"]), len(CANONICAL_SLOTS) - 1)
         details = self.service.get_review_details("reviewer-token", self.session_id)
         self.assertEqual(details["session_id"], self.session_id)
         self.assertEqual(details["manifest_digest"], sealed["manifest_digest"])
+        self.assertEqual(details["consent_binding"], consent_binding)
         self.assertEqual(len(details["artifacts"]), len(CANONICAL_SLOTS) - 1)
         self.assertEqual(
             {item["slot"] for item in details["artifacts"]}, set(CANONICAL_SLOTS) - {"doc_ocr"}
