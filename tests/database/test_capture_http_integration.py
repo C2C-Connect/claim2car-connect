@@ -235,6 +235,24 @@ class CaptureHttpIntegration(unittest.TestCase):
                     Image.new("RGB", (64, 64), (128, 132, 136)).save(jpeg_buffer, format="JPEG")
                     valid_jpeg = jpeg_buffer.getvalue()
                     for index, slot in enumerate(CANONICAL_SLOTS):
+                        if slot == "doc_ocr":
+                            exception = client.post(
+                                f"/v1/capture-sessions/{session_id}/exceptions",
+                                headers=operator_headers,
+                                json={"request_id": str(uuid.uuid4()), "slot": slot,
+                                      "reason_code": "OTHER",
+                                      "explanation": "Disclosure-v1 authorizes no document capture or OCR."},
+                            )
+                            self.assertEqual(exception.status_code, 200, exception.text)
+                            resolved = client.post(
+                                f"/v1/capture-sessions/{session_id}/exceptions/resolve",
+                                headers=operator_headers,
+                                json={"request_id": str(uuid.uuid4()), "slot": slot,
+                                      "resolution_code": "NO_LONGER_APPLICABLE",
+                                      "explanation": "Typed document collection is deferred to incident-documents-v1."},
+                            )
+                            self.assertEqual(resolved.status_code, 200, resolved.text)
+                            continue
                         raw = valid_jpeg if index == 0 else ("synthetic-http-original:" + slot).encode("ascii")
                         artifact_id = str(uuid.uuid4())
                         if index == 0:
@@ -262,7 +280,7 @@ class CaptureHttpIntegration(unittest.TestCase):
                     quality = client.post(
                         f"/v1/capture-sessions/{session_id}/quality",
                         headers=operator_headers,
-                        json={"request_id": str(uuid.uuid4()), "results": {slot: True for slot in CANONICAL_SLOTS}},
+                        json={"request_id": str(uuid.uuid4()), "results": {slot: slot != "doc_ocr" for slot in CANONICAL_SLOTS}},
                     )
                     self.assertEqual(quality.status_code, 200, quality.text)
                     seal_request_id = str(uuid.uuid4())
@@ -420,7 +438,7 @@ with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
                     )
                     self.assertEqual(details.status_code, 200, details.text)
                     self.assertEqual(details.json()["manifest_digest"], manifest_digest)
-                    self.assertEqual(len(details.json()["artifacts"]), len(CANONICAL_SLOTS))
+                    self.assertEqual(len(details.json()["artifacts"]), len(CANONICAL_SLOTS) - 1)
                     self.assertEqual(details.json()["review"]["actor_id"], "claim-reviewer-0")
                     first_artifact_id, first_bytes = next(iter(originals.items()))
                     first_artifact_details = next(
