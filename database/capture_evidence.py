@@ -54,7 +54,6 @@ class OriginalArtifactDeletionPending(OSError):
         super().__init__(str(detail))
 
 DISCLOSURE_VERSION = "disclosure-v1"
-VEHICLE_DECODE_DISCLOSURE_VERSION = "vehicle-decode-disclosure-v1"
 
 
 class CaptureEvidenceService:
@@ -133,12 +132,20 @@ class CaptureEvidenceService:
         for index, (kind, _actor, payload, _event_id) in enumerate(history):
             if index <= consent_index or kind != "VEHICLE_RECORDED":
                 continue
+            legacy_shape = {"request_id", "vin_hmac_sha256", "disclosure_version", "recorded_by_role"}
+            current_shape = legacy_shape | {"vin", "vin_validation_status", "vin_provenance"}
             if (type(payload) is dict
-                    and set(payload) == {"request_id", "vin_hmac_sha256", "disclosure_version", "recorded_by_role"}
+                    and set(payload) in (legacy_shape, current_shape)
                     and payload["disclosure_version"] == DISCLOSURE_VERSION
                     and payload["recorded_by_role"] in ("operator", "supervisor")
                     and isinstance(payload["vin_hmac_sha256"], str)
-                    and re.fullmatch(r"[0-9a-f]{64}", payload["vin_hmac_sha256"])):
+                    and re.fullmatch(r"[0-9a-f]{64}", payload["vin_hmac_sha256"])
+                    and (set(payload) == legacy_shape or (
+                        isinstance(payload.get("vin"), str)
+                        and re.fullmatch(r"[A-HJ-NPR-Z0-9]{17}", payload["vin"])
+                        and payload.get("vin_validation_status") == "ISO_3779_VALIDATED"
+                        and payload.get("vin_provenance") == "OPERATOR_CAPTURE_ENTRY"
+                    ))):
                 return True
         return False
 
@@ -834,11 +841,12 @@ class CaptureEvidenceService:
         }
 
     def decode_vehicle_profile(self, authorization, session_id, *, request_id, vin, decoder):
-        """Decode only after separate owner opt-in; persist normalized provider data only.
+        """Decode public NHTSA manufacturer specifications for a validated incident VIN.
 
-        The keyed VIN digest is checked both before and after the network call.
-        Consent is re-read under the session lock before persistence so a
-        concurrent withdrawal cannot commit a newly returned profile.
+        Capture consent and the session-bound vehicle reference are required;
+        no separate owner consent is required for this public, non-PII lookup.
+        The capture consent and vehicle identity are rechecked after transport
+        so withdrawal or a changed vehicle cannot commit a stale profile.
         """
         from app.vehicle_intelligence.vpic import VpicDecodeError
 
@@ -853,9 +861,8 @@ class CaptureEvidenceService:
 
         def authorized_source(conn, actor, history):
             capture_consent = self._consent_state(history)
-            decode_consent = self._vehicle_decode_consent_state(history, capture_consent)
-            if capture_consent is None or decode_consent is None:
-                raise CaptureAuthorizationError("ACTIVE_VEHICLE_DECODE_CONSENT_REQUIRED")
+            if capture_consent is None:
+                raise CaptureAuthorizationError("ACTIVE_CAPTURE_OWNER_CONSENT_REQUIRED")
             row = conn.execute(
                 "SELECT vehicle_id FROM faos.vehicle_identity_sources "
                 "WHERE tenant_id=%s AND source_session_id=%s "
@@ -934,7 +941,9 @@ class CaptureEvidenceService:
                 "decode_status": profile_data["status"],
                 "response_sha256": profile_data.get("response_sha256"),
                 "decode_error_code": profile_data.get("decode_error_code"),
-                "disclosure_version": VEHICLE_DECODE_DISCLOSURE_VERSION,
+                "lookup_basis": "PUBLIC_MANUFACTURER_SPECIFICATIONS",
+                "vin_validation_status": "ISO_3779_VALIDATED",
+                "vin_provenance": "OPERATOR_CAPTURE_ENTRY",
             }
             outcome = conn.execute(
                 "SELECT faos.record_vehicle_decode_snapshot("
@@ -977,20 +986,37 @@ class CaptureEvidenceService:
             _session, history = self._history(conn, actor, session_id, creator_required=True)
             if self._consent_state(history) is None:
                 raise CaptureSessionConflict("ACTIVE_OWNER_CONSENT_REQUIRED")
-            payload = {"request_id": request_id, "vin_hmac_sha256": vin_digest,
-                       "disclosure_version": DISCLOSURE_VERSION, "recorded_by_role": actor.actor_role}
+            payload = {
+                "request_id": request_id,
+                "vin": vin,
+                "vin_hmac_sha256": vin_digest,
+                "vin_validation_status": "ISO_3779_VALIDATED",
+                "vin_provenance": "OPERATOR_CAPTURE_ENTRY",
+                "disclosure_version": DISCLOSURE_VERSION,
+                "recorded_by_role": actor.actor_role,
+            }
             if any(kind == "ARTIFACT_REGISTERED" for kind, *_ in history):
                 raise CaptureSessionConflict("VEHICLE_ORDER_VIOLATION")
             for kind, _event_actor, old, old_id in history:
                 if old_id == event_id:
                     if kind == "VEHICLE_RECORDED" and old == payload:
-                        return {"session_id": session_id, "vin_hmac_sha256": vin_digest, "replayed": True}
+                        return {
+                            "session_id": session_id, "vin": vin,
+                            "vin_validation_status": "ISO_3779_VALIDATED",
+                            "vin_provenance": "OPERATOR_CAPTURE_ENTRY",
+                            "vin_hmac_sha256": vin_digest, "replayed": True,
+                        }
                     raise CaptureSessionConflict("IDEMPOTENCY_CONFLICT")
             if any(kind == "VEHICLE_RECORDED" for kind, *_ in history):
                 raise CaptureSessionConflict("VEHICLE_REFERENCE_ALREADY_RECORDED")
             self._append(conn, actor, session_id, history, event_id=event_id,
-                         kind="VEHICLE_RECORDED", reason="keyed vehicle reference recorded", payload=payload)
-        return {"session_id": session_id, "vin_hmac_sha256": vin_digest, "replayed": False}
+                         kind="VEHICLE_RECORDED", reason="validated VIN and keyed vehicle reference recorded", payload=payload)
+        return {
+            "session_id": session_id, "vin": vin,
+            "vin_validation_status": "ISO_3779_VALIDATED",
+            "vin_provenance": "OPERATOR_CAPTURE_ENTRY",
+            "vin_hmac_sha256": vin_digest, "replayed": False,
+        }
 
     def register_artifact(self, authorization, session_id, *, request_id, artifact_id, slot,
                           payload_base64, sha256_hex, mime_type=None):
