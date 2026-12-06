@@ -161,14 +161,20 @@ class CaptureHttpIntegration(unittest.TestCase):
                     self.assertEqual(collision_vehicle.json()["source_consent_status"], "ACTIVE")
                     self.assertEqual(collision_vehicle.json()["vin"], "1HGCM82633A004352")
                     canonical_vehicle = self.db.f.seed.execute(
-                        "SELECT vin,vin_source,vin_validation_status FROM faos.vehicles WHERE tenant_id=%s AND vehicle_id=%s",
+                        "SELECT vin,vin_source,vin_validation_status,vin_checksum_status,vin_validation_scope,vin_provenance "
+                        "FROM faos.vehicles WHERE tenant_id=%s AND vehicle_id=%s",
                         (self.db.f.tenants[0], vehicle_id),
                     ).fetchone()
                     self.assertEqual(canonical_vehicle, (
-                        "1HGCM82633A004352", "CONSENTED_CAPTURE_SESSION", "CAPTURE_GATE_VALIDATED",
+                        "1HGCM82633A004352", "CONSENTED_CAPTURE_SESSION",
+                        "ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED", "PASS",
+                        "format-and-check-digit-only", "OPERATOR_CAPTURE_ENTRY",
                     ))
 
                     self.assertEqual(collision_vehicle.json()["vin_validation_status"], "ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED")
+                    self.assertEqual(collision_vehicle.json()["vin_checksum_status"], "PASS")
+                    self.assertEqual(collision_vehicle.json()["vin_validation_scope"], "format-and-check-digit-only")
+                    self.assertEqual(collision_vehicle.json()["vin_provenance"], "OPERATOR_CAPTURE_ENTRY")
                     self.assertNotIn("vin_hmac_sha256", collision_vehicle.json())
 
                     from app.vehicle_intelligence.vpic import VpicClient
