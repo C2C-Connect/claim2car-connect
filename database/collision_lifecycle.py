@@ -213,7 +213,8 @@ class CollisionLifecycleStore:
             row = conn.execute(
                 "SELECT l.collision_id,l.vehicle_id,l.relationship,l.linked_by,l.linked_at,"
                 "v.vin_source,v.vin_validation_status,l.source_session_id,l.source_event_id,"
-                "COALESCE(src.source_status,'REVOKED'),v.vin "
+                "COALESCE(src.source_status,'REVOKED'),v.vin,v.vin_checksum_status,"
+                "v.vin_validation_scope,v.vin_provenance "
                 "FROM faos.collision_vehicle_links l "
                 "JOIN faos.vehicles v ON v.tenant_id=l.tenant_id AND v.vehicle_id=l.vehicle_id "
                 "LEFT JOIN faos.vehicle_identity_sources src ON src.tenant_id=l.tenant_id "
@@ -230,7 +231,8 @@ class CollisionLifecycleStore:
                 "linked_at": row[4].isoformat(), "vin_source": row[5],
                 "vin_validation_status": row[6], "source_session_id": row[7],
                 "source_event_id": row[8], "source_consent_status": row[9],
-                "vin": row[10],
+                "vin": row[10], "vin_checksum_status": row[11],
+                "vin_validation_scope": row[12], "vin_provenance": row[13],
                 "created": outcome == "ACCEPTED",
             }
 
@@ -267,7 +269,8 @@ class CollisionLifecycleStore:
                 "SELECT l.collision_id,l.vehicle_id,l.relationship,l.linked_by,l.linked_at,"
                 "v.vin_source,v.vin_validation_status,"
                 "l.source_session_id,l.source_event_id,COALESCE(src.source_status,'REVOKED'),"
-                "profile.decode_status,profile.provider,profile.requested_at,profile.attributes_json,v.vin "
+                "profile.decode_status,profile.provider,profile.requested_at,profile.attributes_json,"
+                "v.vin,v.vin_checksum_status,v.vin_validation_scope,v.vin_provenance "
                 "FROM faos.collision_vehicle_links l "
                 "JOIN faos.collision_lifecycle_records r "
                 "ON r.tenant_id=l.tenant_id AND r.collision_id=l.collision_id "
@@ -301,7 +304,8 @@ class CollisionLifecycleStore:
                 "vehicle_profile_provider": row[11],
                 "vehicle_profile_decoded_at": row[12].isoformat() if row[12] else None,
                 "vehicle_profile": row[13], "vin": row[14],
-                "created": False,
+                "vin_checksum_status": row[15], "vin_validation_scope": row[16],
+                "vin_provenance": row[17], "created": False,
             } for row in rows]
 
     def list_review_claims(self, authorization, collision_id):
