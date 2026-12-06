@@ -590,7 +590,7 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         self.assertEqual(resolved["exception_event_id"], "capture-exception:" + str(UUID(int=799)))
         self.assertEqual(service.evidence_readiness("operator-token", self.session_id)["active_capture_exceptions"], [])
         service.record_quality("operator-token", self.session_id, request_id=UUID(int=902),
-                                    results={slot: True for slot in slots})
+                                    results={slot: slot != "doc_ocr" for slot in slots})
         sealed = service.seal_capture("operator-token", self.session_id, request_id=UUID(int=903))
         self.assertEqual(len(sealed["artifact_ids"]), 11)
         kinds = [item[0] for item in sessions.conn.appended]
