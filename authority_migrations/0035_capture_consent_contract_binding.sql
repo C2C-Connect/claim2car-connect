@@ -57,7 +57,7 @@ BEGIN
    ELSE false
   END;
  END IF;
- IF NOT capture_contract_valid THEN
+ IF capture_contract_valid IS DISTINCT FROM true THEN
   RAISE EXCEPTION 'ACTIVE_CAPTURE_OWNER_CONSENT_REQUIRED';
  END IF;
 
