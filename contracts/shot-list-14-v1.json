@@ -1,0 +1,36 @@
+{
+  "schema_version": "0.1",
+  "shot_list_version": "claims2car-14-v1",
+  "required_angles": [
+    "vin_ocr",
+    "insurance_card",
+    "vehicle_registration",
+    "driver_license",
+    "front",
+    "front_left",
+    "driver_side",
+    "rear_left",
+    "rear",
+    "rear_right",
+    "passenger_side",
+    "front_right",
+    "interior_front",
+    "undercarriage_engine"
+  ],
+  "descriptions": {
+    "vin_ocr": "Physical VIN evidence for vehicle identity review",
+    "insurance_card": "Insurance card or proof-of-insurance document",
+    "vehicle_registration": "Vehicle registration document",
+    "driver_license": "Driver license document",
+    "front": "Front exterior view",
+    "front_left": "Front-left exterior quarter view",
+    "driver_side": "Driver-side exterior profile",
+    "rear_left": "Rear-left exterior quarter view",
+    "rear": "Rear exterior view",
+    "rear_right": "Rear-right exterior quarter view",
+    "passenger_side": "Passenger-side exterior profile",
+    "front_right": "Front-right exterior quarter view",
+    "interior_front": "Front cabin and visible restraint indicators",
+    "undercarriage_engine": "Undercarriage or engine-bay evidence where safely accessible"
+  }
+}
