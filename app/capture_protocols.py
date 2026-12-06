@@ -28,7 +28,7 @@ CANONICAL_PROTOCOL_SLOTS = {
     INCIDENT_DOCUMENT_CAPTURE_PROTOCOL: (
         "vin_ocr", "insurance_card", "vehicle_registration", "driver_license",
         "front", "front_left", "driver_side", "rear_left", "rear", "rear_right",
-        "passenger_side", "front_right", "interior_front", "undercarriage_engine",
+        "passenger_side", "front_right", "interior_restraints", "instrument_cluster_odometer",
     ),
     FAOS_CAPTURE_PROTOCOL: (
         "00_front_exterior", "01_front_right_exterior", "02_right_side_exterior", "03_rear_right_exterior",
