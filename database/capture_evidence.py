@@ -274,7 +274,6 @@ class CaptureEvidenceService:
                       and payload.get("resolution_code") == "NO_LONGER_APPLICABLE"):
                     not_applicable_slots.add(payload.get("slot"))
             not_applicable_slots.difference_update(item["slot"] for item in exceptions)
-            not_applicable_slots.difference_update(latest_artifacts.keys())
             slots = tuple(protocol.slots)
             latest_artifacts = {}
             quality_results = {}
@@ -315,6 +314,7 @@ class CaptureEvidenceService:
                     sealed = True
                 elif kind == "REVIEW_RECORDED":
                     review_recorded = True
+            not_applicable_slots.difference_update(latest_artifacts.keys())
             return {
                 "session_id": session_id,
                 "capture_protocol_version": _session.capture_protocol_version,
