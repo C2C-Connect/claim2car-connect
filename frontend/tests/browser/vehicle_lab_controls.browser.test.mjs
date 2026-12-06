@@ -87,8 +87,6 @@ try {
   await page.locator("#record-capture-consent").click();
   await page.waitForFunction(() => document.querySelector("#record-capture-consent").disabled === true);
   await page.locator("#vin-entry").fill("1HGCM82633A004352");
-  await page.locator("#decode-consent").check();
-  await page.locator("#decode-owner-token").fill(ownerToken);
   await page.locator("#decode-vin").click();
   try { await page.waitForFunction(() => document.querySelector("#inspection-panel").hidden === false, {timeout:10000}); }
   catch(error){ throw new Error("Inspection panel did not activate. Backend status: "+await page.locator("#backend-status").textContent()+"; VIN status: "+await page.locator("#vin-message").textContent()+"; requests: "+JSON.stringify(requests)+"; page errors: "+JSON.stringify(errors)+"; console errors: "+JSON.stringify(consoleErrors)+"; failed requests: "+JSON.stringify(failedRequests)+"; "+error.message); }
