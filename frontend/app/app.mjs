@@ -5,7 +5,7 @@ import { buildDamageAssessmentRequest } from "./damage_report_builder.mjs";
 const API = "/api";
 const MAX_BYTES = 25 * 1024 * 1024;
 const DEFAULT_CAPTURE_PROTOCOL = "claims2car-12-v1";
-const state = { token:null, role:null, actorId:null, tenantId:null, claimId:null, sessionId:null, captureProtocolVersion:DEFAULT_CAPTURE_PROTOCOL, captureProtocolSlots:{}, consentRecorded:false, vehicleRecorded:false, sealed:false, qualityRecorded:false, capturePaused:false, qualityResults:{}, activeExceptions:[], artifacts:new Map(), previews:new Map(), slotRefs:new Map(), queueLastError:null, pendingQueueCount:0, queueStatusUnavailable:false, queueScopeVerified:false };
+const state = { token:null, role:null, actorId:null, tenantId:null, claimId:null, sessionId:null, captureProtocolVersion:DEFAULT_CAPTURE_PROTOCOL, captureProtocolSlots:{}, consentRecorded:false, vehicleRecorded:false, sealed:false, qualityRecorded:false, capturePaused:false, qualityResults:{}, activeExceptions:[], notApplicableSlots:[], artifacts:new Map(), previews:new Map(), slotRefs:new Map(), queueLastError:null, pendingQueueCount:0, queueStatusUnavailable:false, queueScopeVerified:false };
 
 let offlineEvidenceQueue = null;
 let offlineEvidenceQueueError = null;
@@ -228,16 +228,22 @@ function renderCaptureSlots(readiness=null){
   state.artifacts.clear();state.slotRefs=new Map();
   const knownArtifacts=readiness?.registered_artifacts||[];
   state.qualityResults=readiness?.quality_results||{};state.activeExceptions=readiness?.active_capture_exceptions||[];
+  state.notApplicableSlots=readiness?.not_applicable_slots||[];
   captureSlots().forEach(([slot,label])=>{
+    const legacyDocumentSlot=slot==="doc_ocr"&&state.captureProtocolVersion==="claims2car-12-v1";
+    const notApplicable=state.notApplicableSlots.includes(slot);
     const existing=knownArtifacts.find(item=>item.slot===slot);
     const localQueueRecords=offlineEvidenceQueue&&state.sessionId&&state.tenantId&&state.actorId?offlineEvidenceQueue.status(state.sessionId,{tenantId:state.tenantId,actorId:state.actorId}).then(s=>s.records.filter(r=>r.slot===slot&&!r.uploaded)):Promise.resolve([]);
     if(existing)state.artifacts.set(slot,{artifactId:existing.artifact_id,sha256:existing.sha256,byteLength:existing.byte_length,label});
     const card=document.createElement("div");card.className="slot-card";
     const heading=document.createElement("h4");heading.textContent=label;
     const input=document.createElement("input");input.type="file";input.accept="image/*";input.capture="environment";input.setAttribute("aria-label","Capture "+label);
-    input.disabled=state.qualityRecorded||state.sealed||state.capturePaused;
+    input.disabled=legacyDocumentSlot||notApplicable||state.qualityRecorded||state.sealed||state.capturePaused;
+    if(legacyDocumentSlot){input.hidden=true;}
     const meta=document.createElement("div");meta.className="slot-meta";
-    meta.textContent=existing?"Previously uploaded · "+existing.byte_length.toLocaleString()+" bytes · SHA-256 "+existing.sha256.slice(0,12)+"…":"Original image not uploaded";
+    meta.textContent=legacyDocumentSlot
+      ?(notApplicable?"Not collected · disclosure-v1 has no document scope":"Not authorized by disclosure-v1 · record a safety exception; do not capture")
+      :existing?"Previously uploaded · "+existing.byte_length.toLocaleString()+" bytes · SHA-256 "+existing.sha256.slice(0,12)+"…":"Original image not uploaded";
     void localQueueRecords.then(records=>{if(!existing&&records.length){meta.textContent="Saved locally · "+records[records.length-1].byteLength.toLocaleString()+" bytes · awaiting retry";meta.classList.add("pending");input.disabled=state.qualityRecorded||state.sealed||state.capturePaused;}});
     if(existing)meta.classList.add("done");
     const preview=document.createElement("canvas");preview.className="slot-preview";preview.setAttribute("aria-label","Safe local preview for "+label);preview.hidden=true;
@@ -265,8 +271,9 @@ function renderCaptureSlots(readiness=null){
     const name=document.createElement("span");name.textContent=label;
     const select=document.createElement("select");select.dataset.slot=slot;
     for(const [value,text] of [["","Not checked"],["usable","Usable"],["retake","Needs retake"]]){const option=document.createElement("option");option.value=value;option.textContent=text;select.append(option);}
-    if(Object.prototype.hasOwnProperty.call(state.qualityResults,slot))select.value=state.qualityResults[slot]?"usable":"retake";
-    select.disabled=state.qualityRecorded||state.sealed;
+    if(legacyDocumentSlot&&notApplicable)select.value="retake";
+    else if(Object.prototype.hasOwnProperty.call(state.qualityResults,slot))select.value=state.qualityResults[slot]?"usable":"retake";
+    select.disabled=legacyDocumentSlot||notApplicable||state.qualityRecorded||state.sealed;
     select.addEventListener("change",updateSealButton);row.append(name,select);quality.append(row);
   });
   byId("resume-capture").hidden=!state.capturePaused;
@@ -313,8 +320,9 @@ async function resolveException(slot,resolutionCode,explanation){
     await api("/v1/capture-sessions/"+state.sessionId+"/exceptions/resolve",state.token,{method:"POST",body:JSON.stringify({request_id:uuid(),slot,resolution_code:resolutionCode,explanation})});
     const readiness=await api("/v1/capture-sessions/"+state.sessionId+"/evidence-readiness",state.token);
     state.activeExceptions=readiness.active_capture_exceptions||[];
-    renderExceptionPanel();
-    message("exception-status",resolutionCode==="CAPTURED_AFTER_RETRY"?"Exception resolved with a registered retry capture.":"Exception closed; the required view remains outstanding and cannot be omitted from sealing.");
+    state.notApplicableSlots=readiness.not_applicable_slots||[];
+    renderCaptureSlots(readiness);
+    message("exception-status",resolutionCode==="CAPTURED_AFTER_RETRY"?"Exception resolved with a registered retry capture.":slot==="doc_ocr"?"Legacy document slot marked not applicable under disclosure-v1.":"Exception closed; the required view remains outstanding and cannot be omitted from sealing.");
   }catch(error){message("exception-status",error.message,true);}
 }
 function updateCaptureProgress(){
@@ -339,7 +347,8 @@ function updateCaptureProgress(){
 }
 function updateSealButton(){
   updateCaptureProgress();
-  const allUploaded=captureSlots().every(([slot])=>state.artifacts.has(slot));
+  const notApplicable=new Set(state.notApplicableSlots);
+  const allUploaded=captureSlots().every(([slot])=>state.artifacts.has(slot)||notApplicable.has(slot));
   const allChecked=state.qualityRecorded||Array.from(byId("quality-grid").querySelectorAll("select")).every((node)=>node.value!=="");
   const queueClear=state.pendingQueueCount===0&&!state.queueStatusUnavailable&&state.queueScopeVerified;
   byId("seal-case").disabled=!allUploaded||!allChecked||!queueClear||state.sealed||state.capturePaused;
