@@ -94,7 +94,10 @@ def resolve_capture_protocol(version=DEFAULT_CAPTURE_PROTOCOL):
 
 
 def require_implemented_protocol(version=DEFAULT_CAPTURE_PROTOCOL):
-    return resolve_capture_protocol(version)
+    protocol = resolve_capture_protocol(version)
+    if protocol.status != "implemented":
+        raise ValueError("CAPTURE_PROTOCOL_NOT_IMPLEMENTED")
+    return protocol
 
 
 def protocol_registry():
