@@ -73,6 +73,7 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
                 '0031_faos_v2_manifest_root_protocol.sql',
                 '0032_original_artifact_deletion_outbox.sql',
             '0037_damage_assessment_reports_and_derived_deletion.sql',
+            '0038_derived_report_event_kind_compatibility.sql',
                 '0033_damage_assessment_report_and_deletion.sql',
                 '0034_gavel_12_v1_default.sql',
             '0035_consent_withdrawal_queue_ack.sql',
@@ -171,6 +172,7 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
             '0035_consent_withdrawal_queue_ack.sql',
             '0036_consent_deletion_worker.sql',
             '0037_damage_assessment_reports_and_derived_deletion.sql',
+            '0038_derived_report_event_kind_compatibility.sql',
         ]
         selectors = (
             'test_migration_plan.MigrationPlanTests.test_order',
@@ -230,6 +232,7 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
                 '0031_faos_v2_manifest_root_protocol.sql',
                 '0032_original_artifact_deletion_outbox.sql',
             '0037_damage_assessment_reports_and_derived_deletion.sql',
+            '0038_derived_report_event_kind_compatibility.sql',
             ]))
 
     def test_rejects_unreviewed_migration_after_0038(self):
@@ -256,6 +259,7 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
                 '0035_consent_withdrawal_queue_ack.sql',
                 '0036_consent_deletion_worker.sql',
                 '0037_damage_assessment_reports_and_derived_deletion.sql',
+                '0038_derived_report_event_kind_compatibility.sql',
                 '0039_unreviewed.sql',
             ]))
 
