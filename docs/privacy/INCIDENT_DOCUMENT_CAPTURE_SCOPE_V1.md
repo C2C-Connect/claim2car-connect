@@ -33,6 +33,18 @@ The owner has authorized the product to capture and OCR these three document cla
 - OCR output is a proposed extraction. Preserve field-level provenance (source artifact, OCR engine/model and version, confidence, extraction time) and allow correction. Never overwrite original evidence.
 - Store only fields necessary for the incident purpose. Mask license and policy numbers in ordinary operator/reviewer views; reveal only to roles with a documented need. Never place raw document images, license numbers, policy numbers, or addresses in public verification records or public ledgers.
 
+## VIN decoding through NHTSA vPIC
+
+VIN capture and VIN decoding are distinct operations. The physical VIN image and/or manually entered VIN are incident evidence; decoding is an optional, separately consented lookup.
+
+- Provider: U.S. National Highway Traffic Safety Administration (NHTSA), Product Information Catalog and Vehicle Listing (vPIC).
+- API: `DecodeVinValuesExtended`, using the fixed official endpoint and bounded transport already implemented in `app/vehicle_intelligence/vpic.py`.
+- The current vehicle-decode disclosure is `vehicle-decode-disclosure-v1`; the owner must explicitly accept scope `nhtsa_vpic_decode` before the server calls vPIC. This permission remains separate from document capture and OCR consent.
+- Validate VIN locally before network access; reject malformed VINs and provider VIN mismatches. Preserve provider/API, request timestamp, per-attribute source field/status, and a digest of the VIN-redacted provider response. Do not retain raw VIN in the decoded profile or raw provider response.
+- Use returned make, model, model year, trim, series, body class, vehicle type, drive type, engine attributes, and other actually returned fields to pre-populate the incident vehicle profile. Missing values remain unavailable; never synthesize them.
+- vPIC output is manufacturer-reported descriptive data, not an independent physical inspection, proof of ownership, title/registration status, insurance coverage, vehicle history, condition, roadworthiness, or a calibrated physical mass measurement. Curb-weight fields remain descriptive and are not automatically physics inputs.
+- Keep the existing consent re-check before and after the provider request and clear active decoded profile attributes when decode consent is withdrawn.
+
 ## External record lookups are separate permissions
 
 Document capture and OCR consent do **not** themselves authorize a database query. Each external lookup must have its own provider integration, approved permissible-purpose determination, minimum field allowlist, request/response audit event, and failure/retention policy. A provider must confirm that Claim2Car is an eligible requester for the selected purpose and jurisdiction before production calls are enabled.
@@ -41,7 +53,7 @@ Initial provider posture:
 - Texas TxDMV motor-vehicle records: **not enabled** until Claim2Car's eligibility, permitted purpose, service agreement, and access method are confirmed.
 - Texas DPS driver records: **not enabled** until requestor eligibility and permitted-purpose access are confirmed.
 - Insurance carrier/policy verification: **not enabled** until a carrier, insurer-authorized aggregator, or other lawful provider contract and API credentials exist.
-- Public VIN decoding using NHTSA vPIC remains vehicle-specification lookup only; it does not verify registration, title, owner, insurance, or driver identity.
+- Texas TxDMV, Texas DPS, and insurer lookups remain separate and disabled pending provider eligibility, purpose, contracts, and credentials. NHTSA vPIC is the already-integrated public VIN/specification decoder described above; it does not verify registration, title, owner, insurance, or driver identity.
 
 ## Privacy and security controls
 
