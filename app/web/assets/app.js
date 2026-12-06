@@ -282,7 +282,7 @@ async function recordConsent() {
   try {
     const result = await api(`/api/v1/capture-sessions/${encodeURIComponent(id)}/consent`,{
       method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({request_id:uuid(),accepted:true,scope:"capture_review"})
+      body:JSON.stringify({request_id:uuid(),accepted:true,scope:"capture_review",disclosure_version:"disclosure-v1",capture_protocol_version:"claims2car-12-v1",capture_purpose:"vehicle_condition_capture",document_scope:[]})
     });
     message("owner-message",result.replayed ? "Consent record confirmed." : "Consent recorded for this case.");
     if(activeSession===id)try{await refreshEvidenceReadiness(id);}catch{}
@@ -295,7 +295,7 @@ async function withdrawCaptureConsent() {
   try {
     result = await api(`/api/v1/capture-sessions/${encodeURIComponent(id)}/consent`,{
       method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({request_id:uuid(),accepted:false,scope:"capture_review"})
+      body:JSON.stringify({request_id:uuid(),accepted:false,scope:"capture_review",disclosure_version:"disclosure-v1",capture_protocol_version:"claims2car-12-v1",capture_purpose:"vehicle_condition_capture",document_scope:[]})
     });
   } catch (error) {
     if (error.message === "ORIGINAL_ARTIFACT_DELETION_PENDING") {
