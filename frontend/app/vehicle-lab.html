@@ -59,9 +59,7 @@
       <p id="photo-status" class="fine-print">If barcode scanning is unavailable on this device, the photo can help you read the VIN; enter the characters below. Automatic photo OCR is not included in this prototype.</p>
       <label for="vin-entry">Vehicle Identification Number</label>
       <div class="vin-entry-row"><input id="vin-entry" maxlength="17" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="17-character VIN"><button id="decode-vin" class="button primary" type="button">Decode vehicle</button></div>
-      <label class="check-row lab-consent"><input id="decode-consent" type="checkbox"><span>I authorize Claim2Car's prototype to send this VIN to the U.S. National Highway Traffic Safety Administration (NHTSA) vPIC service for vehicle decoding. The lookup is performed by the authenticated Claim2Car service after separate owner authorization. The service stores a keyed VIN reference and normalized provider attributes, not the raw VIN or raw provider response.</span></label>
-      <label for="decode-owner-token">Owner token for separate NHTSA decode consent</label>
-      <input id="decode-owner-token" type="password" autocomplete="off" placeholder="Re-enter owner token to authorize VIN decoding">
+      <p class="fine-print">After VIN validation, Claim2Car queries the public NHTSA vPIC DecodeVinValuesExtended service for manufacturer-reported vehicle specifications such as year, make, model, and body class. This public lookup does not retrieve title, ownership, driver, insurance, or restricted DMV records. Returned attributes remain provider-reported and are not physical measurements.</p>
       <label id="checksum-override-row" class="check-row lab-consent" hidden><input id="checksum-override" type="checkbox"><span>The check digit does not match the North American rule. I have verified the VIN directly from the physical plate and confirm this vehicle may be from a market where that rule does not apply. Keep the result flagged for manual verification.</span></label>
       <div id="vin-message" class="inline-status" role="status" aria-live="polite"></div>
     </section>
