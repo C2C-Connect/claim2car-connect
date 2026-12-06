@@ -92,9 +92,10 @@ try {
   assert.equal(requests.filter(x=>x.path.endsWith("/vehicle-profile")&&x.method==="POST").length,0,"profile snapshot is not persisted before owner capture consent");
   await page.locator("#owner-capture-token").fill(ownerToken);
   await page.locator("#owner-capture-consent").check();
+  const persistedProfileRequest = page.waitForRequest(request => request.url().includes("/vehicle-profile") && request.method() === "POST");
   await page.locator("#record-capture-consent").click();
+  await persistedProfileRequest;
   await page.waitForFunction(() => document.querySelector("#record-capture-consent").disabled === true);
-  await page.waitForFunction(() => window.__c2cRequests?.some(x=>x.path.endsWith("/vehicle-profile")&&x.method==="POST") === true, {timeout:10000}).catch(async()=>{ throw new Error("Owner consent did not persist the VIN/profile. Requests: "+JSON.stringify(requests)); });
   assert.equal(await pause.isVisible(),true);
   assert.equal(await resume.isVisible(),false);
   assert.equal(requests.filter(x=>x.path.endsWith("/evidence-readiness")).length,4,"readiness refreshed after session, pause, resume, and profile");
