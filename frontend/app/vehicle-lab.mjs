@@ -369,16 +369,13 @@ async function decodeVin() {
     setMessage("This server-authoritative capture route requires a VIN that passes its check-digit validation. The manual override is not accepted for a persisted vehicle profile.", true);
     return;
   }
-  if (!$("decode-consent").checked) { setMessage("Explicit consent is required before sending the VIN to NHTSA vPIC.", true); return; }
   if (!state.captureToken || !state.sessionId || !state.captureConsentRecorded) {
     setMessage("Create an authenticated capture session and record owner capture consent before decoding or collecting evidence.", true); return;
   }
   if (state.vehicleRecorded && state.vin !== check.vin) { setMessage("This session is already bound to a different vehicle. Start a new capture session to change VIN.", true); return; }
   if (state.photos.size > 0) { setMessage("This session already contains uploaded evidence. Continue the current inspection; start a new session to restart it.", true); return; }
-  const ownerToken = $("decode-owner-token").value.trim();
-  if (!ownerToken) { setMessage("Re-enter the owner's token to record separate NHTSA vehicle-decoding consent.", true); return; }
   resetVehicleEvidence(); state.vin = check.vin; $("decode-vin").disabled = true;
-  setMessage("Recording keyed vehicle reference and separate owner decode consent…");
+  setMessage("Recording the validated VIN and retrieving public NHTSA manufacturer specifications…");
   try {
     if (!state.vehicleRecorded) {
       await captureApi("/v1/capture-sessions/" + state.sessionId + "/vehicle-reference", state.captureToken, {
@@ -386,11 +383,6 @@ async function decodeVin() {
       });
       state.vehicleRecorded = true;
     }
-    const disclosure = await captureApi("/v1/vehicle-decode-disclosure", state.captureToken);
-    await captureApi("/v1/capture-sessions/" + state.sessionId + "/vehicle-decode-consent", ownerToken, {
-      method:"POST", body:JSON.stringify({request_id:uuid(),accepted:true,scope:"nhtsa_vpic_decode",disclosure_version:disclosure.disclosure_version})
-    });
-    $("decode-owner-token").value = "";
     const profile = await captureApi("/v1/capture-sessions/" + state.sessionId + "/vehicle-profile", state.captureToken, {
       method:"POST", body:JSON.stringify({request_id:uuid(),vin:check.vin})
     });
@@ -413,7 +405,7 @@ async function decodeVin() {
     await refreshEvidenceReadiness();
   } catch (error) {
     state.profile = null; show("vehicle-panel",false); show("inspection-panel",false); show("report-panel",false);
-    setMessage("Server-authoritative vehicle decode unavailable: " + error.message + ". Verify consent and retry.", true);
+    setMessage("Server-authoritative vehicle decode unavailable: " + error.message + ". Verify the VIN and network connection, then retry.", true);
   } finally { $("decode-vin").disabled = false; }
 }
 $("decode-vin").addEventListener("click",decodeVin);
