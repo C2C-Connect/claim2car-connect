@@ -172,6 +172,31 @@ class CaptureEvidenceService:
         return (actor, latest) if latest["accepted"] is True else None
 
     @staticmethod
+    def _consent_binding(consent):
+        if consent is None:
+            raise CaptureSessionConflict("ACTIVE_OWNER_CONSENT_REQUIRED")
+        actor, payload = consent
+        event_id = "consent:" + payload["request_id"]
+        contract = {
+            "event_id": event_id,
+            "owner_actor_id": actor,
+            "scope": payload["scope"],
+            "disclosure_version": payload["disclosure_version"],
+            "capture_protocol_version": payload["capture_protocol_version"],
+            "capture_purpose": payload["capture_purpose"],
+            "document_scope": payload["document_scope"],
+        }
+        canonical = json.dumps(contract, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        return {
+            "consent_event_id": event_id,
+            "disclosure_version": payload["disclosure_version"],
+            "capture_protocol_version": payload["capture_protocol_version"],
+            "capture_purpose": payload["capture_purpose"],
+            "document_scope": payload["document_scope"],
+            "contract_sha256": hashlib.sha256(canonical.encode("utf-8")).hexdigest(),
+        }
+
+    @staticmethod
     def _has_valid_vehicle_reference(history, consent):
         if consent is None:
             return False
@@ -1296,8 +1321,10 @@ class CaptureEvidenceService:
                 raise CaptureSessionConflict("CAPTURE_SESSION_PAUSED")
             if self._active_capture_exceptions(history):
                 raise CaptureSessionConflict("UNRESOLVED_CAPTURE_EXCEPTIONS")
-            if self._consent_state(history) is None:
+            consent = self._consent_state(history)
+            if consent is None:
                 raise CaptureSessionConflict("ACTIVE_OWNER_CONSENT_REQUIRED")
+            consent_binding = self._consent_binding(consent)
             for kind, seal_actor, old, old_id in history:
                 if old_id == event_id:
                     if kind == "MANIFEST_SEALED" and type(old) is dict:
@@ -1314,6 +1341,7 @@ class CaptureEvidenceService:
                 "manifest_digest": manifest.digest(),
                 "shot_list_version": manifest.shot_list_version,
                 "artifact_ids": [entry.artifact_id for entry in manifest.entries],
+                "consent_binding": consent_binding,
             }
             self._append(conn, actor, session_id, history, event_id=event_id,
                          kind="MANIFEST_SEALED", reason="verified original-byte manifest sealed", payload=payload)
@@ -1554,6 +1582,7 @@ class CaptureEvidenceService:
                 "shot_list_version": manifest.shot_list_version,
                 "capture_protocol_version": session.capture_protocol_version,
                 "consent_recorded": True,
+                "consent_binding": last_capture_event[2].get("consent_binding"),
                 "review": review_details,
                 "next_report_revision": max((value for value in revisions if type(value) is int), default=0) + 1,
                 "artifacts": [
