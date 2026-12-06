@@ -159,5 +159,6 @@ def test_incident_document_protocol_is_defined_but_cannot_start_a_session_yet():
     assert protocol.slots[:4] == (
         "vin_ocr", "insurance_card", "vehicle_registration", "driver_license",
     )
+    assert protocol.slots[-2:] == ("interior_restraints", "instrument_cluster_odometer")
     with pytest.raises(ValueError, match="CAPTURE_PROTOCOL_NOT_IMPLEMENTED"):
         require_implemented_protocol(INCIDENT_DOCUMENT_CAPTURE_PROTOCOL)
