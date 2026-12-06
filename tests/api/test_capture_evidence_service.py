@@ -515,6 +515,8 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         self.assertEqual(len(sealed["manifest_digest"]), 64)
         self.assertEqual(sealed["vehicle_identity"]["vin"], "1HGCM82633A004352")
         self.assertEqual(sealed["vehicle_identity"]["vin_validation_status"], "ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED")
+        self.assertEqual(sealed["vehicle_identity"]["vin_checksum_status"], "PASS")
+        self.assertEqual(sealed["vehicle_identity"]["vin_validation_scope"], "format-and-check-digit-only")
         queue = self.service.list_review_queue("reviewer-token")
         self.assertEqual(queue[0]["session_id"], self.session_id)
         self.assertEqual(len(queue[0]["artifacts"]), len(CANONICAL_SLOTS))
@@ -524,6 +526,7 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         self.assertEqual(len(details["artifacts"]), len(CANONICAL_SLOTS))
         self.assertEqual(details["vehicle_identity"]["vin"], "1HGCM82633A004352")
         self.assertEqual(details["vehicle_identity"]["vin_provenance"], "OPERATOR_CAPTURE_ENTRY")
+        self.assertEqual(details["vehicle_identity"]["vin_checksum_status"], "PASS")
         self.assertEqual(
             {item["slot"] for item in details["artifacts"]}, set(CANONICAL_SLOTS)
         )
