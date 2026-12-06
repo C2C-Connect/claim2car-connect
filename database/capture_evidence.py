@@ -266,14 +266,6 @@ class CaptureEvidenceService:
             protocol = require_implemented_protocol(_session.capture_protocol_version)
             paused = self._capture_paused(history)
             exceptions = list(self._active_capture_exceptions(history).values())
-            not_applicable_slots = set()
-            for kind, _event_actor, payload, _event_id in history:
-                if kind in ("CAPTURE_EXCEPTION_RECORDED", "ARTIFACT_REGISTERED") and type(payload) is dict:
-                    not_applicable_slots.discard(payload.get("slot"))
-                elif (kind == "CAPTURE_EXCEPTION_RESOLVED" and type(payload) is dict
-                      and payload.get("resolution_code") == "NO_LONGER_APPLICABLE"):
-                    not_applicable_slots.add(payload.get("slot"))
-            not_applicable_slots.difference_update(item["slot"] for item in exceptions)
             slots = tuple(protocol.slots)
             latest_artifacts = {}
             quality_results = {}
@@ -314,7 +306,6 @@ class CaptureEvidenceService:
                     sealed = True
                 elif kind == "REVIEW_RECORDED":
                     review_recorded = True
-            not_applicable_slots.difference_update(latest_artifacts.keys())
             return {
                 "session_id": session_id,
                 "capture_protocol_version": _session.capture_protocol_version,
@@ -324,7 +315,6 @@ class CaptureEvidenceService:
                 "capture_allowed": consent is not None and vehicle_present and not paused,
                 "capture_paused": paused,
                 "active_capture_exceptions": exceptions,
-                "not_applicable_slots": sorted(slot for slot in not_applicable_slots if slot in slots),
                 "registered_artifacts": [latest_artifacts[slot] for slot in slots if slot in latest_artifacts],
                 "quality_recorded": quality_recorded,
                 "quality_results": quality_results,
