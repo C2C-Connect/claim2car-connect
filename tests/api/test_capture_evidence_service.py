@@ -193,7 +193,7 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         return service.record_consent(
             authorization, session_id,
             disclosure_version=contract["disclosure_version"],
-            capture_protocol_version=self.sessions.protocol_version,
+            capture_protocol_version=service.sessions.protocol_version,
             capture_purpose=contract["capture_purpose"],
             document_scope=contract["document_scope"],
             **kwargs,
