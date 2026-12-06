@@ -504,7 +504,7 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         consent_binding = seal_event[2]["consent_binding"]
         self.assertEqual(consent_binding["consent_event_id"], "consent:" + str(UUID(int=30)))
         self.assertEqual(consent_binding["capture_protocol_version"], "claims2car-12-v1")
-        self.assertEqual(consent_binding["document_scope"], [])
+        self.assertEqual(consent_binding["document_scope"], ["legacy_doc_ocr"])
         self.assertRegex(consent_binding["contract_sha256"], r"^[0-9a-f]{64}$")
         queue = self.service.list_review_queue("reviewer-token")
         self.assertEqual(queue[0]["session_id"], self.session_id)
