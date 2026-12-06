@@ -166,8 +166,14 @@ class CaptureEvidenceService:
     def _has_valid_vehicle_reference(history, consent):
         if consent is None:
             return False
-        consent_id = "consent:" + consent[1]["request_id"]
-        consent_index = next((i for i, item in enumerate(history) if item[3] == consent_id), -1)
+        # A legacy disclosure may be re-consented under the explicit protocol
+        # contract. Preserve the vehicle reference recorded after that original
+        # owner grant while requiring the latest consent projection to be active.
+        consent_index = next((
+            i for i, item in enumerate(history)
+            if item[0] == "CONSENT_RECORDED" and item[1] == consent[0]
+            and type(item[2]) is dict and item[2].get("accepted") is True
+        ), -1)
         for index, (kind, _actor, payload, _event_id) in enumerate(history):
             if index <= consent_index or kind != "VEHICLE_RECORDED":
                 continue
@@ -509,9 +515,23 @@ class CaptureEvidenceService:
             if not replayed:
                 consent_events = [(who, data) for kind, who, data, _ in history if kind == "CONSENT_RECORDED"]
                 if accepted:
-                    if consent_events:
+                    legacy_payload_keys = {
+                        "accepted", "owner_actor_id", "disclosure_version", "scope", "request_id",
+                    }
+                    legacy_events = bool(consent_events) and all(
+                        type(data) is dict and set(data) == legacy_payload_keys
+                        and data.get("disclosure_version") == DISCLOSURE_VERSION
+                        and data.get("scope") == "capture_review"
+                        for _who, data in consent_events
+                    )
+                    if consent_events and (
+                        not legacy_events or consent_events[0][1].get("owner_actor_id") != actor.actor_id
+                    ):
                         raise CaptureSessionConflict("CONSENT_ALREADY_RECORDED")
-                    if any(kind in ("VEHICLE_RECORDED", "ARTIFACT_REGISTERED", "QUALITY_RECORDED", "MANIFEST_SEALED", "REVIEW_RECORDED") for kind, *_ in history):
+                    if not legacy_events and any(
+                        kind in ("VEHICLE_RECORDED", "ARTIFACT_REGISTERED", "QUALITY_RECORDED", "MANIFEST_SEALED", "REVIEW_RECORDED")
+                        for kind, *_ in history
+                    ):
                         raise CaptureSessionConflict("CONSENT_ORDER_VIOLATION")
                 elif consent_events:
                     # A withdrawal may need to be retried after the journal commit if
