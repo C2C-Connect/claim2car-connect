@@ -53,7 +53,7 @@ def validate_protocol_version(version):
     return version
 
 
-def _load(path, version, expected_count, required_keys):
+def _load(path, version, expected_count, required_keys, status="implemented"):
     contract = json.loads(path.read_text(encoding="utf-8"))
     slots = contract.get("required_angles") if isinstance(contract, dict) else None
     if (
@@ -75,7 +75,7 @@ def _load(path, version, expected_count, required_keys):
         or any(not isinstance(label, str) or not label.strip() for label in descriptions.values())
     ):
         raise ValueError("INVALID_CAPTURE_PROTOCOL_DESCRIPTIONS")
-    return CaptureProtocol(version, "implemented", tuple(slots), descriptions)
+    return CaptureProtocol(version, status, tuple(slots), descriptions)
 
 
 def resolve_capture_protocol(version=DEFAULT_CAPTURE_PROTOCOL):
@@ -85,7 +85,7 @@ def resolve_capture_protocol(version=DEFAULT_CAPTURE_PROTOCOL):
                      {"schema_version", "shot_list_version", "required_angles", "descriptions"})
     if version == INCIDENT_DOCUMENT_CAPTURE_PROTOCOL:
         return _load(ROOT / "contracts" / "shot-list-14-v1.json", version, 14,
-                     {"schema_version", "shot_list_version", "required_angles", "descriptions"})
+                     {"schema_version", "shot_list_version", "required_angles", "descriptions"}, status="defined-not-enabled")
     if version == FAOS_CAPTURE_PROTOCOL:
         return _load(ROOT / "contracts" / "shot-list-16-v2.json", version, 16,
                      {"schema_version", "shot_list_version", "required_angles", "descriptions"})
