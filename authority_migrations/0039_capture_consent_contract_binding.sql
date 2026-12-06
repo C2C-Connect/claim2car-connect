@@ -45,7 +45,7 @@ BEGIN
     AND capture_payload->>'accepted'='true'
     AND capture_payload->>'scope'='capture_review'
     AND capture_payload->>'owner_actor_id'=capture_actor
-    AND capture_event_id='consent:'||(capture_payload->>'request_id')
+    AND capture_event_id IS NOT DISTINCT FROM ('consent:' || (capture_payload->>'request_id'))
     AND capture_payload->>'capture_protocol_version'=session_protocol THEN
   capture_contract_valid := CASE session_protocol
    WHEN 'claims2car-12-v1' THEN
