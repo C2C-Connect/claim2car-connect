@@ -181,7 +181,7 @@ class CaptureEvidenceService:
         # This keeps reviewer context resolvable after review, report creation,
         # exception handling, and consented incident/vehicle sidecars.
         sidecar = {
-            "VEHICLE_PROFILE_DECODED",
+            "VEHICLE_DECODE_CONSENT_RECORDED", "VEHICLE_PROFILE_DECODED",
             "REVIEW_RECORDED", "DAMAGE_ASSESSMENT_REPORT_GENERATED",
             "CAPTURE_EXCEPTION_RECORDED", "CAPTURE_EXCEPTION_RESOLVED",
             "CAPTURE_SESSION_PAUSED", "CAPTURE_SESSION_RESUMED",
