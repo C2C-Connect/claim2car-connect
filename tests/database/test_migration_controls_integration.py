@@ -89,6 +89,12 @@ class MigrationControlsIntegration(unittest.TestCase):
             self.assertIn('incident-documents-v1', vpic_snapshot_function)
             self.assertIn('capture_protocol_version', vpic_snapshot_function)
             self.assertIn('document_scope', vpic_snapshot_function)
+            manifest_root_function = self.admin_db.execute(
+                "SELECT pg_get_functiondef('faos.register_manifest_root_from_capture(uuid,text,text,text,text,text,uuid)'::regprocedure)"
+            ).fetchone()[0]
+            self.assertIn('consent_binding', manifest_root_function)
+            self.assertIn('claims2car-14-v1', manifest_root_function)
+            self.assertIn('ROOT_CAPTURE_CONSENT_NOT_ACTIVE', manifest_root_function)
             deletion_functions = [
                 "enqueue_derived_artifact_deletions",
                 "pending_derived_artifact_deletions",
