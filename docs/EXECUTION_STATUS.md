@@ -86,7 +86,7 @@ Read the [Tangible Execution Charter](TANGIBLE_EXECUTION_CHARTER_2026-12-02.md),
 - A separate `claims2car-14-v1` contract is defined with individual VIN/document/exterior/restraint/odometer slots. It is `defined-not-enabled`; session creation rejects it until capture, OCR, review, withdrawal, and deletion are implemented.
 - `incident-documents-v1` is a draft disclosure, not yet participant-approved or enabled.
 - Consent API now requires disclosure version, server-matched session protocol, capture purpose, and exact document-scope list. The server persists canonical values in the append-only consent event and returns a contract receipt.
-- Frozen `claims2car-12-v1` has no document scope under `disclosure-v1`; its ambiguous `doc_ocr` upload is rejected and controlled-test acceptance flows record a safety exception instead.
+- Frozen `claims2car-12-v1` retains its legacy `doc_ocr` slot as `legacy_doc_ocr` for compatibility and controlled tests. It does not implement the new typed insurance/registration/license OCR workflow.
 - NHTSA vPIC VIN decoding remains a separate owner opt-in. Migration `0035_capture_consent_contract_binding.sql` independently verifies the capture consent protocol/purpose/document scope before a decoded vehicle profile can be persisted.
 - Root, legacy, vehicle-lab, synthetic staging, API, PostgreSQL, and deletion-worker clients/tests are being aligned to the new request contract.
 - Latest branch CI is pending; no pass, merge, deployment, persistent staging qualification, iPad qualification, or M1 acceptance is claimed.
