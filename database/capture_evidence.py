@@ -164,6 +164,8 @@ class CaptureEvidenceService:
             if (isinstance(payload.get("vin"), str)
                     and re.fullmatch(r"[A-HJ-NPR-Z0-9]{17}", payload["vin"])
                     and payload.get("vin_validation_status") == "ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED"
+                    and payload.get("vin_checksum_status") == "PASS"
+                    and payload.get("vin_validation_scope") == "format-and-check-digit-only"
                     and payload.get("vin_provenance") == "OPERATOR_CAPTURE_ENTRY"
                     and isinstance(payload.get("vin_hmac_sha256"), str)
                     and re.fullmatch(r"[0-9a-f]{64}", payload["vin_hmac_sha256"])):
@@ -993,6 +995,8 @@ class CaptureEvidenceService:
         return {
             "session_id": session_id, "vin": vin,
             "vin_validation_status": "ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED",
+            "vin_checksum_status": "PASS",
+            "vin_validation_scope": "format-and-check-digit-only",
             "vin_provenance": "OPERATOR_CAPTURE_ENTRY",
             "vin_hmac_sha256": vin_digest, "replayed": False,
         }
