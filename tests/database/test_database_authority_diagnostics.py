@@ -33,6 +33,7 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
             '0036_consent_deletion_worker.sql',
             '0037_damage_assessment_reports_and_derived_deletion.sql',
             '0038_derived_report_event_kind_compatibility.sql',
+            '0039_capture_consent_contract_binding.sql',
         ]))
 
     def test_requires_event_contract_parity_migration(self):
@@ -74,6 +75,7 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
                 '0032_original_artifact_deletion_outbox.sql',
             '0037_damage_assessment_reports_and_derived_deletion.sql',
             '0038_derived_report_event_kind_compatibility.sql',
+            '0039_capture_consent_contract_binding.sql',
                 '0033_damage_assessment_report_and_deletion.sql',
                 '0034_gavel_12_v1_default.sql',
             '0035_consent_withdrawal_queue_ack.sql',
@@ -173,6 +175,7 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
             '0036_consent_deletion_worker.sql',
             '0037_damage_assessment_reports_and_derived_deletion.sql',
             '0038_derived_report_event_kind_compatibility.sql',
+            '0039_capture_consent_contract_binding.sql',
         ]
         selectors = (
             'test_migration_plan.MigrationPlanTests.test_order',
@@ -233,10 +236,11 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
                 '0032_original_artifact_deletion_outbox.sql',
             '0037_damage_assessment_reports_and_derived_deletion.sql',
             '0038_derived_report_event_kind_compatibility.sql',
+            '0039_capture_consent_contract_binding.sql',
             ]))
 
-    def test_rejects_unreviewed_migration_after_0038(self):
-        with self.assertRaisesRegex(AssertionError, 'UNEXPECTED_AUTHORITY_MIGRATION_AFTER_0038'):
+    def test_rejects_unreviewed_migration_after_0039(self):
+        with self.assertRaisesRegex(AssertionError, 'UNEXPECTED_AUTHORITY_MIGRATION_AFTER_0039'):
             validate_authority_migration_inventory(self.inventory([
                 '0017_event_contract_parity.sql',
                 '0018_capture_protocol_session_binding.sql',
@@ -260,7 +264,8 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
                 '0036_consent_deletion_worker.sql',
                 '0037_damage_assessment_reports_and_derived_deletion.sql',
                 '0038_derived_report_event_kind_compatibility.sql',
-                '0039_unreviewed.sql',
+            '0039_capture_consent_contract_binding.sql',
+                '0040_unreviewed.sql',
             ]))
 
 
