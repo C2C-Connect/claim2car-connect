@@ -1216,6 +1216,11 @@ class CaptureEvidenceService:
             vehicle_identity = self._vehicle_identity(history, self._consent_state(history))
             if vehicle_identity is None:
                 raise CaptureSessionConflict("VALIDATED_VEHICLE_IDENTITY_REQUIRED_FOR_SEAL")
+            vehicle_profile_event = next((
+                item for item in reversed(history)
+                if item[0] == "VEHICLE_PROFILE_DECODED" and type(item[2]) is dict
+            ), None)
+            vehicle_profile = vehicle_profile_event[2] if vehicle_profile_event else None
             payload = {
                 "schema_version": "0.1",
                 "request_id": request_id,
@@ -1223,6 +1228,7 @@ class CaptureEvidenceService:
                 "shot_list_version": manifest.shot_list_version,
                 "artifact_ids": [entry.artifact_id for entry in manifest.entries],
                 "vehicle_identity": vehicle_identity,
+                "vehicle_profile": vehicle_profile,
             }
             self._append(conn, actor, session_id, history, event_id=event_id,
                          kind="MANIFEST_SEALED", reason="verified original-byte manifest sealed", payload=payload)
@@ -1453,6 +1459,11 @@ class CaptureEvidenceService:
                     ),
                 }
             vehicle_identity = self._vehicle_identity(history, self._consent_state(history))
+            vehicle_profile_event = next((
+                item for item in reversed(history)
+                if item[0] == "VEHICLE_PROFILE_DECODED" and type(item[2]) is dict
+            ), None)
+            vehicle_profile = vehicle_profile_event[2] if vehicle_profile_event else None
             revisions = [
                 item[2].get("report_revision", 0) for item in history
                 if item[0] == "DAMAGE_ASSESSMENT_REPORT_GENERATED" and type(item[2]) is dict
@@ -1465,6 +1476,7 @@ class CaptureEvidenceService:
                 "capture_protocol_version": session.capture_protocol_version,
                 "consent_recorded": True,
                 "vehicle_identity": vehicle_identity,
+                "vehicle_profile": vehicle_profile,
                 "review": review_details,
                 "next_report_revision": max((value for value in revisions if type(value) is int), default=0) + 1,
                 "artifacts": [
