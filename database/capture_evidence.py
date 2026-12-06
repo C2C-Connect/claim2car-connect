@@ -55,6 +55,19 @@ class OriginalArtifactDeletionPending(OSError):
 
 DISCLOSURE_VERSION = "disclosure-v1"
 VEHICLE_DECODE_DISCLOSURE_VERSION = "vehicle-decode-disclosure-v1"
+INCIDENT_DOCUMENT_DISCLOSURE_VERSION = "incident-documents-v1"
+CAPTURE_CONSENT_CONTRACTS = {
+    "claims2car-12-v1": {
+        "disclosure_version": DISCLOSURE_VERSION,
+        "capture_purpose": "vehicle_condition_capture",
+        "document_scope": ["legacy_doc_ocr"],
+    },
+    "claims2car-14-v1": {
+        "disclosure_version": INCIDENT_DOCUMENT_DISCLOSURE_VERSION,
+        "capture_purpose": "incident_evidence_capture",
+        "document_scope": ["driver_license", "insurance_card", "vehicle_registration"],
+    },
+}
 
 
 class CaptureEvidenceService:
@@ -116,11 +129,24 @@ class CaptureEvidenceService:
         if not consents:
             return None
         actor, latest = consents[-1]
-        if type(latest) is not dict or set(latest) != {
-            "accepted", "owner_actor_id", "disclosure_version", "scope", "request_id"
-        } or type(latest.get("accepted")) is not bool or latest.get("owner_actor_id") != actor:
+        required = {
+            "accepted", "owner_actor_id", "disclosure_version", "scope", "request_id",
+            "capture_protocol_version", "capture_purpose", "document_scope",
+        }
+        if (type(latest) is not dict or set(latest) != required
+                or type(latest.get("accepted")) is not bool
+                or latest.get("owner_actor_id") != actor
+                or latest.get("scope") != "capture_review"
+                or not isinstance(latest.get("capture_protocol_version"), str)
+                or not isinstance(latest.get("capture_purpose"), str)
+                or type(latest.get("document_scope")) is not list
+                or any(not isinstance(item, str) for item in latest["document_scope"])):
             raise CaptureSessionConflict("UNSUPPORTED_CONSENT_HISTORY")
-        if latest["disclosure_version"] != DISCLOSURE_VERSION or latest["scope"] != "capture_review":
+        contract = CAPTURE_CONSENT_CONTRACTS.get(latest["capture_protocol_version"])
+        if (contract is None
+                or latest["disclosure_version"] != contract["disclosure_version"]
+                or latest["capture_purpose"] != contract["capture_purpose"]
+                or latest["document_scope"] != contract["document_scope"]):
             raise CaptureSessionConflict("UNSUPPORTED_CONSENT_HISTORY")
         return (actor, latest) if latest["accepted"] is True else None
 
@@ -422,7 +448,9 @@ class CaptureEvidenceService:
                          kind=kind, reason="capture session " + ("paused" if pause else "resumed"), payload=payload)
         return {"session_id": session_id, "paused": pause, "replayed": False}
 
-    def record_consent(self, authorization, session_id, *, request_id, accepted, scope):
+    def record_consent(self, authorization, session_id, *, request_id, accepted, scope,
+                       disclosure_version=None, capture_protocol_version=None,
+                       capture_purpose=None, document_scope=None):
         session_id = self._session_id(session_id)
         request_id = self._request_id(request_id)
         if type(accepted) is not bool or scope != "capture_review":
@@ -431,6 +459,16 @@ class CaptureEvidenceService:
             if actor.actor_role != "owner":
                 raise CaptureAuthorizationError("OWNER_IDENTITY_REQUIRED")
             _session, history = self._history(conn, actor, session_id, creator_required=False)
+            contract = CAPTURE_CONSENT_CONTRACTS.get(_session.capture_protocol_version)
+            if contract is None:
+                raise CaptureSessionConflict("UNSUPPORTED_CAPTURE_CONSENT_PROTOCOL")
+            # Client-echoed values are checked against the session-bound contract;
+            # persisted values always come from this server-owned contract.
+            if (disclosure_version != contract["disclosure_version"]
+                    or capture_protocol_version != _session.capture_protocol_version
+                    or capture_purpose != contract["capture_purpose"]
+                    or document_scope != contract["document_scope"]):
+                raise CaptureSessionConflict("CONSENT_CONTRACT_MISMATCH")
             if _session.scope == "persistent-claim-case":
                 binding = conn.execute(
                     "SELECT faos.bind_claim_case_owner(%s::uuid,%s::text,%s::text)",
@@ -445,6 +483,9 @@ class CaptureEvidenceService:
                 "disclosure_version": DISCLOSURE_VERSION,
                 "scope": scope,
                 "request_id": request_id,
+                "capture_protocol_version": _session.capture_protocol_version,
+                "capture_purpose": contract["capture_purpose"],
+                "document_scope": contract["document_scope"],
             }
             replayed = False
             for kind, _event_actor, old, old_id in history:
