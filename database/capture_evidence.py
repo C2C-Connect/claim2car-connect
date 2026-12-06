@@ -801,6 +801,42 @@ class CaptureEvidenceService:
             ) from None
         return deleted, pending
 
+    def preview_vehicle_profile(self, authorization, *, vin, decoder):
+        """Decode public manufacturer specifications before owner incident consent.
+
+        This is a non-persisting lookup. The operator must be authenticated,
+        the VIN must pass strict validation, and the returned attributes remain
+        provider-reported. The VIN/profile are persisted to the incident only
+        after the owner accepts the ordinary capture disclosure.
+        """
+        from app.vehicle_intelligence.vpic import VpicDecodeError
+
+        if not isinstance(vin, str) or not vin.isascii():
+            raise ValueError("INVALID_VIN")
+        validity = validate_vin(vin)
+        if not validity.ok or validity.normalization_changed or validity.vin != vin:
+            raise ValueError("VIN_VALIDATION_FAILED")
+        with self.sessions._authorized(authorization) as (_conn, actor):
+            if actor.actor_role not in ("operator", "supervisor"):
+                raise CaptureAuthorizationError("OPERATOR_IDENTITY_REQUIRED")
+        try:
+            profile = decoder.decode(vin)
+            result = profile.to_dict()
+        except VpicDecodeError as error:
+            result = {
+                "status": "ERROR", "provider": "NHTSA_VPIC",
+                "provider_api": "DecodeVinValuesExtended",
+                "requested_at": datetime.now(timezone.utc).isoformat(),
+                "response_sha256": None, "decode_error_code": error.code,
+                "attributes": {}, "physics_input_eligibility": "NOT_ESTABLISHED",
+            }
+        return {
+            **result,
+            "vin_validation_status": "ISO_3779_VALIDATED",
+            "vin_provenance": "OPERATOR_CAPTURE_ENTRY",
+            "persisted_to_incident": False,
+        }
+
     def decode_vehicle_profile(self, authorization, session_id, *, request_id, vin, decoder):
         """Decode public NHTSA manufacturer specifications for a validated incident VIN.
 
