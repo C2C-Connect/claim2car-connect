@@ -66,7 +66,9 @@ BEGIN
   resolved_vin:=source_payload->>'vin';
   IF resolved_vin IS NOT NULL THEN
    IF resolved_vin !~ '^[A-HJ-NPR-Z0-9]{17}$'
-      OR source_payload->>'vin_validation_status' IS DISTINCT FROM 'ISO_3779_VALIDATED'
+      OR source_payload->>'vin_validation_status' IS DISTINCT FROM 'ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED'
+      OR source_payload->>'vin_checksum_status' IS DISTINCT FROM 'PASS'
+      OR source_payload->>'vin_validation_scope' IS DISTINCT FROM 'format-and-check-digit-only'
       OR source_payload->>'vin_provenance' IS DISTINCT FROM 'OPERATOR_CAPTURE_ENTRY' THEN
     RAISE EXCEPTION 'CAPTURE_VIN_PROVENANCE_INVALID';
    END IF;
