@@ -84,14 +84,17 @@ try {
   assert.match(await page.locator("#capture-paused-status").textContent(),/Capture active/);
   assert.equal(requests.filter(x=>x.path.endsWith("/pause")&&x.method==="POST").length,1);
   assert.equal(requests.filter(x=>x.path.endsWith("/resume")&&x.method==="POST").length,1);
+  await page.locator("#vin-entry").fill("1HGCM82633A004352");
+  await page.locator("#decode-vin").click();
+  try { await page.waitForFunction(() => document.querySelector("#inspection-panel").hidden === false, {timeout:10000}); }
+  catch(error){ throw new Error("Public NHTSA preview did not activate before owner consent. Backend status: "+await page.locator("#backend-status").textContent()+"; VIN status: "+await page.locator("#vin-message").textContent()+"; requests: "+JSON.stringify(requests)+"; page errors: "+JSON.stringify(errors)+"; console errors: "+JSON.stringify(consoleErrors)+"; failed requests: "+JSON.stringify(failedRequests)+"; "+error.message); }
+  assert.equal(requests.filter(x=>x.path.endsWith("/vehicle-reference")&&x.method==="POST").length,0,"VIN preview is not persisted before owner capture consent");
+  assert.equal(requests.filter(x=>x.path.endsWith("/vehicle-profile")&&x.method==="POST").length,0,"profile snapshot is not persisted before owner capture consent");
   await page.locator("#owner-capture-token").fill(ownerToken);
   await page.locator("#owner-capture-consent").check();
   await page.locator("#record-capture-consent").click();
   await page.waitForFunction(() => document.querySelector("#record-capture-consent").disabled === true);
-  await page.locator("#vin-entry").fill("1HGCM82633A004352");
-  await page.locator("#decode-vin").click();
-  try { await page.waitForFunction(() => document.querySelector("#inspection-panel").hidden === false, {timeout:10000}); }
-  catch(error){ throw new Error("Inspection panel did not activate. Backend status: "+await page.locator("#backend-status").textContent()+"; VIN status: "+await page.locator("#vin-message").textContent()+"; requests: "+JSON.stringify(requests)+"; page errors: "+JSON.stringify(errors)+"; console errors: "+JSON.stringify(consoleErrors)+"; failed requests: "+JSON.stringify(failedRequests)+"; "+error.message); }
+  await page.waitForFunction(() => window.__c2cRequests?.some(x=>x.path.endsWith("/vehicle-profile")&&x.method==="POST") === true, {timeout:10000}).catch(async()=>{ throw new Error("Owner consent did not persist the VIN/profile. Requests: "+JSON.stringify(requests)); });
   assert.equal(await pause.isVisible(),true);
   assert.equal(await resume.isVisible(),false);
   assert.equal(requests.filter(x=>x.path.endsWith("/evidence-readiness")).length,4,"readiness refreshed after session, pause, resume, and profile");
