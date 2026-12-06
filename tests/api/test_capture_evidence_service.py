@@ -476,6 +476,28 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         self.assertIn("CONSENT_ARTIFACT_DELETION_ATTEMPT_RECORDED", deletion_events)
         self.assertIn("CONSENT_ARTIFACT_DELETION_RETRY_SCHEDULED", deletion_events)
 
+    def test_legacy_consent_is_inactive_until_owner_rebinds_exact_contract(self):
+        legacy_request = str(UUID(int=28))
+        self.sessions.conn.appended.append((
+            "CONSENT_RECORDED", "owner",
+            {
+                "accepted": True, "owner_actor_id": "owner",
+                "disclosure_version": "disclosure-v1", "scope": "capture_review",
+                "request_id": legacy_request,
+            },
+            "consent:" + legacy_request,
+        ))
+        self.assertIsNone(self.service._consent_state(self.sessions.conn.appended))
+        rebound = self.record_capture_consent(
+            "owner-token", request_id=UUID(int=29), accepted=True, scope="capture_review",
+        )
+        self.assertTrue(rebound["accepted"])
+        self.assertEqual(rebound["capture_protocol_version"], "claims2car-12-v1")
+        self.assertEqual(
+            self.service._consent_state(self.sessions.conn.appended)[1]["request_id"],
+            str(UUID(int=29)),
+        )
+
     def test_quality_is_advisory_then_integrity_seal_and_human_review(self):
         self.record_capture_consent(
             "owner-token", self.session_id, request_id=UUID(int=30),
