@@ -135,6 +135,14 @@ class CaptureHttpIntegration(unittest.TestCase):
                     self.assertEqual(collision_vehicle.json()["vin_source"], "CONSENTED_CAPTURE_SESSION")
                     self.assertEqual(collision_vehicle.json()["source_consent_status"], "ACTIVE")
                     self.assertEqual(collision_vehicle.json()["vin"], "1HGCM82633A004352")
+                    canonical_vehicle = self.db.f.seed.execute(
+                        "SELECT vin,vin_source,vin_validation_status FROM faos.vehicles WHERE tenant_id=%s AND vehicle_id=%s",
+                        (self.db.f.tenants[0], vehicle_id),
+                    ).fetchone()
+                    self.assertEqual(canonical_vehicle, (
+                        "1HGCM82633A004352", "CONSENTED_CAPTURE_SESSION", "CAPTURE_GATE_VALIDATED",
+                    ))
+
                     self.assertEqual(collision_vehicle.json()["vin_validation_status"], "CAPTURE_GATE_VALIDATED")
                     self.assertNotIn("vin_hmac_sha256", collision_vehicle.json())
 
