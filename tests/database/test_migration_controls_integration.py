@@ -83,6 +83,12 @@ class MigrationControlsIntegration(unittest.TestCase):
             self.assertEqual(run_migrations(),tuple(item.name for item in plan))
             root_constraint = self.conn.execute("SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid='faos.manifest_roots'::regclass AND conname='manifest_roots_shot_list_version_check'").fetchone()[0]
             self.assertIn('claims2car-16-v2',root_constraint)
+            vpic_snapshot_function = self.admin_db.execute(
+                "SELECT pg_get_functiondef('faos.record_vehicle_decode_snapshot(uuid,uuid,text,uuid,text,text,timestamptz,text,text,text,jsonb,text,text)'::regprocedure)"
+            ).fetchone()[0]
+            self.assertIn('incident-documents-v1', vpic_snapshot_function)
+            self.assertIn('capture_protocol_version', vpic_snapshot_function)
+            self.assertIn('document_scope', vpic_snapshot_function)
             deletion_functions = [
                 "enqueue_derived_artifact_deletions",
                 "pending_derived_artifact_deletions",
