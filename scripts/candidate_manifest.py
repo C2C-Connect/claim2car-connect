@@ -93,6 +93,8 @@ REQUIRED += ['frontend/app/styles.css','.github/workflows/frontend-guided-captur
 
 
 
+REQUIRED += ['authority_migrations/0039_public_vpic_and_vin_retention.sql', 'database/capture_evidence.py', 'database/collision_lifecycle.py', 'app/vehicle_intelligence/vpic.py', 'tests/database/test_capture_http_integration.py']
+
 if __name__ == '__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('mode',choices=['capture','compare'])
