@@ -133,7 +133,7 @@ class CaptureEvidenceService:
             if index <= consent_index or kind != "VEHICLE_RECORDED":
                 continue
             legacy_shape = {"request_id", "vin_hmac_sha256", "disclosure_version", "recorded_by_role"}
-            current_shape = legacy_shape | {"vin", "vin_validation_status", "vin_provenance"}
+            current_shape = legacy_shape | {"vin", "vin_validation_status", "vin_checksum_status", "vin_validation_scope", "vin_provenance"}
             if (type(payload) is dict
                     and set(payload) in (legacy_shape, current_shape)
                     and payload["disclosure_version"] == DISCLOSURE_VERSION
@@ -143,7 +143,9 @@ class CaptureEvidenceService:
                     and (set(payload) == legacy_shape or (
                         isinstance(payload.get("vin"), str)
                         and re.fullmatch(r"[A-HJ-NPR-Z0-9]{17}", payload["vin"])
-                        and payload.get("vin_validation_status") == "ISO_3779_VALIDATED"
+                        and payload.get("vin_validation_status") == "ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED"
+                        and payload.get("vin_checksum_status") == "PASS"
+                        and payload.get("vin_validation_scope") == "format-and-check-digit-only"
                         and payload.get("vin_provenance") == "OPERATOR_CAPTURE_ENTRY"
                     ))):
                 return True
@@ -161,13 +163,15 @@ class CaptureEvidenceService:
                 continue
             if (isinstance(payload.get("vin"), str)
                     and re.fullmatch(r"[A-HJ-NPR-Z0-9]{17}", payload["vin"])
-                    and payload.get("vin_validation_status") == "ISO_3779_VALIDATED"
+                    and payload.get("vin_validation_status") == "ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED"
                     and payload.get("vin_provenance") == "OPERATOR_CAPTURE_ENTRY"
                     and isinstance(payload.get("vin_hmac_sha256"), str)
                     and re.fullmatch(r"[0-9a-f]{64}", payload["vin_hmac_sha256"])):
                 return {
                     "vin": payload["vin"],
                     "vin_validation_status": payload["vin_validation_status"],
+                    "vin_checksum_status": payload["vin_checksum_status"],
+                    "vin_validation_scope": payload["vin_validation_scope"],
                     "vin_provenance": payload["vin_provenance"],
                     "vin_hmac_sha256": payload["vin_hmac_sha256"],
                     "source_event_id": event_id,
@@ -832,7 +836,9 @@ class CaptureEvidenceService:
             }
         return {
             **result,
-            "vin_validation_status": "ISO_3779_VALIDATED",
+            "vin_validation_status": "ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED",
+            "vin_checksum_status": "PASS",
+            "vin_validation_scope": "format-and-check-digit-only",
             "vin_provenance": "OPERATOR_CAPTURE_ENTRY",
             "persisted_to_incident": False,
         }
@@ -911,6 +917,8 @@ class CaptureEvidenceService:
                 "request_id": request_id,
                 "vin_hmac_sha256": vin_digest,
                 "vin_validation_status": current_identity["vin_validation_status"],
+                "vin_checksum_status": current_identity["vin_checksum_status"],
+                "vin_validation_scope": current_identity["vin_validation_scope"],
                 "vin_provenance": current_identity["vin_provenance"],
                 "lookup_basis": "PUBLIC_MANUFACTURER_SPECIFICATIONS",
                 "provider": profile_data["provider"],
@@ -957,7 +965,9 @@ class CaptureEvidenceService:
                 "request_id": request_id,
                 "vin": vin,
                 "vin_hmac_sha256": vin_digest,
-                "vin_validation_status": "ISO_3779_VALIDATED",
+                "vin_validation_status": "ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED",
+                "vin_checksum_status": "PASS",
+                "vin_validation_scope": "format-and-check-digit-only",
                 "vin_provenance": "OPERATOR_CAPTURE_ENTRY",
                 "disclosure_version": DISCLOSURE_VERSION,
                 "recorded_by_role": actor.actor_role,
@@ -969,7 +979,9 @@ class CaptureEvidenceService:
                     if kind == "VEHICLE_RECORDED" and old == payload:
                         return {
                             "session_id": session_id, "vin": vin,
-                            "vin_validation_status": "ISO_3779_VALIDATED",
+                            "vin_validation_status": "ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED",
+                            "vin_checksum_status": "PASS",
+                            "vin_validation_scope": "format-and-check-digit-only",
                             "vin_provenance": "OPERATOR_CAPTURE_ENTRY",
                             "vin_hmac_sha256": vin_digest, "replayed": True,
                         }
@@ -980,7 +992,7 @@ class CaptureEvidenceService:
                          kind="VEHICLE_RECORDED", reason="validated VIN and keyed vehicle reference recorded", payload=payload)
         return {
             "session_id": session_id, "vin": vin,
-            "vin_validation_status": "ISO_3779_VALIDATED",
+            "vin_validation_status": "ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED",
             "vin_provenance": "OPERATOR_CAPTURE_ENTRY",
             "vin_hmac_sha256": vin_digest, "replayed": False,
         }
