@@ -28,7 +28,7 @@ class CaptureConsentContractSchemaTests(unittest.TestCase):
             disclosure_version="disclosure-v1",
             capture_protocol_version="claims2car-12-v1",
             capture_purpose="vehicle_condition_capture",
-            document_scope=[],
+            document_scope=["legacy_doc_ocr"],
         )
         self.assertEqual(request.document_scope, [])
         with self.assertRaises(ValidationError):
@@ -37,7 +37,7 @@ class CaptureConsentContractSchemaTests(unittest.TestCase):
                 disclosure_version="disclosure-v1",
                 capture_protocol_version="claims2car-12-v1",
                 capture_purpose="vehicle_condition_capture",
-                document_scope=[], unexpected_scope=["driver_license"],
+                document_scope=["legacy_doc_ocr"], unexpected_scope=["driver_license"],
             )
 
 
