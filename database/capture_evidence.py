@@ -449,8 +449,8 @@ class CaptureEvidenceService:
         return {"session_id": session_id, "paused": pause, "replayed": False}
 
     def record_consent(self, authorization, session_id, *, request_id, accepted, scope,
-                       disclosure_version=None, capture_protocol_version=None,
-                       capture_purpose=None, document_scope=None):
+                       disclosure_version, capture_protocol_version,
+                       capture_purpose, document_scope):
         session_id = self._session_id(session_id)
         request_id = self._request_id(request_id)
         if type(accepted) is not bool or scope != "capture_review":
