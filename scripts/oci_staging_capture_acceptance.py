@@ -46,7 +46,7 @@ def cleanup_synthetic_consent():
     if CLEANUP_CONSENT and CLEANUP_BASE and CLEANUP_SESSION and CLEANUP_OWNER:
         try:
             json_request(CLEANUP_BASE, "POST", f"/v1/capture-sessions/{CLEANUP_SESSION}/consent",
-                        CLEANUP_OWNER, {"request_id": rid(), "accepted": False, "scope": "capture_review", "disclosure_version": "disclosure-v1", "capture_protocol_version": "claims2car-12-v1", "capture_purpose": "vehicle_condition_capture", "document_scope": []}, 200)
+                        CLEANUP_OWNER, {"request_id": rid(), "accepted": False, "scope": "capture_review", "disclosure_version": "disclosure-v1", "capture_protocol_version": "claims2car-12-v1", "capture_purpose": "vehicle_condition_capture", "document_scope": ["legacy_doc_ocr"]}, 200)
         except Exception as error:
             print(f"WARNING: automatic consent cleanup failed for synthetic session {CLEANUP_SESSION}: {error}", file=sys.stderr)
 
@@ -148,7 +148,7 @@ def main():
     json_request(base, "POST", f"/v1/collisions/{collision_id}/claims", operator,
                  {"claim_id": claim_id, "request_id": rid()}, 201)
     json_request(base, "POST", f"/v1/capture-sessions/{session_id}/consent", owner,
-                 {"request_id": rid(), "accepted": True, "scope": "capture_review", "disclosure_version": "disclosure-v1", "capture_protocol_version": "claims2car-12-v1", "capture_purpose": "vehicle_condition_capture", "document_scope": []}, 200)
+                 {"request_id": rid(), "accepted": True, "scope": "capture_review", "disclosure_version": "disclosure-v1", "capture_protocol_version": "claims2car-12-v1", "capture_purpose": "vehicle_condition_capture", "document_scope": ["legacy_doc_ocr"]}, 200)
     CLEANUP_CONSENT = True
     json_request(base, "POST", f"/v1/capture-sessions/{session_id}/vehicle-reference", operator,
                  {"request_id": rid(), "vin": TEST_VIN}, 200)
@@ -216,7 +216,7 @@ def main():
     if tamper.get("detail") != "EVIDENCE_ARTIFACT_CONFLICT":
         raise RuntimeError("Tampered synthetic evidence was not rejected with the integrity conflict.")
     json_request(base, "POST", f"/v1/capture-sessions/{session_id}/consent", owner,
-                 {"request_id": rid(), "accepted": False, "scope": "capture_review", "disclosure_version": "disclosure-v1", "capture_protocol_version": "claims2car-12-v1", "capture_purpose": "vehicle_condition_capture", "document_scope": []}, 200)
+                 {"request_id": rid(), "accepted": False, "scope": "capture_review", "disclosure_version": "disclosure-v1", "capture_protocol_version": "claims2car-12-v1", "capture_purpose": "vehicle_condition_capture", "document_scope": ["legacy_doc_ocr"]}, 200)
     if artifact_path.exists():
         raise RuntimeError("Consent withdrawal did not remove synthetic original bytes.")
     CLEANUP_CONSENT = False
