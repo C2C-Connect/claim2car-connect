@@ -480,7 +480,7 @@ class CaptureEvidenceService:
             payload = {
                 "accepted": accepted,
                 "owner_actor_id": actor.actor_id,
-                "disclosure_version": DISCLOSURE_VERSION,
+                "disclosure_version": contract["disclosure_version"],
                 "scope": scope,
                 "request_id": request_id,
                 "capture_protocol_version": _session.capture_protocol_version,
