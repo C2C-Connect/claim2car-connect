@@ -231,7 +231,7 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         self.assertFalse(readiness["sealed"])
         self.assertFalse(readiness["review_recorded"])
 
-    def test_owner_consent_and_keyed_vin_reference_never_store_raw_vin(self):
+    def test_owner_consent_and_vehicle_event_retain_validated_vin_with_hmac_provenance(self):
         self.service.record_consent(
             "owner-token", self.session_id, request_id=UUID(int=3),
             accepted=True, scope="capture_review",
@@ -241,7 +241,10 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
             "operator-token", self.session_id, request_id=UUID(int=4), vin=vin,
         )
         self.assertEqual(len(result["vin_hmac_sha256"]), 64)
-        self.assertNotIn(vin, json.dumps(self.sessions.conn.appended))
+        vehicle_event = self.sessions.conn.appended[-1][2]
+        self.assertEqual(vehicle_event["vin"], vin)
+        self.assertEqual(vehicle_event["vin_validation_status"], "ISO_3779_VALIDATED")
+        self.assertEqual(vehicle_event["vin_provenance"], "OPERATOR_CAPTURE_ENTRY")
         self.assertEqual([event[0] for event in self.sessions.conn.appended],
                          ["CONSENT_RECORDED", "VEHICLE_RECORDED"])
 
