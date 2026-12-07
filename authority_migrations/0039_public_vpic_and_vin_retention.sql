@@ -355,13 +355,7 @@ BEGIN
   'vehicle_id',resolved_vehicle,'claim_id',p_claim,
   'capture_session_id',capture_session,'source_event_id',vehicle_event.event_id,
   'relationship',p_relationship,'vin_source','CONSENTED_CAPTURE_SESSION',
-  'vin_validation_status',vehicle_payload->>'vin_validation_status',
-  'vin_checksum_status',vehicle_payload->>'vin_checksum_status',
-  'vin_validation_scope',vehicle_payload->>'vin_validation_scope',
-  'vin_checksum_applicability',vehicle_payload->>'vin_checksum_applicability',
-  'vin_applicability_source',vehicle_payload->>'vin_applicability_source',
-  'vin_provenance',vehicle_payload->>'vin_provenance',
-  'schema_version','1.1'
+  'vin_validation_status',vehicle_payload->>'vin_validation_status','schema_version','1.0'
  );
  SELECT faos.append_collision_event(
   p_tenant,p_collision,p_request,p_request::text,'collision_vehicle_linked',
