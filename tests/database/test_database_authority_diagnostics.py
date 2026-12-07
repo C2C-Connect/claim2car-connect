@@ -1,4 +1,4 @@
-"""Regression tests for strict 0017-0039 inventory and DB-01/DB-02 acceptance diagnostics."""
+"""Regression tests for strict 0017-0040 inventory and DB-01/DB-02 acceptance diagnostics."""
 import unittest
 
 from scripts.database_authority_diagnostics import validate_authority_migration_inventory
@@ -34,6 +34,7 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
             '0037_damage_assessment_reports_and_derived_deletion.sql',
             '0038_derived_report_event_kind_compatibility.sql',
             '0039_public_vpic_and_vin_retention.sql',
+            '0040_single_artifact_evidence_spine.sql',
         ]))
 
     def test_requires_event_contract_parity_migration(self):
@@ -76,6 +77,7 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
             '0037_damage_assessment_reports_and_derived_deletion.sql',
             '0038_derived_report_event_kind_compatibility.sql',
             '0039_public_vpic_and_vin_retention.sql',
+            '0040_single_artifact_evidence_spine.sql',
                 '0033_damage_assessment_report_and_deletion.sql',
                 '0034_gavel_12_v1_default.sql',
             '0035_consent_withdrawal_queue_ack.sql',
@@ -177,6 +179,7 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
             '0037_damage_assessment_reports_and_derived_deletion.sql',
             '0038_derived_report_event_kind_compatibility.sql',
             '0039_public_vpic_and_vin_retention.sql',
+            '0040_single_artifact_evidence_spine.sql',
         ]
         selectors = (
             'test_migration_plan.MigrationPlanTests.test_order',
@@ -238,10 +241,11 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
             '0037_damage_assessment_reports_and_derived_deletion.sql',
             '0038_derived_report_event_kind_compatibility.sql',
             '0039_public_vpic_and_vin_retention.sql',
+            '0040_single_artifact_evidence_spine.sql',
             ]))
 
-    def test_rejects_unreviewed_migration_after_0039(self):
-        with self.assertRaisesRegex(AssertionError, 'UNEXPECTED_AUTHORITY_MIGRATION_AFTER_0039'):
+    def test_rejects_unreviewed_migration_after_0040(self):
+        with self.assertRaisesRegex(AssertionError, 'UNEXPECTED_AUTHORITY_MIGRATION_AFTER_0040'):
             validate_authority_migration_inventory(self.inventory([
                 '0017_event_contract_parity.sql',
                 '0018_capture_protocol_session_binding.sql',
@@ -266,7 +270,8 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
                 '0037_damage_assessment_reports_and_derived_deletion.sql',
                 '0038_derived_report_event_kind_compatibility.sql',
                 '0039_public_vpic_and_vin_retention.sql',
-                '0040_unreviewed.sql',
+            '0040_single_artifact_evidence_spine.sql',
+                '0041_unreviewed.sql',
             ]))
 
 
