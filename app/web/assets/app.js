@@ -144,6 +144,8 @@ function disconnect() {
   token = null; identity = null; activeSession = null; activeReadiness = null;
   ownerDisclosure = null; spineSealed = false; pendingEvidenceCount = 0;
   $("consent-accepted").checked = false; $("consent-accepted").disabled = true;
+  $("owner-disclosure").replaceChildren();
+  $("owner-session-id").value = "";
   activeProtocolVersion = "claims2car-12-v1";
   applyProtocolCaptureState();
   $("access-token").value = "";
