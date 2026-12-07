@@ -155,15 +155,15 @@ class MigrationControlsIntegration(unittest.TestCase):
     def test_forward_event_compatibility_migration_preserves_0037_checksum(self):
         plan = self.authority_plan()
         migration_0037 = next(item for item in plan if item.name == '0037_damage_assessment_reports_and_derived_deletion.sql')
-        migration_0038 = plan[-1]
-        self.assertEqual(migration_0038.name, '0038_derived_report_event_kind_compatibility.sql')
+        migration_0038 = next(item for item in plan if item.name == '0038_derived_report_event_kind_compatibility.sql')
+        index_0038 = plan.index(migration_0038)
 
         # Simulate a database that has already applied 0037. The only pending
         # change must be additive 0038; no applied migration bytes are rewritten.
-        apply(self.conn, plan[:-1])
+        apply(self.conn, plan[:index_0038])
         before = self.history()
         self.assertEqual(before[-1], (migration_0037.name, migration_0037.sha256))
-        self.assertEqual(apply(self.conn, plan), (migration_0038.name,))
+        self.assertEqual(apply(self.conn, plan[:index_0038 + 1]), (migration_0038.name,))
         after = self.history()
         self.assertEqual(after[:-1], before)
         self.assertEqual(after[-1], (migration_0038.name, migration_0038.sha256))
@@ -205,7 +205,9 @@ class MigrationControlsIntegration(unittest.TestCase):
                     '0034_gavel_12_v1_default.sql',
                     '0035_consent_withdrawal_queue_ack.sql',
                     '0036_consent_deletion_worker.sql',
-                    '0037_damage_assessment_reports_and_derived_deletion.sql','0038_derived_report_event_kind_compatibility.sql',
+                    '0037_damage_assessment_reports_and_derived_deletion.sql',
+                    '0038_derived_report_event_kind_compatibility.sql',
+                    '0039_public_vpic_and_vin_retention.sql',
                 ))
                 with patch.dict(os.environ,env):
                     with tenant_transaction(fixture.conn,fixture.tenant):
@@ -247,7 +249,7 @@ class MigrationControlsIntegration(unittest.TestCase):
         apply(self.conn,legacy)
         self.assertIsNone(self.conn.execute("SELECT to_regclass('faos.tenant_login_bindings')").fetchone()[0])
         with patch.dict(os.environ,{'MIGRATION_DATABASE_URL':self.url}):
-            self.assertEqual(run_migrations(),('0008_tenant_login_authority.sql','0009_integer_financial_ledger.sql','0010_claim_case_registry.sql','0011_claim_case_idempotency_conflicts.sql','0012_claim_case_retry_without_update_lock.sql','0013_claim_case_capture_session.sql','0014_claim_case_incident_intake.sql','0015_incident_event_kinds.sql','0016_claim_case_incident_read_boundary.sql','0017_event_contract_parity.sql','0018_capture_protocol_session_binding.sql','0019_manifest_root_protocol_binding.sql','0020_collision_lifecycle_record.sql','0021_collision_claim_link.sql','0022_collision_vehicle_capture_link.sql','0023_consented_vehicle_profile.sql','0024_audited_capture_exceptions_pause_resume.sql','0025_square_sandbox_payment_intents.sql','0026_square_sandbox_webhook_reconciliation.sql','0027_capture_protocol_16_v2.sql','0028_persistent_event_hash_chain.sql','0029_manifest_root_chain_context_binding.sql','0030_runtime_manifest_registration.sql','0031_faos_v2_manifest_root_protocol.sql','0032_original_artifact_deletion_outbox.sql','0033_damage_assessment_report_and_deletion.sql','0034_gavel_12_v1_default.sql','0035_consent_withdrawal_queue_ack.sql','0036_consent_deletion_worker.sql','0037_damage_assessment_reports_and_derived_deletion.sql','0038_derived_report_event_kind_compatibility.sql'))
+            self.assertEqual(run_migrations(),('0008_tenant_login_authority.sql','0009_integer_financial_ledger.sql','0010_claim_case_registry.sql','0011_claim_case_idempotency_conflicts.sql','0012_claim_case_retry_without_update_lock.sql','0013_claim_case_capture_session.sql','0014_claim_case_incident_intake.sql','0015_incident_event_kinds.sql','0016_claim_case_incident_read_boundary.sql','0017_event_contract_parity.sql','0018_capture_protocol_session_binding.sql','0019_manifest_root_protocol_binding.sql','0020_collision_lifecycle_record.sql','0021_collision_claim_link.sql','0022_collision_vehicle_capture_link.sql','0023_consented_vehicle_profile.sql','0024_audited_capture_exceptions_pause_resume.sql','0025_square_sandbox_payment_intents.sql','0026_square_sandbox_webhook_reconciliation.sql','0027_capture_protocol_16_v2.sql','0028_persistent_event_hash_chain.sql','0029_manifest_root_chain_context_binding.sql','0030_runtime_manifest_registration.sql','0031_faos_v2_manifest_root_protocol.sql','0032_original_artifact_deletion_outbox.sql','0033_damage_assessment_report_and_deletion.sql','0034_gavel_12_v1_default.sql','0035_consent_withdrawal_queue_ack.sql','0036_consent_deletion_worker.sql','0037_damage_assessment_reports_and_derived_deletion.sql','0038_derived_report_event_kind_compatibility.sql','0039_public_vpic_and_vin_retention.sql'))
             self.assertEqual(run_migrations(),())
         self.assertEqual(self.history(),[(item.name,item.sha256) for item in self.authority_plan()])
 
@@ -585,7 +587,8 @@ class MigrationControlsIntegration(unittest.TestCase):
         plan = self.authority_plan()
         apply(self.conn,plan)
         before = self.history()
-        changed = plan[:-1]+(replace(plan[-1],sha256='0'*64),)
+        migration_0038_index = next(i for i,item in enumerate(plan) if item.name == '0038_derived_report_event_kind_compatibility.sql')
+        changed = plan[:migration_0038_index]+(replace(plan[migration_0038_index],sha256='0'*64),)+plan[migration_0038_index+1:]
         with self.assertRaisesRegex(ValueError,'APPLIED_MIGRATION_CHANGED:0038_derived_report_event_kind_compatibility.sql'):
             apply(self.conn,changed)
         self.assertEqual(self.history(),before)
