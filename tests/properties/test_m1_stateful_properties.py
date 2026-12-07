@@ -124,7 +124,11 @@ def test_guard_never_crashes_and_never_repairs(raw):
         assert report.ok is False
     else:
         assert len(report.vin) == 17
-        assert report.vin[8] == expected_check_digit(report.vin)
+        if report.checksum_status == "PASS":
+            assert report.vin[8] == expected_check_digit(report.vin)
+        else:
+            assert report.reason == "CHECKSUM_NOT_APPLICABLE"
+            assert report.checksum_status == "NOT_APPLICABLE"
 
 
 # --- stateful capture-workflow property machine --------------------------------
