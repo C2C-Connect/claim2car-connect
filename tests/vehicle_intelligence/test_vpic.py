@@ -104,7 +104,7 @@ def test_transport_uses_only_fixed_nhtsa_endpoint_and_bounded_timeout():
 
     profile = VpicClient(fetcher=fetch).decode(VIN)
     assert profile.status == "DECODED"
-    assert profile.enrichment_status == "DECODED_LIVE"
+    assert profile.to_dict()["enrichment_status"] == "DECODED_LIVE"
     assert calls == [(VPIC_ENDPOINT + VIN + "?format=json", 3.0)]
     with pytest.raises(ValueError, match="INVALID_VPIC_TIMEOUT"):
         VpicClient(timeout_seconds=3.1, fetcher=fetch)
