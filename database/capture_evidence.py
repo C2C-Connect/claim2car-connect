@@ -15,6 +15,7 @@ import hashlib
 import hmac
 import json
 import re
+from pathlib import Path
 from uuid import UUID, uuid5
 
 import psycopg
@@ -54,6 +55,26 @@ class OriginalArtifactDeletionPending(OSError):
         super().__init__(str(detail))
 
 DISCLOSURE_VERSION = "disclosure-v1"
+DISCLOSURE_CONTRACT_PATH = Path(__file__).resolve().parents[1] / "contracts" / "disclosure-v1.json"
+
+
+def load_disclosure_contract():
+    """Return the immutable capture disclosure and its exact source-byte digest."""
+    try:
+        raw = DISCLOSURE_CONTRACT_PATH.read_bytes()
+        document = json.loads(raw.decode("utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError):
+        raise ValueError("DISCLOSURE_CONTRACT_UNAVAILABLE") from None
+    if (type(document) is not dict
+            or document.get("disclosure_version") != DISCLOSURE_VERSION
+            or document.get("requires_explicit_acceptance") is not True
+            or type(document.get("sections")) is not list
+            or not document["sections"]
+            or any(not isinstance(section, str) or not section.strip() for section in document["sections"])):
+        raise ValueError("DISCLOSURE_CONTRACT_INVALID")
+    return document, hashlib.sha256(raw).hexdigest()
+
+
 OPERATOR_BODY_CLASSES = frozenset({
     "SEDAN", "SUV_CROSSOVER", "PICKUP", "VAN_MINIVAN", "COUPE",
     "HATCHBACK", "WAGON", "MOTORCYCLE", "COMMERCIAL_OTHER",
@@ -119,12 +140,23 @@ class CaptureEvidenceService:
         if not consents:
             return None
         actor, latest = consents[-1]
-        if type(latest) is not dict or set(latest) != {
-            "accepted", "owner_actor_id", "disclosure_version", "scope", "request_id"
-        } or type(latest.get("accepted")) is not bool or latest.get("owner_actor_id") != actor:
+        legacy_fields = {"accepted", "owner_actor_id", "disclosure_version", "scope", "request_id"}
+        bound_fields = legacy_fields | {"capture_protocol_version", "disclosure_sha256"}
+        if (type(latest) is not dict or set(latest) not in (legacy_fields, bound_fields)
+                or type(latest.get("accepted")) is not bool or latest.get("owner_actor_id") != actor):
             raise CaptureSessionConflict("UNSUPPORTED_CONSENT_HISTORY")
         if latest["disclosure_version"] != DISCLOSURE_VERSION or latest["scope"] != "capture_review":
             raise CaptureSessionConflict("UNSUPPORTED_CONSENT_HISTORY")
+        if set(latest) == bound_fields:
+            try:
+                _document, expected_digest = load_disclosure_contract()
+            except ValueError:
+                raise CaptureSessionConflict("DISCLOSURE_CONTRACT_UNAVAILABLE") from None
+            if (not isinstance(latest["capture_protocol_version"], str)
+                    or not latest["capture_protocol_version"]
+                    or not isinstance(latest["disclosure_sha256"], str)
+                    or latest["disclosure_sha256"] != expected_digest):
+                raise CaptureSessionConflict("CONSENT_DISCLOSURE_BINDING_MISMATCH")
         return (actor, latest) if latest["accepted"] is True else None
 
     @staticmethod
@@ -230,7 +262,8 @@ class CaptureEvidenceService:
         # exception handling, and consented incident/vehicle sidecars.
         sidecar = {
             "VEHICLE_DECODE_CONSENT_RECORDED", "VEHICLE_PROFILE_DECODED",
-            "REVIEW_RECORDED", "DAMAGE_ASSESSMENT_REPORT_GENERATED",
+            "REVIEW_RECORDED", "EVIDENCE_SPINE_SEALED", "EVIDENCE_SPINE_REVIEW_RECORDED",
+            "DAMAGE_ASSESSMENT_REPORT_GENERATED",
             "CAPTURE_EXCEPTION_RECORDED", "CAPTURE_EXCEPTION_RESOLVED",
             "CAPTURE_SESSION_PAUSED", "CAPTURE_SESSION_RESUMED",
             "INCIDENT_INTAKE_CONSENT_RECORDED", "INCIDENT_INTAKE_RECORDED",
@@ -288,7 +321,7 @@ class CaptureEvidenceService:
                     quality_results = payload["results"]
                 elif kind == "MANIFEST_SEALED":
                     sealed = True
-                elif kind == "REVIEW_RECORDED":
+                elif kind in ("REVIEW_RECORDED", "EVIDENCE_SPINE_REVIEW_RECORDED"):
                     review_recorded = True
             return {
                 "session_id": session_id,
@@ -484,7 +517,8 @@ class CaptureEvidenceService:
                          kind=kind, reason="capture session " + ("paused" if pause else "resumed"), payload=payload)
         return {"session_id": session_id, "paused": pause, "replayed": False}
 
-    def record_consent(self, authorization, session_id, *, request_id, accepted, scope):
+    def record_consent(self, authorization, session_id, *, request_id, accepted, scope,
+                       capture_protocol_version=None, disclosure_version=None, disclosure_sha256=None):
         session_id = self._session_id(session_id)
         request_id = self._request_id(request_id)
         if type(accepted) is not bool or scope != "capture_review":
@@ -493,6 +527,14 @@ class CaptureEvidenceService:
             if actor.actor_role != "owner":
                 raise CaptureAuthorizationError("OWNER_IDENTITY_REQUIRED")
             _session, history = self._history(conn, actor, session_id, creator_required=False)
+            document, expected_disclosure_sha256 = load_disclosure_contract()
+            capture_protocol_version = capture_protocol_version or _session.capture_protocol_version
+            disclosure_version = disclosure_version or document["disclosure_version"]
+            disclosure_sha256 = disclosure_sha256 or expected_disclosure_sha256
+            if (capture_protocol_version != _session.capture_protocol_version
+                    or disclosure_version != document["disclosure_version"]
+                    or disclosure_sha256 != expected_disclosure_sha256):
+                raise ValueError("CONSENT_BINDING_MISMATCH")
             if _session.scope == "persistent-claim-case":
                 binding = conn.execute(
                     "SELECT faos.bind_claim_case_owner(%s::uuid,%s::text,%s::text)",
@@ -504,7 +546,9 @@ class CaptureEvidenceService:
             payload = {
                 "accepted": accepted,
                 "owner_actor_id": actor.actor_id,
-                "disclosure_version": DISCLOSURE_VERSION,
+                "disclosure_version": disclosure_version,
+                "disclosure_sha256": disclosure_sha256,
+                "capture_protocol_version": capture_protocol_version,
                 "scope": scope,
                 "request_id": request_id,
             }
