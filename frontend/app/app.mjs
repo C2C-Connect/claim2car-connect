@@ -140,14 +140,14 @@ byId("record-consent").addEventListener("click",async()=>{
   if(!state.sessionId||!byId("consent-check").checked||!ownerToken){message("consent-status","Owner authorization token and explicit consent confirmation are required.",true);return;}
   try{
     if(!state.disclosure)throw new Error("CAPTURE_DISCLOSURE_NOT_LOADED");
-    await api("/v1/capture-sessions/"+state.sessionId+"/consent",ownerToken,{method:"POST",body:JSON.stringify({
+    const consentRecord=await api("/v1/capture-sessions/"+state.sessionId+"/consent",ownerToken,{method:"POST",body:JSON.stringify({
       request_id:uuid(),accepted:true,scope:"capture_review",
       capture_protocol_version:state.captureProtocolVersion,
       disclosure_version:state.disclosure.disclosure_version,
       disclosure_sha256:state.disclosure.sha256
     })});
     byId("owner-token").value="";state.consentRecorded=true;
-    message("consent-status","Owner capture consent recorded by the server. Owner token cleared from the form.");
+    message("consent-status","Owner consent recorded · event "+consentRecord.consent_event_id+" · "+consentRecord.capture_protocol_version+" · "+consentRecord.disclosure_version+" · "+consentRecord.consented_at+". Owner token cleared.");
     if(state.vin)await persistIncidentVehicle();
   }catch(error){message("consent-status",error.message,true);}
 });
@@ -763,6 +763,10 @@ function renderReviewCase(item){
   const title=document.createElement("h3");title.textContent=singleArtifactSpine?"First evidence spine · one required slot":"Sealed case · "+artifactCount+" evidence items";
   const digest=document.createElement("p");digest.className="muted";
   digest.textContent=singleArtifactSpine?"Evidence seal SHA-256 · "+item.evidence_digest:"Manifest SHA-256 · "+item.manifest_digest;
+  const provenance=document.createElement("p");provenance.className="muted";
+  provenance.textContent=singleArtifactSpine
+    ?"Consent "+item.consent_event_id+" · "+item.disclosure_version+" · "+item.capture_protocol_version+" · consented "+item.consent_recorded_at+" · sealed "+item.sealed_at
+    :"Capture protocol · "+(item.capture_protocol_version||item.shot_list_version||"unknown");
   const id=document.createElement("div");id.className="case-id";id.textContent=item.session_id;
   const artifacts=document.createElement("div");artifacts.className="artifact-grid";
   (item.artifacts||[]).forEach((artifact)=>{
@@ -774,7 +778,7 @@ function renderReviewCase(item){
     button.addEventListener("click",()=>loadReviewImage(item.session_id,artifact,image,status));
     tile.append(name,image,button,status);artifacts.append(tile);
   });
-  card.append(title,digest,id,artifacts);
+  card.append(title,digest,provenance,id,artifacts);
   if(item.review&&item.review.reviewed_at){
     const reviewSummary=document.createElement("p");reviewSummary.className="inline-status";
     reviewSummary.textContent="Human review recorded · "+(item.review.disposition||"Disposition recorded")+" · "+item.review.reviewed_at;
@@ -794,7 +798,9 @@ function renderReviewCase(item){
     try{
       await api("/v1/capture-sessions/"+item.session_id+"/review",state.token,{method:"POST",body:JSON.stringify({request_id:uuid(),disposition:disposition.value,reason:reason.value.trim()})});
       form.querySelectorAll("input,select,textarea,button").forEach((node)=>{node.disabled=true;});
-      result.textContent="Human review recorded; loading the report workbench…";
+      result.textContent=singleArtifactSpine
+        ?"Human review recorded. This single-artifact spine remains an incomplete 12-v1 incident."
+        :"Human review recorded; loading the report workbench…";
       try{
         const details=await api("/v1/review-sessions/"+encodeURIComponent(item.session_id),state.token);
         card.replaceWith(renderReviewCase(details));
