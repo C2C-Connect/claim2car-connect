@@ -16,6 +16,11 @@ class EventContractRegression(unittest.TestCase):
             with self.subTest(kind=kind):
                 replace(self.event, kind=kind).validate()
 
+    def test_single_artifact_evidence_spine_events_are_valid_contract_events(self):
+        for kind in ("EVIDENCE_SPINE_SEALED", "EVIDENCE_SPINE_REVIEW_RECORDED"):
+            with self.subTest(kind=kind):
+                replace(self.event, kind=kind).validate()
+
     def test_consent_withdrawal_queue_purge_report_is_a_valid_contract_event(self):
         replace(self.event, kind='CONSENT_INACTIVE_QUEUE_PURGE_REPORTED').validate()
 

@@ -16,7 +16,8 @@ from uuid import UUID
 from app.artifact_storage import ArtifactStorageUnavailable, OriginalByteStore
 from app.evidence_manifest import LEGACY_CANONICAL_SLOTS as CANONICAL_SLOTS
 from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL, HISTORICAL_16_V1_CAPTURE_PROTOCOL, LEGACY_CAPTURE_PROTOCOL, resolve_capture_protocol
-from database.capture_evidence import CaptureEvidenceService, OriginalArtifactDeletionPending
+from database.capture_evidence import CaptureEvidenceService, OriginalArtifactDeletionPending, load_disclosure_contract
+from database.evidence_spine import EvidenceSpineService
 from database.capture_sessions import (
     CaptureAuthorizationError, CaptureSession, CaptureSessionConflict, CaptureSessionStore,
 )
@@ -288,6 +289,99 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
             )
         self.assertEqual(len([event for event in self.sessions.conn.appended if event[0] == "CONSENT_RECORDED"]), 1)
 
+    def test_single_artifact_spine_survives_service_recreation_and_records_independent_review(self):
+        self.sessions.scope = "persistent-claim-case"
+        self.sessions.claim_id = str(UUID(int=77))
+        self.sessions.protocol_version = DEFAULT_CAPTURE_PROTOCOL
+        self.sessions.conn = FakeConnection(DEFAULT_CAPTURE_PROTOCOL)
+        disclosure, disclosure_sha256 = load_disclosure_contract()
+        self.service.record_consent(
+            "owner-token", self.session_id, request_id=UUID(int=900),
+            accepted=True, scope="capture_review",
+            capture_protocol_version=DEFAULT_CAPTURE_PROTOCOL,
+            disclosure_version=disclosure["disclosure_version"],
+            disclosure_sha256=disclosure_sha256,
+        )
+        consent_payload = next(row[2] for row in self.sessions.conn.appended if row[0] == "CONSENT_RECORDED")
+        self.assertEqual(consent_payload["capture_protocol_version"], DEFAULT_CAPTURE_PROTOCOL)
+        self.assertEqual(consent_payload["disclosure_version"], disclosure["disclosure_version"])
+        self.assertEqual(consent_payload["disclosure_sha256"], disclosure_sha256)
+        self.assertEqual(consent_payload["disclosure_acknowledgement"], "CLIENT_ACKNOWLEDGED")
+        self.service.record_vehicle(
+            "operator-token", self.session_id, request_id=UUID(int=901),
+            vin="1HGCM82633A004352",
+        )
+        raw = b"\xff\xd8\xffclaim2car-original-byte-proof"
+        artifact_id = str(UUID(int=902))
+        self.service.register_artifact(
+            "operator-token", self.session_id, request_id=UUID(int=903),
+            artifact_id=artifact_id, slot=CANONICAL_SLOTS[0],
+            payload_base64=base64.b64encode(raw).decode("ascii"),
+            sha256_hex=hashlib.sha256(raw).hexdigest(), mime_type="image/jpeg",
+        )
+
+        spine = EvidenceSpineService(self.service)
+        sealed = spine.seal(
+            "operator-token", self.session_id,
+            request_id=UUID(int=904), artifact_id=artifact_id,
+        )
+        self.assertTrue(sealed["server_sha256_verified"])
+        self.assertFalse(sealed["full_manifest_complete"])
+        self.assertEqual(sealed["completeness"], "ONE_REQUIRED_SLOT_OF_12")
+        self.assertEqual(sealed["sha256"], hashlib.sha256(raw).hexdigest())
+
+        # Re-instantiating the service must not lose the journal-backed seal.
+        recovered = EvidenceSpineService(self.service)
+        details = recovered.get_review_details("reviewer-token", self.session_id)
+        self.assertEqual(details["seal_type"], "SINGLE_ARTIFACT")
+        self.assertFalse(details["full_manifest_complete"])
+        self.assertEqual(details["evidence_digest"], sealed["evidence_digest"])
+        self.assertEqual(recovered.retrieve_for_review(
+            "reviewer-token", self.session_id, artifact_id,
+        ), raw)
+
+        decision = recovered.record_review(
+            "reviewer-token", self.session_id, request_id=UUID(int=905),
+            disposition="NOTE_ONLY", reason="Synthetic evidence-spine verification.",
+        )
+        self.assertEqual(decision["evidence_digest"], sealed["evidence_digest"])
+        reviewed = recovered.get_review_details("reviewer-token", self.session_id)
+        self.assertEqual(reviewed["review"]["actor_id"], self.reviewer.actor_id)
+        self.assertEqual(reviewed["review"]["disposition"], "NOTE_ONLY")
+        self.assertFalse(reviewed["full_manifest_complete"])
+
+    def test_single_artifact_spine_rejects_preexisting_server_bound_unacknowledged_disclosure(self):
+        # Simulate a legacy/pre-hardening record written while the session
+        # was a controlled test, then presented as a persistent claim case.
+        # New persistent sessions cannot create these records.
+        self.sessions.scope = "controlled-test"
+        self.sessions.protocol_version = DEFAULT_CAPTURE_PROTOCOL
+        self.sessions.conn = FakeConnection(DEFAULT_CAPTURE_PROTOCOL)
+        self.service.record_consent(
+            "owner-token", self.session_id, request_id=UUID(int=910),
+            accepted=True, scope="capture_review",
+        )
+        self.service.record_vehicle(
+            "operator-token", self.session_id, request_id=UUID(int=911),
+            vin="1HGCM82633A004352",
+        )
+        raw = bytes.fromhex("ffd8ff") + b"unacknowledged-disclosure"
+        artifact_id = str(UUID(int=912))
+        self.service.register_artifact(
+            "operator-token", self.session_id, request_id=UUID(int=913),
+            artifact_id=artifact_id, slot=CANONICAL_SLOTS[0],
+            payload_base64=base64.b64encode(raw).decode("ascii"),
+            sha256_hex=hashlib.sha256(raw).hexdigest(), mime_type="image/jpeg",
+        )
+        self.sessions.scope = "persistent-claim-case"
+        self.sessions.claim_id = str(UUID(int=78))
+        with self.assertRaisesRegex(CaptureSessionConflict, "CAPTURE_DISCLOSURE_ACKNOWLEDGEMENT_REQUIRED"):
+            EvidenceSpineService(self.service).seal(
+                "operator-token", self.session_id,
+                request_id=UUID(int=914), artifact_id=artifact_id,
+            )
+
+
     def test_declined_or_withdrawn_consent_blocks_vehicle_recording(self):
         self.service.record_consent(
             "owner-token", self.session_id, request_id=UUID(int=5),
@@ -488,6 +582,75 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         deletion_events = [event[0] for event in self.sessions.conn.appended]
         self.assertIn("CONSENT_ARTIFACT_DELETION_ATTEMPT_RECORDED", deletion_events)
         self.assertIn("CONSENT_ARTIFACT_DELETION_RETRY_SCHEDULED", deletion_events)
+
+    def test_persistent_claim_case_rejects_server_bound_unconfirmed_consent(self):
+        disclosure, disclosure_sha256 = load_disclosure_contract()
+        request_id = str(UUID(int=903))
+        consent_payload = {
+            "request_id": request_id,
+            "accepted": True,
+            "owner_actor_id": self.owner.actor_id,
+            "disclosure_version": disclosure["disclosure_version"],
+            "scope": "capture_review",
+            "capture_protocol_version": DEFAULT_CAPTURE_PROTOCOL,
+            "disclosure_sha256": disclosure_sha256,
+            "disclosure_acknowledgement": "SERVER_BOUND_UNCONFIRMED",
+        }
+        history = [(
+            "CONSENT_RECORDED", self.owner.actor_id, consent_payload,
+            "consent:" + request_id,
+        )]
+        session = CaptureSession(
+            self.session_id, str(self.tenant), self.operator.actor_id,
+            "2026-11-08T00:00:00+00:00", True, "persistent-claim-case",
+            str(UUID(int=78)), None, DEFAULT_CAPTURE_PROTOCOL,
+        )
+        with patch.object(self.service, "_history", return_value=(session, history)):
+            readiness = self.service.evidence_readiness("operator-token", self.session_id)
+            self.assertFalse(readiness["consent_active"])
+            self.assertFalse(readiness["consent_binding_valid"])
+            self.assertFalse(readiness["capture_allowed"])
+            with self.assertRaisesRegex(CaptureSessionConflict, "CAPTURE_DISCLOSURE_ACKNOWLEDGEMENT_REQUIRED"):
+                self.service.record_vehicle(
+                    "operator-token", self.session_id, request_id=UUID(int=904),
+                    vin="1HGCM82633A004352",
+                )
+            original = b"synthetic-original"
+            with self.assertRaisesRegex(CaptureSessionConflict, "CAPTURE_DISCLOSURE_ACKNOWLEDGEMENT_REQUIRED"):
+                self.service.register_artifact(
+                    "operator-token", self.session_id, request_id=UUID(int=905),
+                    artifact_id=UUID(int=906), slot="front",
+                    payload_base64=base64.b64encode(original).decode("ascii"),
+                    sha256_hex=hashlib.sha256(original).hexdigest(),
+                )
+
+    def test_full_manifest_seal_rejects_consent_bound_to_another_protocol(self):
+        disclosure, disclosure_sha256 = load_disclosure_contract()
+        request_id = str(UUID(int=901))
+        consent_payload = {
+            "request_id": request_id,
+            "accepted": True,
+            "owner_actor_id": self.owner.actor_id,
+            "disclosure_version": disclosure["disclosure_version"],
+            "scope": "capture_review",
+            "capture_protocol_version": "claims2car-16-v1",
+            "disclosure_sha256": disclosure_sha256,
+            "disclosure_acknowledgement": "CLIENT_ACKNOWLEDGED",
+        }
+        history = [(
+            "CONSENT_RECORDED", self.owner.actor_id, consent_payload,
+            "consent:" + request_id,
+        )]
+        session = CaptureSession(
+            self.session_id, str(self.tenant), self.operator.actor_id,
+            "2026-11-08T00:00:00+00:00", True, "persistent-claim-case",
+            str(UUID(int=77)), None, DEFAULT_CAPTURE_PROTOCOL,
+        )
+        with patch.object(self.service, "_history", return_value=(session, history)):
+            with self.assertRaisesRegex(CaptureSessionConflict, "CONSENT_CAPTURE_PROTOCOL_BINDING_REQUIRED"):
+                self.service.seal_capture(
+                    "operator-token", self.session_id, request_id=UUID(int=902),
+                )
 
     def test_quality_is_advisory_then_integrity_seal_and_human_review(self):
         self.service.record_consent(

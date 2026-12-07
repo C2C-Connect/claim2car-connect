@@ -12,11 +12,12 @@ from psycopg import sql
 from psycopg.conninfo import make_conninfo
 
 from app.artifact_storage import ArtifactKey, ArtifactNotFound, ArtifactStorageUnavailable, OriginalByteStore
+from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL
 from app.domain_events import DomainEvent, EventJournal
 from app.evidence_manifest import CANONICAL_SLOTS
 from app.identity import ActorBinding, Credential, CredentialResolver
 from app.consent_deletion_worker import ConsentDeletionWorker, run_forever
-from database.capture_evidence import CaptureEvidenceService, OriginalArtifactDeletionPending
+from database.capture_evidence import CaptureEvidenceService, OriginalArtifactDeletionPending, load_disclosure_contract
 from database.capture_sessions import CaptureSessionStore
 from database.claim_cases import ClaimCaseStore
 from database.journal import tenant_transaction
@@ -106,9 +107,13 @@ class ConsentDeletionWorkerIntegration(unittest.TestCase):
             request_id=str(uuid.uuid4()),
         )
         service = CaptureEvidenceService(self.store, byte_store, "P" * 43)
+        disclosure, disclosure_sha256 = load_disclosure_contract()
         service.record_consent(
             self.owner_auth(index), claim.capture_session_id,
             request_id=uuid.uuid4(), accepted=True, scope="capture_review",
+            capture_protocol_version=DEFAULT_CAPTURE_PROTOCOL,
+            disclosure_version=disclosure["disclosure_version"],
+            disclosure_sha256=disclosure_sha256,
         )
         service.record_vehicle(
             self.auth(index), claim.capture_session_id,

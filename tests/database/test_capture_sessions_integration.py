@@ -19,9 +19,20 @@ from database.financial_ledger import PersistentFinancialLedger
 from database.journal import tenant_transaction
 from backend.app.anchor.ledger import PartnerAcceptanceRecord
 from app.artifact_storage import ArtifactKey, ArtifactNotFound, OriginalByteStore
-from database.capture_evidence import CaptureEvidenceService
+from database.capture_evidence import CaptureEvidenceService, load_disclosure_contract
 from app.evidence_manifest import CANONICAL_SLOTS, LEGACY_CANONICAL_SLOTS
 from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL, HISTORICAL_16_V1_CAPTURE_PROTOCOL, FAOS_CAPTURE_PROTOCOL, LEGACY_CAPTURE_PROTOCOL, resolve_capture_protocol
+
+
+def record_bound_owner_consent(service, owner_authorization, session_id, request_id, protocol_version=DEFAULT_CAPTURE_PROTOCOL):
+    disclosure, disclosure_sha256 = load_disclosure_contract()
+    return service.record_consent(
+        owner_authorization, session_id, request_id=request_id,
+        accepted=True, scope="capture_review",
+        capture_protocol_version=protocol_version,
+        disclosure_version=disclosure["disclosure_version"],
+        disclosure_sha256=disclosure_sha256,
+    )
 
 class CaptureSessionIntegration(unittest.TestCase):
     def setUp(self):
@@ -103,8 +114,9 @@ class CaptureSessionIntegration(unittest.TestCase):
                          {item.session_id for item in self.store.list_owned(self.auth())})
         with tempfile.TemporaryDirectory() as root:
             service = CaptureEvidenceService(self.store, OriginalByteStore(root), 'P'*43)
-            service.record_consent(self.owner_auth(), case.capture_session_id,
-                request_id=uuid.uuid4(), accepted=True, scope='capture_review')
+            record_bound_owner_consent(
+                service, self.owner_auth(), case.capture_session_id, uuid.uuid4(),
+            )
             bound = self.store.get(self.auth(), case.capture_session_id)
             self.assertEqual(bound.owner_actor_id, 'claim-owner-0')
             with self.assertRaises(CaptureAuthorizationError):
@@ -141,9 +153,8 @@ class CaptureSessionIntegration(unittest.TestCase):
                         self.auth(), collision_id=collision_id, claim_id=claim_id,
                         request_id=str(uuid.uuid4()),
                     )
-                    service.record_consent(
-                        self.owner_auth(), case.capture_session_id, request_id=uuid.uuid4(),
-                        accepted=True, scope='capture_review',
+                    record_bound_owner_consent(
+                        service, self.owner_auth(), case.capture_session_id, uuid.uuid4(),
                     )
                     service.record_vehicle(
                         self.auth(), case.capture_session_id, request_id=uuid.uuid4(),
@@ -210,8 +221,12 @@ class CaptureSessionIntegration(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             byte_store = OriginalByteStore(root)
             service = CaptureEvidenceService(self.store, byte_store, 'P'*43)
+            disclosure, disclosure_sha256 = load_disclosure_contract()
             service.record_consent(self.owner_auth(), case.capture_session_id,
-                request_id=uuid.uuid4(), accepted=True, scope='capture_review')
+                request_id=uuid.uuid4(), accepted=True, scope='capture_review',
+                capture_protocol_version=LEGACY_CAPTURE_PROTOCOL,
+                disclosure_version=disclosure['disclosure_version'],
+                disclosure_sha256=disclosure_sha256)
             service.record_vehicle(self.auth(), case.capture_session_id,
                 request_id=uuid.uuid4(), vin='1HGCM82633A004352')
             originals = {}
@@ -350,8 +365,9 @@ class CaptureSessionIntegration(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             byte_store = OriginalByteStore(root)
             service = CaptureEvidenceService(self.store, byte_store, 'P'*43)
-            service.record_consent(self.owner_auth(), session_id,
-                request_id=uuid.uuid4(), accepted=True, scope='capture_review')
+            record_bound_owner_consent(
+                service, self.owner_auth(), session_id, uuid.uuid4(),
+            )
             service.record_vehicle(self.auth(), session_id,
                 request_id=uuid.uuid4(), vin='1HGCM82633A004352')
             raw = b'consent-withdrawal-retry-original'
@@ -553,8 +569,9 @@ class CaptureSessionIntegration(unittest.TestCase):
         claim = self.claim_cases.create(self.auth(), claim_id=str(uuid.uuid4()), request_id=str(uuid.uuid4()))
         with tempfile.TemporaryDirectory() as root:
             service = CaptureEvidenceService(self.store, OriginalByteStore(root), 'P'*43)
-            service.record_consent(self.owner_auth(), claim.capture_session_id,
-                request_id=uuid.uuid4(), accepted=True, scope='capture_review')
+            record_bound_owner_consent(
+                service, self.owner_auth(), claim.capture_session_id, uuid.uuid4(),
+            )
             service.record_vehicle(self.auth(), claim.capture_session_id,
                 request_id=uuid.uuid4(), vin='1HGCM82633A004352')
             readiness = service.evidence_readiness(self.auth(), claim.capture_session_id)

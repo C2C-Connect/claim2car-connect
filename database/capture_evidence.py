@@ -15,6 +15,7 @@ import hashlib
 import hmac
 import json
 import re
+from pathlib import Path
 from uuid import UUID, uuid5
 
 import psycopg
@@ -54,6 +55,26 @@ class OriginalArtifactDeletionPending(OSError):
         super().__init__(str(detail))
 
 DISCLOSURE_VERSION = "disclosure-v1"
+DISCLOSURE_CONTRACT_PATH = Path(__file__).resolve().parents[1] / "contracts" / "disclosure-v1.json"
+
+
+def load_disclosure_contract():
+    """Return the immutable capture disclosure and its exact source-byte digest."""
+    try:
+        raw = DISCLOSURE_CONTRACT_PATH.read_bytes()
+        document = json.loads(raw.decode("utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError):
+        raise ValueError("DISCLOSURE_CONTRACT_UNAVAILABLE") from None
+    if (type(document) is not dict
+            or document.get("disclosure_version") != DISCLOSURE_VERSION
+            or document.get("requires_explicit_acceptance") is not True
+            or type(document.get("sections")) is not list
+            or not document["sections"]
+            or any(not isinstance(section, str) or not section.strip() for section in document["sections"])):
+        raise ValueError("DISCLOSURE_CONTRACT_INVALID")
+    return document, hashlib.sha256(raw).hexdigest()
+
+
 OPERATOR_BODY_CLASSES = frozenset({
     "SEDAN", "SUV_CROSSOVER", "PICKUP", "VAN_MINIVAN", "COUPE",
     "HATCHBACK", "WAGON", "MOTORCYCLE", "COMMERCIAL_OTHER",
@@ -119,13 +140,50 @@ class CaptureEvidenceService:
         if not consents:
             return None
         actor, latest = consents[-1]
-        if type(latest) is not dict or set(latest) != {
-            "accepted", "owner_actor_id", "disclosure_version", "scope", "request_id"
-        } or type(latest.get("accepted")) is not bool or latest.get("owner_actor_id") != actor:
+        legacy_fields = {"accepted", "owner_actor_id", "disclosure_version", "scope", "request_id"}
+        bound_fields = legacy_fields | {"capture_protocol_version", "disclosure_sha256", "disclosure_acknowledgement"}
+        if (type(latest) is not dict or set(latest) not in (legacy_fields, bound_fields)
+                or type(latest.get("accepted")) is not bool or latest.get("owner_actor_id") != actor):
             raise CaptureSessionConflict("UNSUPPORTED_CONSENT_HISTORY")
         if latest["disclosure_version"] != DISCLOSURE_VERSION or latest["scope"] != "capture_review":
             raise CaptureSessionConflict("UNSUPPORTED_CONSENT_HISTORY")
+        if set(latest) == bound_fields:
+            try:
+                _document, expected_digest = load_disclosure_contract()
+            except ValueError:
+                raise CaptureSessionConflict("DISCLOSURE_CONTRACT_UNAVAILABLE") from None
+            if (not isinstance(latest["capture_protocol_version"], str)
+                    or not latest["capture_protocol_version"]
+                    or not isinstance(latest["disclosure_sha256"], str)
+                    or latest["disclosure_sha256"] != expected_digest
+                    or latest["disclosure_acknowledgement"] not in ("CLIENT_ACKNOWLEDGED", "SERVER_BOUND_UNCONFIRMED")):
+                raise CaptureSessionConflict("CONSENT_DISCLOSURE_BINDING_MISMATCH")
         return (actor, latest) if latest["accepted"] is True else None
+
+    @staticmethod
+    def _claim_case_consent_binding_valid(session, consent):
+        if session.scope != "persistent-claim-case":
+            return True
+        if consent is None:
+            return False
+        payload = consent[1]
+        return (
+            payload.get("capture_protocol_version") == session.capture_protocol_version
+            and payload.get("disclosure_acknowledgement") == "CLIENT_ACKNOWLEDGED"
+            and isinstance(payload.get("disclosure_sha256"), str)
+        )
+
+    @classmethod
+    def _require_claim_case_consent_binding(cls, session, consent):
+        if session.scope != "persistent-claim-case":
+            return
+        if consent is None:
+            raise CaptureSessionConflict("ACTIVE_OWNER_CONSENT_REQUIRED")
+        if consent[1].get("capture_protocol_version") != session.capture_protocol_version:
+            raise CaptureSessionConflict("CONSENT_CAPTURE_PROTOCOL_BINDING_REQUIRED")
+        if (consent[1].get("disclosure_acknowledgement") != "CLIENT_ACKNOWLEDGED"
+                or not isinstance(consent[1].get("disclosure_sha256"), str)):
+            raise CaptureSessionConflict("CAPTURE_DISCLOSURE_ACKNOWLEDGEMENT_REQUIRED")
 
     @staticmethod
     def _vehicle_record_payload_valid(payload):
@@ -230,7 +288,8 @@ class CaptureEvidenceService:
         # exception handling, and consented incident/vehicle sidecars.
         sidecar = {
             "VEHICLE_DECODE_CONSENT_RECORDED", "VEHICLE_PROFILE_DECODED",
-            "REVIEW_RECORDED", "DAMAGE_ASSESSMENT_REPORT_GENERATED",
+            "REVIEW_RECORDED", "EVIDENCE_SPINE_SEALED", "EVIDENCE_SPINE_REVIEW_RECORDED",
+            "DAMAGE_ASSESSMENT_REPORT_GENERATED",
             "CAPTURE_EXCEPTION_RECORDED", "CAPTURE_EXCEPTION_RESOLVED",
             "CAPTURE_SESSION_PAUSED", "CAPTURE_SESSION_RESUMED",
             "INCIDENT_INTAKE_CONSENT_RECORDED", "INCIDENT_INTAKE_RECORDED",
@@ -246,6 +305,7 @@ class CaptureEvidenceService:
                 raise CaptureAuthorizationError("OPERATOR_IDENTITY_REQUIRED")
             _session, history = self._history(conn, actor, session_id, creator_required=True)
             consent = self._consent_state(history)
+            consent_binding_valid = self._claim_case_consent_binding_valid(_session, consent)
             vehicle_present = self._has_valid_vehicle_reference(history, consent)
             protocol = require_implemented_protocol(_session.capture_protocol_version)
             paused = self._capture_paused(history)
@@ -288,15 +348,16 @@ class CaptureEvidenceService:
                     quality_results = payload["results"]
                 elif kind == "MANIFEST_SEALED":
                     sealed = True
-                elif kind == "REVIEW_RECORDED":
+                elif kind in ("REVIEW_RECORDED", "EVIDENCE_SPINE_REVIEW_RECORDED"):
                     review_recorded = True
             return {
                 "session_id": session_id,
                 "capture_protocol_version": _session.capture_protocol_version,
                 "capture_protocol_status": "implemented",
-                "consent_active": consent is not None,
+                "consent_active": consent is not None and consent_binding_valid,
+                "consent_binding_valid": consent_binding_valid,
                 "vehicle_reference_present": vehicle_present,
-                "capture_allowed": consent is not None and vehicle_present and not paused,
+                "capture_allowed": consent is not None and consent_binding_valid and vehicle_present and not paused,
                 "capture_paused": paused,
                 "active_capture_exceptions": exceptions,
                 "registered_artifacts": [latest_artifacts[slot] for slot in slots if slot in latest_artifacts],
@@ -484,7 +545,23 @@ class CaptureEvidenceService:
                          kind=kind, reason="capture session " + ("paused" if pause else "resumed"), payload=payload)
         return {"session_id": session_id, "paused": pause, "replayed": False}
 
-    def record_consent(self, authorization, session_id, *, request_id, accepted, scope):
+    def get_consent_context(self, authorization, session_id):
+        session_id = self._session_id(session_id)
+        with self.sessions._authorized(authorization) as (conn, actor):
+            if actor.actor_role != "owner":
+                raise CaptureAuthorizationError("OWNER_IDENTITY_REQUIRED")
+            session, _history = self._history(conn, actor, session_id, creator_required=False)
+            document, disclosure_sha256 = load_disclosure_contract()
+            return {
+                "session_id": session_id,
+                "scope": "capture_review",
+                "capture_protocol_version": session.capture_protocol_version,
+                "disclosure_version": document["disclosure_version"],
+                "disclosure_sha256": disclosure_sha256,
+            }
+
+    def record_consent(self, authorization, session_id, *, request_id, accepted, scope,
+                       capture_protocol_version=None, disclosure_version=None, disclosure_sha256=None):
         session_id = self._session_id(session_id)
         request_id = self._request_id(request_id)
         if type(accepted) is not bool or scope != "capture_review":
@@ -493,6 +570,17 @@ class CaptureEvidenceService:
             if actor.actor_role != "owner":
                 raise CaptureAuthorizationError("OWNER_IDENTITY_REQUIRED")
             _session, history = self._history(conn, actor, session_id, creator_required=False)
+            document, expected_disclosure_sha256 = load_disclosure_contract()
+            client_acknowledged = all(value is not None for value in (
+                capture_protocol_version, disclosure_version, disclosure_sha256,
+            ))
+            capture_protocol_version = capture_protocol_version or _session.capture_protocol_version
+            disclosure_version = disclosure_version or document["disclosure_version"]
+            disclosure_sha256 = disclosure_sha256 or expected_disclosure_sha256
+            if (capture_protocol_version != _session.capture_protocol_version
+                    or disclosure_version != document["disclosure_version"]
+                    or disclosure_sha256 != expected_disclosure_sha256):
+                raise ValueError("CONSENT_BINDING_MISMATCH")
             if _session.scope == "persistent-claim-case":
                 binding = conn.execute(
                     "SELECT faos.bind_claim_case_owner(%s::uuid,%s::text,%s::text)",
@@ -504,7 +592,12 @@ class CaptureEvidenceService:
             payload = {
                 "accepted": accepted,
                 "owner_actor_id": actor.actor_id,
-                "disclosure_version": DISCLOSURE_VERSION,
+                "disclosure_version": disclosure_version,
+                "disclosure_sha256": disclosure_sha256,
+                "capture_protocol_version": capture_protocol_version,
+                "disclosure_acknowledgement": (
+                    "CLIENT_ACKNOWLEDGED" if client_acknowledged else "SERVER_BOUND_UNCONFIRMED"
+                ),
                 "scope": scope,
                 "request_id": request_id,
             }
@@ -557,6 +650,15 @@ class CaptureEvidenceService:
                         "SELECT faos.revoke_vehicle_decode_profiles(%s::uuid,%s::text,%s::text)",
                         (actor.tenant_id, session_id, actor.actor_id),
                     )
+            consent_time_row = conn.execute(
+                "SELECT occurred_at FROM faos.events WHERE tenant_id=%s AND session_id=%s AND event_id=%s",
+                (actor.tenant_id, session_id, event_id),
+            ).fetchone()
+            consented_at_value = consent_time_row[0] if consent_time_row else None
+            consented_at = (
+                consented_at_value.isoformat() if hasattr(consented_at_value, "isoformat")
+                else consented_at_value
+            )
         if accepted:
             deleted = pending = derived_deleted = derived_pending = 0
         else:
@@ -575,13 +677,21 @@ class CaptureEvidenceService:
                     first_failure = error
             if first_failure is not None:
                 raise OriginalArtifactDeletionPending(first_failure) from None
-        return {"session_id": session_id, "accepted": accepted, "replayed": replayed,
+        return {
+                "session_id": session_id, "accepted": accepted, "replayed": replayed,
+                "consent_event_id": event_id, "consented_at": consented_at,
+                "owner_actor_id": actor.actor_id,
+                "capture_protocol_version": capture_protocol_version,
+                "disclosure_version": disclosure_version,
+                "disclosure_sha256": disclosure_sha256,
+                "disclosure_acknowledgement": payload["disclosure_acknowledgement"],
                 "deleted_original_artifacts": deleted,
                 "pending_original_artifacts": pending,
                 "original_artifact_deletion_status": "NOT_REQUESTED" if accepted else "COMPLETE",
                 "deleted_derived_artifacts": derived_deleted,
                 "pending_derived_artifacts": derived_pending,
-                "derived_artifact_deletion_status": "NOT_REQUESTED" if accepted else "COMPLETE"}
+                "derived_artifact_deletion_status": "NOT_REQUESTED" if accepted else "COMPLETE"
+        }
 
     def record_consent_queue_purge_report(
         self, authorization, session_id, *, request_id, browser_instance_id,
@@ -933,6 +1043,7 @@ class CaptureEvidenceService:
             consent = self._consent_state(history)
             if consent is None:
                 raise CaptureAuthorizationError("ACTIVE_CAPTURE_OWNER_CONSENT_REQUIRED")
+            self._require_claim_case_consent_binding(_session, consent)
             identity = self._vehicle_identity(history, consent)
             if identity is None or identity["vin"] != vin or identity["vin_hmac_sha256"] != vin_digest:
                 raise CaptureSessionConflict("ACTIVE_CAPTURE_VEHICLE_IDENTITY_REQUIRED")
@@ -1074,7 +1185,9 @@ class CaptureEvidenceService:
             if actor.actor_role not in ("operator", "supervisor"):
                 raise CaptureAuthorizationError("OPERATOR_IDENTITY_REQUIRED")
             _session, history = self._history(conn, actor, session_id, creator_required=True)
-            if self._consent_state(history) is None:
+            consent = self._consent_state(history)
+            self._require_claim_case_consent_binding(_session, consent)
+            if consent is None:
                 raise CaptureSessionConflict("ACTIVE_OWNER_CONSENT_REQUIRED")
             payload = {
                 "request_id": request_id,
@@ -1159,6 +1272,7 @@ class CaptureEvidenceService:
             consent = self._consent_state(history)
             if consent is None:
                 raise CaptureSessionConflict("ACTIVE_OWNER_CONSENT_REQUIRED")
+            self._require_claim_case_consent_binding(_session, consent)
             if not self._has_valid_vehicle_reference(history, consent):
                 raise CaptureSessionConflict("VEHICLE_REFERENCE_REQUIRED")
             if any(kind in ("QUALITY_RECORDED", "MANIFEST_SEALED", "REVIEW_RECORDED")
@@ -1280,6 +1394,7 @@ class CaptureEvidenceService:
             consent = self._consent_state(history)
             if consent is None:
                 raise CaptureSessionConflict("ACTIVE_OWNER_CONSENT_REQUIRED")
+            self._require_claim_case_consent_binding(_session, consent)
             if not self._has_valid_vehicle_reference(history, consent):
                 raise CaptureSessionConflict("VEHICLE_REFERENCE_REQUIRED")
             for kind, _who, old, old_id in history:
@@ -1342,8 +1457,10 @@ class CaptureEvidenceService:
                 raise CaptureSessionConflict("CAPTURE_SESSION_PAUSED")
             if self._active_capture_exceptions(history):
                 raise CaptureSessionConflict("UNRESOLVED_CAPTURE_EXCEPTIONS")
-            if self._consent_state(history) is None:
+            consent = self._consent_state(history)
+            if consent is None:
                 raise CaptureSessionConflict("ACTIVE_OWNER_CONSENT_REQUIRED")
+            self._require_claim_case_consent_binding(_session, consent)
             for kind, seal_actor, old, old_id in history:
                 if old_id == event_id:
                     if kind == "MANIFEST_SEALED" and type(old) is dict:

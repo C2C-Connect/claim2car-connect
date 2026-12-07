@@ -9,6 +9,7 @@ import hashlib
 from io import BytesIO
 import json
 import os
+from pathlib import Path
 import subprocess
 import sys
 import tempfile
@@ -130,10 +131,25 @@ class CaptureHttpIntegration(unittest.TestCase):
                     self.assertFalse(preview.json()["persisted_to_incident"])
                     self.assertEqual(len(preview_calls), 1)
 
+                    disclosure_response = client.get("/v1/capture-disclosure", headers=operator_headers)
+                    self.assertEqual(disclosure_response.status_code, 200, disclosure_response.text)
+                    disclosure = disclosure_response.json()
+                    consent_context = client.get(
+                        f"/v1/capture-sessions/{session_id}/consent-context", headers=owner_headers,
+                    )
+                    self.assertEqual(consent_context.status_code, 200, consent_context.text)
+                    self.assertEqual(consent_context.json()["capture_protocol_version"], DEFAULT_CAPTURE_PROTOCOL)
+                    self.assertEqual(consent_context.json()["disclosure_version"], disclosure["disclosure_version"])
+                    self.assertEqual(consent_context.json()["disclosure_sha256"], disclosure["sha256"])
                     consent = client.post(
                         f"/v1/capture-sessions/{session_id}/consent",
                         headers=owner_headers,
-                        json={"request_id": str(uuid.uuid4()), "accepted": True, "scope": "capture_review"},
+                        json={
+                            "request_id": str(uuid.uuid4()), "accepted": True, "scope": "capture_review",
+                            "capture_protocol_version": DEFAULT_CAPTURE_PROTOCOL,
+                            "disclosure_version": disclosure["disclosure_version"],
+                            "disclosure_sha256": disclosure["sha256"],
+                        },
                     )
                     self.assertEqual(consent.status_code, 200, consent.text)
 
@@ -258,11 +274,203 @@ class CaptureHttpIntegration(unittest.TestCase):
                     jpeg_buffer = BytesIO()
                     Image.new("RGB", (64, 64), (128, 132, 136)).save(jpeg_buffer, format="JPEG")
                     valid_jpeg = jpeg_buffer.getvalue()
-                    for index, slot in enumerate(CANONICAL_SLOTS):
-                        raw = valid_jpeg if index == 0 else ("synthetic-http-original:" + slot).encode("ascii")
+
+                    # M1-A: prove one required original end-to-end before expanding
+                    # the same canonical session to the complete frozen 12-v1 set.
+                    first_slot = CANONICAL_SLOTS[0]
+                    first_mime_artifact_id = str(uuid.uuid4())
+                    originals[first_mime_artifact_id] = valid_jpeg
+                    first_upload = client.post(
+                        f"/v1/capture-sessions/{session_id}/artifacts",
+                        headers=operator_headers,
+                        json={
+                            "request_id": str(uuid.uuid4()),
+                            "artifact_id": first_mime_artifact_id,
+                            "slot": first_slot,
+                            "payload_base64": base64.b64encode(valid_jpeg).decode("ascii"),
+                            "sha256": hashlib.sha256(valid_jpeg).hexdigest(),
+                            "mime_type": "image/jpeg",
+                        },
+                    )
+                    self.assertEqual(first_upload.status_code, 200, first_upload.text)
+                    self.assertEqual(first_upload.json()["mime_type"], "image/jpeg")
+                    self.assertTrue(first_upload.json()["mime_type_signature_verified"])
+
+                    spine_seal = client.post(
+                        f"/v1/capture-sessions/{session_id}/evidence-spine-seal",
+                        headers=operator_headers,
+                        json={"request_id": str(uuid.uuid4()), "artifact_id": first_mime_artifact_id},
+                    )
+                    self.assertEqual(spine_seal.status_code, 200, spine_seal.text)
+                    self.assertTrue(spine_seal.json()["server_sha256_verified"])
+                    self.assertFalse(spine_seal.json()["full_manifest_complete"])
+                    self.assertEqual(spine_seal.json()["completeness"], "ONE_REQUIRED_SLOT_OF_12")
+                    self.assertEqual(spine_seal.json()["sha256"], hashlib.sha256(valid_jpeg).hexdigest())
+
+                    # Start a separate interpreter and rebuild the app/service
+                    # objects before reviewer retrieval; only PostgreSQL and the
+                    # persistent original-byte directory survive this boundary.
+                    spine_restart_environment = {
+                        **os.environ,
+                        "C2C_TEST_DSNS": json.dumps(self.db.dsns),
+                        "C2C_TEST_TENANT_ID": self.db.f.tenants[0],
+                        "C2C_TEST_REVIEWER_ROLE": self.db.f.roles[0],
+                        "C2C_TEST_REVIEWER_TOKEN": self.db.reviewer_token,
+                        "C2C_TEST_SESSION_ID": session_id,
+                        "C2C_TEST_ARTIFACT_ID": first_mime_artifact_id,
+                        "C2C_TEST_ORIGINAL_B64": base64.b64encode(valid_jpeg).decode("ascii"),
+                        "C2C_TEST_EXPECTED_SPINE_DIGEST": spine_seal.json()["evidence_digest"],
+                    }
+                    spine_restart_script = r'''
+import base64, hashlib, json, os, time, uuid
+from fastapi.testclient import TestClient
+from app.capture_api import CaptureRuntime, create_capture_app
+from app.identity import ActorBinding, Credential, CredentialResolver
+from app.main import Settings
+from database.capture_sessions import CaptureSessionStore
+from database.claim_cases import ClaimCaseStore
+
+token = os.environ["C2C_TEST_REVIEWER_TOKEN"]
+tenant_id = uuid.UUID(os.environ["C2C_TEST_TENANT_ID"])
+credential = Credential(
+    hashlib.sha256(token.encode()).hexdigest(),
+    ActorBinding("claim-reviewer-0", tenant_id, os.environ["C2C_TEST_REVIEWER_ROLE"], "reviewer"),
+    int(time.time()) + 3600,
+)
+resolver = CredentialResolver([credential])
+store = CaptureSessionStore(resolver, json.loads(os.environ["C2C_TEST_DSNS"]))
+runtime = CaptureRuntime(resolver, store, Settings(), ClaimCaseStore(store))
+session_id = os.environ["C2C_TEST_SESSION_ID"]
+artifact_id = os.environ["C2C_TEST_ARTIFACT_ID"]
+expected_bytes = base64.b64decode(os.environ["C2C_TEST_ORIGINAL_B64"])
+with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
+    headers = {"Authorization": "Bearer " + token}
+    details = client.get(f"/v1/review-sessions/{session_id}", headers=headers)
+    assert details.status_code == 200, details.text
+    assert details.json()["seal_type"] == "SINGLE_ARTIFACT"
+    assert details.json()["evidence_digest"] == os.environ["C2C_TEST_EXPECTED_SPINE_DIGEST"]
+    original = client.get(f"/v1/review-sessions/{session_id}/artifacts/{artifact_id}", headers=headers)
+    assert original.status_code == 200, original.text
+    assert original.content == expected_bytes
+    decision = client.post(
+        f"/v1/capture-sessions/{session_id}/review", headers=headers,
+        json={
+            "request_id": str(uuid.uuid4()), "disposition": "NOTE_ONLY",
+            "reason": "Synthetic reviewer decision after a fresh application process.",
+        },
+    )
+    assert decision.status_code == 200, decision.text
+    reviewed = client.get(f"/v1/review-sessions/{session_id}", headers=headers)
+    assert reviewed.status_code == 200, reviewed.text
+    assert reviewed.json()["review"]["disposition"] == "NOTE_ONLY"
+    print(json.dumps({
+        "seal_type": details.json()["seal_type"],
+        "evidence_digest": details.json()["evidence_digest"],
+        "artifact_sha256": hashlib.sha256(original.content).hexdigest(),
+        "review_actor_id": reviewed.json()["review"]["actor_id"],
+        "review_event_id": reviewed.json()["review"]["event_id"],
+        "review_disposition": reviewed.json()["review"]["disposition"],
+        "process_restarted": True,
+    }, sort_keys=True))
+'''
+                    spine_restart_result = subprocess.run(
+                        [sys.executable, "-c", spine_restart_script],
+                        env=spine_restart_environment, capture_output=True,
+                        text=True, timeout=60, check=False,
+                    )
+                    self.assertEqual(
+                        spine_restart_result.returncode, 0,
+                        spine_restart_result.stdout + "\\n" + spine_restart_result.stderr,
+                    )
+                    spine_restart_proof = json.loads(spine_restart_result.stdout.strip().splitlines()[-1])
+                    self.assertTrue(spine_restart_proof["process_restarted"])
+                    self.assertEqual(spine_restart_proof["seal_type"], "SINGLE_ARTIFACT")
+                    self.assertEqual(spine_restart_proof["evidence_digest"], spine_seal.json()["evidence_digest"])
+                    self.assertEqual(spine_restart_proof["artifact_sha256"], hashlib.sha256(valid_jpeg).hexdigest())
+
+                    reviewer_identity = client.get("/v1/identity", headers={"Authorization": self.db.reviewer_auth()})
+                    self.assertEqual(reviewer_identity.status_code, 200, reviewer_identity.text)
+                    spine_details = client.get(
+                        f"/v1/review-sessions/{session_id}", headers={"Authorization": self.db.reviewer_auth()},
+                    )
+                    self.assertEqual(spine_details.status_code, 200, spine_details.text)
+                    self.assertEqual(spine_details.json()["seal_type"], "SINGLE_ARTIFACT")
+                    self.assertFalse(spine_details.json()["full_manifest_complete"])
+                    self.assertEqual(len(spine_details.json()["artifacts"]), 1)
+                    spine_original = client.get(
+                        f"/v1/review-sessions/{session_id}/artifacts/{first_mime_artifact_id}",
+                        headers={"Authorization": self.db.reviewer_auth()},
+                    )
+                    self.assertEqual(spine_original.status_code, 200, spine_original.text)
+                    self.assertEqual(spine_original.content, valid_jpeg)
+                    self.assertEqual(hashlib.sha256(spine_original.content).hexdigest(), spine_seal.json()["sha256"])
+                    self.assertEqual(spine_restart_proof["review_disposition"], "NOTE_ONLY")
+                    self.assertEqual(spine_restart_proof["review_actor_id"], "claim-reviewer-0")
+                    spine_reviewed = client.get(
+                        f"/v1/review-sessions/{session_id}", headers={"Authorization": self.db.reviewer_auth()},
+                    )
+                    self.assertEqual(spine_reviewed.status_code, 200, spine_reviewed.text)
+                    self.assertEqual(spine_reviewed.json()["review"]["actor_id"], reviewer_identity.json()["actor_id"])
+                    self.assertEqual(spine_reviewed.json()["review"]["disposition"], "NOTE_ONLY")
+                    self.assertFalse(spine_reviewed.json()["full_manifest_complete"])
+                    self.assertTrue(consent.json()["consent_event_id"])
+                    self.assertTrue(consent.json()["consented_at"])
+                    self.assertTrue(spine_details.json()["sealed_at"])
+                    self.assertTrue(spine_reviewed.json()["review"]["reviewed_at"])
+
+                    # Preserve a concrete, inspectable proof record in the CI
+                    # artifact rather than relying only on a passing assertion.
+                    proof = {
+                        "schema": "claim2car-evidence-spine-proof-v1",
+                        "verification_status": "VERIFIED_IN_CI_SYNTHETIC_POSTGRES",
+                        "session_id": session_id,
+                        "capture_protocol_version": DEFAULT_CAPTURE_PROTOCOL,
+                        "consent": {
+                            "event_id": consent.json()["consent_event_id"],
+                            "owner_actor_id": consent.json()["owner_actor_id"],
+                            "recorded_at": consent.json()["consented_at"],
+                            "disclosure_version": consent.json()["disclosure_version"],
+                            "disclosure_sha256": consent.json()["disclosure_sha256"],
+                            "capture_protocol_version": consent.json()["capture_protocol_version"],
+                            "acknowledgement": consent.json()["disclosure_acknowledgement"],
+                        },
+                        "artifact": {
+                            "artifact_id": first_mime_artifact_id,
+                            "slot": first_slot,
+                            "sha256": hashlib.sha256(valid_jpeg).hexdigest(),
+                            "byte_length": len(valid_jpeg),
+                            "retrieved_sha256_after_process_restart": spine_restart_proof["artifact_sha256"],
+                            "original_bytes_match": spine_restart_proof["artifact_sha256"] == hashlib.sha256(valid_jpeg).hexdigest(),
+                        },
+                        "seal": {
+                            "event_id": spine_seal.json()["seal_event_id"],
+                            "evidence_digest": spine_seal.json()["evidence_digest"],
+                            "sealed_at": spine_details.json()["sealed_at"],
+                            "server_sha256_verified": spine_seal.json()["server_sha256_verified"],
+                            "full_manifest_complete": spine_seal.json()["full_manifest_complete"],
+                            "completeness": spine_seal.json()["completeness"],
+                        },
+                        "restart_recovery": {
+                            "fresh_application_process": spine_restart_proof["process_restarted"],
+                            "reviewer_retrieved_original": True,
+                        },
+                        "review": {
+                            "event_id": spine_reviewed.json()["review"]["event_id"],
+                            "actor_id": spine_reviewed.json()["review"]["actor_id"],
+                            "reviewed_at": spine_reviewed.json()["review"]["reviewed_at"],
+                            "disposition": spine_reviewed.json()["review"]["disposition"],
+                        },
+                        "not_claimed": ["offline_browser_sync", "persistent_staging_deployment", "physical_ipad_field_qualification", "full_m1_acceptance"],
+                    }
+                    proof_path = Path("output/full-suite/evidence-spine-proof.json")
+                    proof_path.parent.mkdir(parents=True, exist_ok=True)
+                    proof_path.write_text(json.dumps(proof, indent=2, sort_keys=True) + "\\n", encoding="utf-8")
+
+                    # Expand the already-proven session to all remaining required
+                    # 12-v1 slots; the one-slot seal remains a separate immutable event.
+                    for index, slot in enumerate(CANONICAL_SLOTS[1:], start=1):
+                        raw = ("synthetic-http-original:" + slot).encode("ascii")
                         artifact_id = str(uuid.uuid4())
-                        if index == 0:
-                            first_mime_artifact_id = artifact_id
                         originals[artifact_id] = raw
                         upload_body = {
                             "request_id": str(uuid.uuid4()),
@@ -271,17 +479,12 @@ class CaptureHttpIntegration(unittest.TestCase):
                             "payload_base64": base64.b64encode(raw).decode("ascii"),
                             "sha256": hashlib.sha256(raw).hexdigest(),
                         }
-                        if index == 0:
-                            upload_body["mime_type"] = "image/jpeg"
                         uploaded = client.post(
                             f"/v1/capture-sessions/{session_id}/artifacts",
                             headers=operator_headers,
                             json=upload_body,
                         )
                         self.assertEqual(uploaded.status_code, 200, f"{slot}: {uploaded.text}")
-                        if index == 0:
-                            self.assertEqual(uploaded.json()["mime_type"], "image/jpeg")
-                            self.assertTrue(uploaded.json()["mime_type_signature_verified"])
 
                     quality = client.post(
                         f"/v1/capture-sessions/{session_id}/quality",

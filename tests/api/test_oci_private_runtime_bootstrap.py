@@ -154,6 +154,9 @@ def test_synthetic_live_staging_acceptance_harness_is_12_slot_and_guarded():
     assert all(f'"{slot}"' in source for slot in slots)
     assert all(part in source for part in ('\"podman\"', '\"restart\"', '\"claim2car-app\"'))
     assert "EVIDENCE_ARTIFACT_CONFLICT" in source
+    assert "reviewer_decision_restart_verified" in source
+    assert "Attributable reviewer decision did not survive application restart." in source
+    assert "exact frozen 12-v1 slot set" in source
     assert "atexit.register(cleanup_synthetic_consent)" in source
     assert "automatic consent cleanup failed" in source
     assert "withdrawal did not remove synthetic original bytes" in source
@@ -165,6 +168,20 @@ def test_synthetic_live_staging_acceptance_harness_is_12_slot_and_guarded():
     missing_confirmation=subprocess.run(["python3",str(script)],capture_output=True,text=True)
     assert missing_confirmation.returncode==2
     assert "confirm-synthetic" in missing_confirmation.stderr
+
+def test_synthetic_staging_originals_are_deterministic_pngs(tmp_path):
+    import importlib.util
+    from app.media_metadata import detect_media_type
+    script = ROOT / "scripts" / "oci_staging_capture_acceptance.py"
+    spec = importlib.util.spec_from_file_location("c2c_staging_acceptance_png", script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    first = module.synthetic_png("session-1", "front")
+    assert first == module.synthetic_png("session-1", "front")
+    assert first != module.synthetic_png("session-1", "rear")
+    assert detect_media_type(first) == "image/png"
+    assert first.startswith(bytes.fromhex("89504e470d0a1a0a"))
+
 
 def test_synthetic_original_path_guard_rejects_unsafe_components(tmp_path):
     import importlib.util

@@ -9,8 +9,10 @@ import json
 import os
 import re
 import subprocess
+import struct
 import sys
 import time
+import zlib
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -55,6 +57,22 @@ atexit.register(cleanup_synthetic_consent)
 
 def rid():
     return str(uuid.uuid4())
+
+
+def synthetic_png(session_id: str, slot: str) -> bytes:
+    """Build a valid deterministic 1x1 RGB PNG for synthetic staging only."""
+    pixel = hashlib.sha256((session_id + ":" + slot).encode("utf-8")).digest()[:3]
+
+    def chunk(kind: bytes, payload: bytes) -> bytes:
+        checksum = zlib.crc32(kind + payload) & 0xFFFFFFFF
+        return struct.pack(">I", len(payload)) + kind + payload + struct.pack(">I", checksum)
+
+    return (
+        bytes.fromhex("89504e470d0a1a0a")
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(bytes.fromhex("00") + pixel))
+        + chunk(b"IEND", b"")
+    )
 
 
 def request(base, method, path, token, body=None, expected=200):
@@ -143,11 +161,18 @@ def main():
     case = json_request(base, "POST", "/v1/claim-cases", operator,
                         {"claim_id": claim_id, "request_id": rid()}, 201)
     session_id = case["capture_session_id"]
+    capture_protocol_version = case.get("capture_protocol_version") or "claims2car-12-v1"
     CLEANUP_BASE, CLEANUP_SESSION, CLEANUP_OWNER = base, session_id, owner
     json_request(base, "POST", f"/v1/collisions/{collision_id}/claims", operator,
                  {"claim_id": claim_id, "request_id": rid()}, 201)
+    disclosure = json_request(base, "GET", "/v1/capture-disclosure", operator, expected=200)
     json_request(base, "POST", f"/v1/capture-sessions/{session_id}/consent", owner,
-                 {"request_id": rid(), "accepted": True, "scope": "capture_review"}, 200)
+                 {
+                     "request_id": rid(), "accepted": True, "scope": "capture_review",
+                     "capture_protocol_version": capture_protocol_version,
+                     "disclosure_version": disclosure["disclosure_version"],
+                     "disclosure_sha256": disclosure["sha256"],
+                 }, 200)
     CLEANUP_CONSENT = True
     json_request(base, "POST", f"/v1/capture-sessions/{session_id}/vehicle-reference", operator,
                  {"request_id": rid(), "vin": TEST_VIN}, 200)
@@ -155,12 +180,12 @@ def main():
     originals = {}
     for slot in SLOTS:
         artifact_id = rid()
-        raw = ("CLAIM2CAR-SYNTHETIC-STAGING:" + session_id + ":" + slot).encode("ascii")
+        raw = synthetic_png(session_id, slot)
         digest = hashlib.sha256(raw).hexdigest()
         originals[artifact_id] = (slot, raw, digest)
         json_request(base, "POST", f"/v1/capture-sessions/{session_id}/artifacts", operator,
                      {"request_id": rid(), "artifact_id": artifact_id, "slot": slot,
-                      "payload_base64": base64.b64encode(raw).decode("ascii"), "sha256": digest}, 200)
+                      "payload_base64": base64.b64encode(raw).decode("ascii"), "sha256": digest, "mime_type": "image/png"}, 200)
     json_request(base, "POST", f"/v1/capture-sessions/{session_id}/quality", operator,
                  {"request_id": rid(), "results": {slot: True for slot in SLOTS}}, 200)
     sealed = json_request(base, "POST", f"/v1/capture-sessions/{session_id}/seal", operator,
@@ -168,16 +193,28 @@ def main():
     manifest_digest = sealed["manifest_digest"]
 
     details = json_request(base, "GET", f"/v1/review-sessions/{session_id}", reviewer, expected=200)
-    if details.get("manifest_digest") != manifest_digest or len(details.get("artifacts", [])) != len(SLOTS):
-        raise RuntimeError("Reviewer manifest or artifact count does not match sealed 16-slot capture.")
+    if (details.get("manifest_digest") != manifest_digest
+            or details.get("capture_protocol_version") != "claims2car-12-v1"
+            or len(details.get("artifacts", [])) != 12
+            or {item.get("slot") for item in details.get("artifacts", [])} != set(SLOTS)):
+        raise RuntimeError("Reviewer manifest does not contain the exact frozen 12-v1 slot set.")
     for artifact_id, (_slot, expected_bytes, expected_digest) in originals.items():
         raw, _ = request(base, "GET", f"/v1/review-sessions/{session_id}/artifacts/{artifact_id}", reviewer)
         if raw != expected_bytes or hashlib.sha256(raw).hexdigest() != expected_digest:
             raise RuntimeError("Reviewer original-byte retrieval or SHA-256 mismatch.")
 
-    json_request(base, "POST", f"/v1/capture-sessions/{session_id}/review", reviewer,
-                 {"request_id": rid(), "disposition": "NOTE_ONLY",
-                  "reason": "Synthetic staging acceptance only; not a real claim review."}, 200)
+    decision = json_request(
+        base, "POST", f"/v1/capture-sessions/{session_id}/review", reviewer,
+        {"request_id": rid(), "disposition": "NOTE_ONLY",
+         "reason": "Synthetic staging acceptance only; not a real claim review."}, 200,
+    )
+    reviewed = json_request(base, "GET", f"/v1/review-sessions/{session_id}", reviewer, expected=200)
+    review = reviewed.get("review") or {}
+    if (review.get("disposition") != "NOTE_ONLY" or not review.get("event_id")
+            or not review.get("actor_id") or not review.get("reviewed_at")):
+        raise RuntimeError("Reviewer decision is missing attributable actor, event ID, or server timestamp.")
+    if review.get("event_id") != decision.get("event_id") and decision.get("event_id"):
+        raise RuntimeError("Reviewer decision event ID differs between write and read paths.")
 
     if not args.skip_container_restart:
         restarted = subprocess.run(["podman", "restart", "claim2car-app"], capture_output=True, text=True, timeout=120)
@@ -187,6 +224,12 @@ def main():
         details_after = json_request(base, "GET", f"/v1/review-sessions/{session_id}", reviewer, expected=200)
         if details_after.get("manifest_digest") != manifest_digest:
             raise RuntimeError("Manifest digest changed or did not survive runtime restart.")
+        review_after = details_after.get("review") or {}
+        if (review_after.get("event_id") != review.get("event_id")
+                or review_after.get("actor_id") != review.get("actor_id")
+                or review_after.get("reviewed_at") != review.get("reviewed_at")
+                or review_after.get("disposition") != "NOTE_ONLY"):
+            raise RuntimeError("Attributable reviewer decision did not survive application restart.")
         for artifact_id, (_slot, expected_bytes, expected_digest) in originals.items():
             raw, _ = request(base, "GET", f"/v1/review-sessions/{session_id}/artifacts/{artifact_id}", reviewer)
             if raw != expected_bytes or hashlib.sha256(raw).hexdigest() != expected_digest:
@@ -216,8 +259,14 @@ def main():
         "synthetic_only": True,
         "capture_protocol": "claims2car-12-v1",
         "slots_uploaded": len(SLOTS),
+        "slot_hashes": {slot: digest for _artifact_id, (slot, _raw, digest) in originals.items()},
         "manifest_sha256": manifest_digest,
+        "reviewer_decision": {
+            "event_id": review["event_id"], "actor_id": review["actor_id"],
+            "disposition": review["disposition"], "reviewed_at": review["reviewed_at"],
+        },
         "restart_verified": not args.skip_container_restart,
+        "reviewer_decision_restart_verified": not args.skip_container_restart,
         "reviewer_retrieval_verified": True,
         "tamper_rejection_verified": True,
         "consent_withdrawal_deletion_verified": True,
