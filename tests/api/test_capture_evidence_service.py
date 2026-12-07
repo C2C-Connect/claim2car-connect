@@ -365,7 +365,7 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
             "operator-token", self.session_id, request_id=UUID(int=911),
             vin="1HGCM82633A004352",
         )
-        raw = b"\\xff\\xd8\\xffunacknowledged-disclosure"
+        raw = bytes.fromhex("ffd8ff") + b"unacknowledged-disclosure"
         artifact_id = str(UUID(int=912))
         self.service.register_artifact(
             "operator-token", self.session_id, request_id=UUID(int=913),
