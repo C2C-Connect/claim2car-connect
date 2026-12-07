@@ -6,6 +6,9 @@ let identity = null;
 let activeSession = null;
 let activeProtocolVersion = "claims2car-12-v1";
 let activeReadiness = null;
+let ownerDisclosure = null;
+let spineSealed = false;
+let pendingEvidenceCount = 0;
 let pendingClaimCase = null;
 let claimCaseRequestInFlight = false;
 let evidenceQueue = null;
@@ -85,6 +88,8 @@ function applyProtocolCaptureState() {
 }
 function setCase(id, protocolVersion = activeProtocolVersion) {
   activeSession = id;
+  spineSealed = false;
+  pendingEvidenceCount = 0;
   activeProtocolVersion = protocolVersion;
   SLOTS = PROTOCOL_SLOTS[protocolVersion] || [];
   activeReadiness = null;
@@ -137,6 +142,8 @@ async function loadCaptureProtocols() {
 }
 function disconnect() {
   token = null; identity = null; activeSession = null; activeReadiness = null;
+  ownerDisclosure = null; spineSealed = false; pendingEvidenceCount = 0;
+  $("consent-accepted").checked = false; $("consent-accepted").disabled = true;
   activeProtocolVersion = "claims2car-12-v1";
   applyProtocolCaptureState();
   $("access-token").value = "";
@@ -276,15 +283,68 @@ async function refreshIncidentDetails() {
   }
 }
 
+async function loadOwnerDisclosure() {
+  const id = $("owner-session-id").value.trim();
+  if (!id) return message("owner-message","Enter the session UUID before loading its disclosure.",true);
+  const button = $("load-owner-disclosure");
+  button.disabled = true;
+  try {
+    const context = await api(`/api/v1/capture-sessions/${encodeURIComponent(id)}/consent-context`);
+    const disclosure = await api("/api/v1/capture-disclosure");
+    if (context.disclosure_version !== disclosure.disclosure_version
+        || context.disclosure_sha256 !== disclosure.sha256
+        || !Array.isArray(disclosure.sections) || !disclosure.sections.length) {
+      throw new Error("CONSENT_DISCLOSURE_BINDING_MISMATCH");
+    }
+    ownerDisclosure = {
+      session_id:id,
+      capture_protocol_version:context.capture_protocol_version,
+      disclosure_version:context.disclosure_version,
+      disclosure_sha256:context.disclosure_sha256,
+    };
+    const panel = $("owner-disclosure");
+    panel.replaceChildren();
+    const heading = document.createElement("strong");
+    heading.textContent = "Capture disclosure · " + disclosure.disclosure_version;
+    panel.append(heading);
+    disclosure.sections.forEach((section,index) => {
+      const paragraph = document.createElement("p");
+      paragraph.textContent = (index+1) + ". " + section;
+      panel.append(paragraph);
+    });
+    const binding = document.createElement("p");
+    binding.className = "fine";
+    binding.textContent = "This consent is bound to " + context.capture_protocol_version
+      + " and disclosure SHA-256 " + context.disclosure_sha256 + ".";
+    panel.append(binding);
+    $("consent-accepted").checked = false;
+    $("consent-accepted").disabled = false;
+    message("owner-message","Exact session disclosure loaded. Review it before choosing whether to consent.");
+  } catch (error) {
+    ownerDisclosure = null;
+    $("consent-accepted").checked = false;
+    $("consent-accepted").disabled = true;
+    message("owner-message",error.message,true);
+  } finally { button.disabled = false; }
+}
 async function recordConsent() {
   const id = $("owner-session-id").value.trim();
   if (!id || !$("consent-accepted").checked) return message("owner-message","Enter the case ID and explicitly accept the disclosure.",true);
+  if (!ownerDisclosure || ownerDisclosure.session_id !== id) {
+    return message("owner-message","Load the exact session-specific disclosure before recording consent.",true);
+  }
   try {
     const result = await api(`/api/v1/capture-sessions/${encodeURIComponent(id)}/consent`,{
       method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({request_id:uuid(),accepted:true,scope:"capture_review"})
+      body:JSON.stringify({
+        request_id:uuid(),accepted:true,scope:"capture_review",
+        capture_protocol_version:ownerDisclosure.capture_protocol_version,
+        disclosure_version:ownerDisclosure.disclosure_version,
+        disclosure_sha256:ownerDisclosure.disclosure_sha256
+      })
     });
-    message("owner-message",result.replayed ? "Consent record confirmed." : "Consent recorded for this case.");
+    message("owner-message","Consent recorded · event "+result.consent_event_id+" · "+result.capture_protocol_version
+      +" · "+result.disclosure_version+" · "+result.consented_at+".");
     if(activeSession===id)try{await refreshEvidenceReadiness(id);}catch{}
   } catch (error) { message("owner-message",error.message,true); }
 }
@@ -378,6 +438,7 @@ async function refreshCaptureQueueStatus(sessionId) {
   const state = await evidenceQueue.status(sessionId,{tenantId:identity.tenant_id,actorId:identity.actor_id});
   const latestBySlot = new Map();
   for (const record of state.records) latestBySlot.set(record.slot, record);
+  pendingEvidenceCount = state.pending;
   for (const status of statuses) {
     const record = latestBySlot.get(status.dataset.slot);
     status.dataset.uploaded = record?.uploaded ? "true" : "false";
@@ -394,6 +455,17 @@ async function refreshCaptureQueueStatus(sessionId) {
     $("sync-pending-evidence").disabled = true;
     $("sync-pending-evidence").textContent = "Capture protocol unavailable";
   }
+  updateSpineSealButton();
+}
+function updateSpineSealButton(readiness=activeReadiness) {
+  const button = $("seal-first-evidence");
+  if (!button) return;
+  const artifacts = Array.isArray(readiness?.registered_artifacts) ? readiness.registered_artifacts : [];
+  const eligible = Boolean(activeSession) && artifacts.length === 1 && pendingEvidenceCount === 0
+    && navigator.onLine && !spineSealed && !readiness?.sealed;
+  button.disabled = !eligible;
+  button.textContent = spineSealed ? "One original sealed" : artifacts.length === 1
+    ? "Seal one verified original" : "Capture exactly one original to enable single-item seal";
 }
 function renderWorkflowProgress(readiness=activeReadiness){
   const caseLabel=$("progress-case-label"),slots=SLOTS.length;
@@ -418,12 +490,17 @@ function renderWorkflowProgress(readiness=activeReadiness){
   set("progress-evidence","progress-evidence-status",count+" / "+slots+" originals registered",evidenceDone);
   $("progress-evidence-bar").style.width=(slots?Math.round(count*100/slots):0)+"%";
   set("progress-quality","progress-quality-status",readiness.quality_recorded?"Recorded":"Not yet checked",readiness.quality_recorded);
-  set("progress-seal","progress-seal-status",readiness.sealed?"Sealed":"Not sealed",readiness.sealed);
+  set("progress-seal","progress-seal-status",readiness.sealed?"Full manifest sealed":spineSealed?"One original sealed · 12-v1 incomplete":"Not sealed",readiness.sealed);
 }
 async function refreshEvidenceReadiness(sessionId) {
   const readiness = await api(`/api/v1/capture-sessions/${encodeURIComponent(sessionId)}/evidence-readiness`);
   activeReadiness = readiness;
+  try {
+    const spine = await api(`/api/v1/capture-sessions/${encodeURIComponent(sessionId)}/evidence-spine`);
+    spineSealed = Boolean(spine.sealed);
+  } catch { spineSealed = false; }
   renderWorkflowProgress(readiness);
+  updateSpineSealButton(readiness);
   return readiness;
 }
 async function syncPendingUploads(sessionId) {
@@ -563,6 +640,29 @@ async function recordQuality() {
     await refreshEvidenceReadiness(id);
   } catch (error) { message("operator-message",error.message,true); }
 }
+async function sealFirstEvidence() {
+  const id = $("session-id").value.trim();
+  if (!id) return message("operator-message","Open a persistent claim-case session first.",true);
+  const button = $("seal-first-evidence");
+  button.disabled = true;
+  try {
+    const readiness = await refreshEvidenceReadiness(id);
+    const artifacts = Array.isArray(readiness.registered_artifacts) ? readiness.registered_artifacts : [];
+    if (artifacts.length !== 1 || pendingEvidenceCount !== 0) {
+      throw new Error("SINGLE_ARTIFACT_SEAL_REQUIRES_EXACTLY_ONE_SYNCED_ORIGINAL");
+    }
+    const artifact = artifacts[0];
+    const result = await api(`/api/v1/capture-sessions/${encodeURIComponent(id)}/evidence-spine-seal`,{
+      method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({request_id:uuid(),artifact_id:artifact.artifact_id})
+    });
+    spineSealed = true;
+    message("operator-message","One original sealed · server SHA-256 "+result.sha256
+      +" · evidence digest "+result.evidence_digest+". The 12-v1 incident remains incomplete.");
+    await refreshEvidenceReadiness(id);
+  } catch (error) { message("operator-message",error.message,true); }
+  finally { updateSpineSealButton(); }
+}
 async function sealCase() {
   const id = $("session-id").value.trim();
   if (!SLOTS.length) return message("operator-message","The selected capture protocol has no executable slot contract.",true);
@@ -654,7 +754,16 @@ $("withdraw-incident-consent").addEventListener("click",()=>recordIncidentConsen
 $("submit-incident-intake").addEventListener("click",submitIncidentIntake);
 $("save-vin").addEventListener("click",recordVin);
 $("record-quality").addEventListener("click",recordQuality);
+$("seal-first-evidence").addEventListener("click",sealFirstEvidence);
 $("seal-case").addEventListener("click",sealCase);
+$("load-owner-disclosure").addEventListener("click",loadOwnerDisclosure);
+$("owner-session-id").addEventListener("input",()=>{
+  ownerDisclosure = null;
+  $("consent-accepted").checked = false;
+  $("consent-accepted").disabled = true;
+  $("owner-disclosure").replaceChildren();
+  const notice=document.createElement("p");notice.textContent="Load the session-specific disclosure before accepting.";$("owner-disclosure").append(notice);
+});
 $("sync-pending-evidence").addEventListener("click",()=>{ void retryPendingEvidence(); });
 window.addEventListener("online",()=>{ if(activeSession && token) void retryPendingEvidence(); });
 $("refresh-queue").addEventListener("click",refreshQueue);
