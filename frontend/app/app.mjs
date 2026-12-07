@@ -5,7 +5,7 @@ import { buildDamageAssessmentRequest } from "./damage_report_builder.mjs";
 const API = "/api";
 const MAX_BYTES = 25 * 1024 * 1024;
 const DEFAULT_CAPTURE_PROTOCOL = "claims2car-12-v1";
-const state = { token:null, role:null, actorId:null, tenantId:null, claimId:null, sessionId:null, captureProtocolVersion:DEFAULT_CAPTURE_PROTOCOL, captureProtocolSlots:{}, consentRecorded:false, vehicleRecorded:false, vin:null, vinChecksumApplicability:"AUTO", operatorBodyClass:null, vehicleProfile:null, vehicleRequestId:null, profileRequestId:null, sealed:false, qualityRecorded:false, capturePaused:false, qualityResults:{}, activeExceptions:[], artifacts:new Map(), previews:new Map(), slotRefs:new Map(), queueLastError:null, pendingQueueCount:0, queueStatusUnavailable:false, queueScopeVerified:false };
+const state = { token:null, role:null, actorId:null, tenantId:null, claimId:null, sessionId:null, captureProtocolVersion:DEFAULT_CAPTURE_PROTOCOL, captureProtocolSlots:{}, disclosure:null, consentRecorded:false, vehicleRecorded:false, vin:null, vinChecksumApplicability:"AUTO", operatorBodyClass:null, vehicleProfile:null, vehicleRequestId:null, profileRequestId:null, sealed:false, spineSealed:false, qualityRecorded:false, capturePaused:false, qualityResults:{}, activeExceptions:[], artifacts:new Map(), previews:new Map(), slotRefs:new Map(), queueLastError:null, pendingQueueCount:0, queueStatusUnavailable:false, queueScopeVerified:false };
 
 let offlineEvidenceQueue = null;
 let offlineEvidenceQueueError = null;
@@ -29,6 +29,24 @@ async function loadCaptureProtocols(token){
     option.textContent=protocol.version+(protocol.capture_enabled?" · "+protocol.required_slots.length+" slots":" · historical only");select.append(option);
   }
   state.captureProtocolVersion=registry.default_protocol_version;select.value=registry.default_protocol_version;
+}
+async function loadCaptureDisclosure(token){
+  const disclosure=await api("/v1/capture-disclosure",token);
+  if(!disclosure||disclosure.disclosure_version!=="disclosure-v1"||!/^[0-9a-f]{64}$/.test(disclosure.sha256)||!Array.isArray(disclosure.sections)||!disclosure.sections.length){
+    throw new Error("CAPTURE_DISCLOSURE_RESPONSE_INVALID");
+  }
+  state.disclosure=disclosure;
+  const panel=byId("consent-disclosure");panel.replaceChildren();
+  const heading=document.createElement("strong");heading.textContent="Capture disclosure · "+disclosure.disclosure_version;
+  panel.append(heading);
+  disclosure.sections.forEach((section,index)=>{
+    const paragraph=document.createElement("p");paragraph.textContent=(index+1)+". "+section;panel.append(paragraph);
+  });
+  const binding=document.createElement("p");binding.className="muted";
+  binding.textContent="This consent is bound to "+state.captureProtocolVersion+" and disclosure SHA-256 "+disclosure.sha256+".";
+  panel.append(binding);
+  byId("consent-check-label").textContent="I confirm the owner has reviewed the disclosure above and expressly consents to capture and human review for "+state.captureProtocolVersion+".";
+  byId("consent-check").checked=false;byId("consent-check").disabled=false;
 }
 
 async function api(path, token, options={}) {
@@ -55,7 +73,7 @@ function setConnected(role){
   if(role==="operator")refreshCaseList();
 }
 function disconnect(){
-  state.token=null;state.role=null;state.actorId=null;state.tenantId=null;state.claimId=null;state.sessionId=null;state.captureProtocolVersion=DEFAULT_CAPTURE_PROTOCOL;state.captureProtocolSlots={};state.queueScopeVerified=false;state.consentRecorded=false;state.qualityRecorded=false;state.capturePaused=false;state.qualityResults={};state.activeExceptions=[];
+  state.token=null;state.role=null;state.actorId=null;state.tenantId=null;state.claimId=null;state.sessionId=null;state.captureProtocolVersion=DEFAULT_CAPTURE_PROTOCOL;state.captureProtocolSlots={};state.disclosure=null;state.queueScopeVerified=false;state.consentRecorded=false;state.spineSealed=false;state.qualityRecorded=false;state.capturePaused=false;state.qualityResults={};state.activeExceptions=[];
   state.vehicleRecorded=false;state.vin=null;state.vinChecksumApplicability="AUTO";state.operatorBodyClass=null;state.vehicleProfile=null;state.vehicleRequestId=null;state.profileRequestId=null;state.sealed=false;state.artifacts.clear();
   state.previews.forEach((url)=>URL.revokeObjectURL(url));state.previews.clear();
   byId("access-token").value="";byId("owner-token").value="";byId("vin-input").value="";byId("review-session-id").value="";message("review-session-status","");
@@ -109,9 +127,10 @@ byId("create-case").addEventListener("click",async()=>{
     if(!created||created.claim_id!==claimId||typeof created.capture_session_id!=="string"||!created.capture_session_id){
       throw new Error("PERSISTENT_CLAIM_CASE_RESPONSE_INVALID");
     }
-    state.claimId=created.claim_id;state.sessionId=created.capture_session_id;state.captureProtocolVersion=created.capture_protocol_version||byId("capture-protocol-version").value||DEFAULT_CAPTURE_PROTOCOL;state.queueScopeVerified=false;await refreshOfflineQueueStatus();state.sealed=false;state.qualityRecorded=false;state.capturePaused=false;state.qualityResults={};state.activeExceptions=[];state.artifacts.clear();state.previews.forEach((url)=>URL.revokeObjectURL(url));state.previews.clear();show("vin-panel",false);show("capture-panel",false);state.vin=null;state.vinChecksumApplicability="AUTO";state.operatorBodyClass=null;state.vehicleProfile=null;state.vehicleRequestId=null;state.profileRequestId=null;state.vehicleRecorded=false;state.consentRecorded=false;byId("owner-token").value="";byId("consent-check").checked=false;byId("vin-input").value="";
+    state.claimId=created.claim_id;state.sessionId=created.capture_session_id;state.captureProtocolVersion=created.capture_protocol_version||byId("capture-protocol-version").value||DEFAULT_CAPTURE_PROTOCOL;state.queueScopeVerified=false;await refreshOfflineQueueStatus();state.sealed=false;state.spineSealed=false;state.qualityRecorded=false;state.capturePaused=false;state.qualityResults={};state.activeExceptions=[];state.artifacts.clear();state.previews.forEach((url)=>URL.revokeObjectURL(url));state.previews.clear();show("vin-panel",false);show("capture-panel",false);state.vin=null;state.vinChecksumApplicability="AUTO";state.operatorBodyClass=null;state.vehicleProfile=null;state.vehicleRequestId=null;state.profileRequestId=null;state.vehicleRecorded=false;state.consentRecorded=false;byId("owner-token").value="";byId("consent-check").checked=false;byId("vin-input").value="";
     byId("case-id").textContent="CLAIM ID  "+state.claimId+"\nCAPTURE SESSION  "+state.sessionId;show("case-id");
     refreshCaseList();
+    await loadCaptureDisclosure(state.token);
     show("vin-panel");show("consent-panel");message("consent-status","Public NHTSA vehicle specifications can be decoded immediately. Owner consent is required before incident VIN/profile persistence and evidence capture.");
   }catch(error){message("case-status",error.message,true);}
   finally{byId("create-case").disabled=false;}
@@ -120,7 +139,13 @@ byId("record-consent").addEventListener("click",async()=>{
   const ownerToken=byId("owner-token").value.trim();
   if(!state.sessionId||!byId("consent-check").checked||!ownerToken){message("consent-status","Owner authorization token and explicit consent confirmation are required.",true);return;}
   try{
-    await api("/v1/capture-sessions/"+state.sessionId+"/consent",ownerToken,{method:"POST",body:JSON.stringify({request_id:uuid(),accepted:true,scope:"capture_review"})});
+    if(!state.disclosure)throw new Error("CAPTURE_DISCLOSURE_NOT_LOADED");
+    await api("/v1/capture-sessions/"+state.sessionId+"/consent",ownerToken,{method:"POST",body:JSON.stringify({
+      request_id:uuid(),accepted:true,scope:"capture_review",
+      capture_protocol_version:state.captureProtocolVersion,
+      disclosure_version:state.disclosure.disclosure_version,
+      disclosure_sha256:state.disclosure.sha256
+    })});
     byId("owner-token").value="";state.consentRecorded=true;
     message("consent-status","Owner capture consent recorded by the server. Owner token cleared from the form.");
     if(state.vin)await persistIncidentVehicle();
@@ -389,8 +414,26 @@ function updateSealButton(){
   const allChecked=state.qualityRecorded||Array.from(byId("quality-grid").querySelectorAll("select")).every((node)=>node.value!=="");
   const queueClear=state.pendingQueueCount===0&&!state.queueStatusUnavailable&&state.queueScopeVerified;
   byId("seal-case").disabled=!allUploaded||!allChecked||!queueClear||state.sealed||state.capturePaused;
+  const spineButton=byId("seal-first-evidence");
+  const oneUploadedArtifact=state.artifacts.size===1;
+  spineButton.disabled=!oneUploadedArtifact||!queueClear||state.spineSealed||state.capturePaused;
+  spineButton.textContent=state.spineSealed?"First original sealed":oneUploadedArtifact?"Seal first original · one-slot proof":"Upload exactly one original for M1-A proof";
   byId("seal-case").textContent=state.qualityRecorded?"Retry evidence sealing":!queueClear?"Upload pending originals before sealing":"Record checks and seal evidence";
 }
+byId("seal-first-evidence").addEventListener("click",async()=>{
+  const button=byId("seal-first-evidence");button.disabled=true;
+  try{
+    const entries=Array.from(state.artifacts.entries());
+    if(entries.length!==1)throw new Error("EVIDENCE_SPINE_REQUIRES_EXACTLY_ONE_ARTIFACT");
+    const [slot,artifact]=entries[0];
+    const sealed=await api("/v1/capture-sessions/"+state.sessionId+"/evidence-spine-seal",state.token,{
+      method:"POST",body:JSON.stringify({request_id:uuid(),artifact_id:artifact.artifactId})
+    });
+    state.spineSealed=true;
+    message("seal-status","One required original ("+slot+") was independently verified and sealed by the server. Evidence SHA-256: "+sealed.evidence_digest+". Full 12-v1 manifest remains incomplete.",false);
+    updateSealButton();refreshCaseList();
+  }catch(error){message("seal-status",error.message,true);updateSealButton();}
+});
 byId("seal-case").addEventListener("click",async()=>{
   const button=byId("seal-case");button.disabled=true;
   try{
@@ -445,11 +488,14 @@ async function openClaimCase(item,button){
     state.consentRecorded=Boolean(readiness.consent_active);
     state.vehicleRecorded=Boolean(readiness.vehicle_reference_present);
     state.sealed=Boolean(readiness.sealed);
+    const spineStatus=await api("/v1/capture-sessions/"+item.capture_session_id+"/evidence-spine",state.token);
+    state.spineSealed=Boolean(spineStatus.sealed);
     state.qualityRecorded=Boolean(readiness.quality_recorded);
     state.capturePaused=Boolean(readiness.capture_paused);
     state.qualityResults=readiness.quality_results||{};state.activeExceptions=readiness.active_capture_exceptions||[];
     state.artifacts.clear();state.previews.forEach((url)=>URL.revokeObjectURL(url));state.previews.clear();
     byId("case-id").textContent="CLAIM ID  "+state.claimId+"\nCAPTURE SESSION  "+state.sessionId;show("case-id");
+    if(!state.consentRecorded)await loadCaptureDisclosure(state.token);
     show("consent-panel",!state.consentRecorded);
     show("vin-panel",state.consentRecorded&&!state.vehicleRecorded);
     show("capture-panel",state.consentRecorded&&state.vehicleRecorded);
@@ -713,8 +759,10 @@ function renderDamageReportBuilder(item) {
 function renderReviewCase(item){
   const card=document.createElement("article");card.className="review-card";
   const artifactCount=item.artifact_count??(item.artifacts||[]).length;
-  const title=document.createElement("h3");title.textContent="Sealed case · "+artifactCount+" evidence items";
-  const digest=document.createElement("p");digest.className="muted";digest.textContent="Manifest SHA-256 · "+item.manifest_digest;
+  const singleArtifactSpine=item.seal_type==="SINGLE_ARTIFACT";
+  const title=document.createElement("h3");title.textContent=singleArtifactSpine?"First evidence spine · one required slot":"Sealed case · "+artifactCount+" evidence items";
+  const digest=document.createElement("p");digest.className="muted";
+  digest.textContent=singleArtifactSpine?"Evidence seal SHA-256 · "+item.evidence_digest:"Manifest SHA-256 · "+item.manifest_digest;
   const id=document.createElement("div");id.className="case-id";id.textContent=item.session_id;
   const artifacts=document.createElement("div");artifacts.className="artifact-grid";
   (item.artifacts||[]).forEach((artifact)=>{
@@ -730,7 +778,9 @@ function renderReviewCase(item){
   if(item.review&&item.review.reviewed_at){
     const reviewSummary=document.createElement("p");reviewSummary.className="inline-status";
     reviewSummary.textContent="Human review recorded · "+(item.review.disposition||"Disposition recorded")+" · "+item.review.reviewed_at;
-    card.append(reviewSummary,renderDamageReportBuilder(item));return card;
+    card.append(reviewSummary);
+    if(!singleArtifactSpine)card.append(renderDamageReportBuilder(item));
+    return card;
   }
   const form=document.createElement("form");form.className="review-form";
   const dispositionLabel=document.createElement("label");dispositionLabel.textContent="Human disposition";
