@@ -21,7 +21,7 @@ VPIC_PROVIDER = "NHTSA_VPIC"
 VPIC_API = "DecodeVinValuesExtended"
 VPIC_ENDPOINT = "https://vpic.nhtsa.dot.gov/api/vehicles/DecodeVinValuesExtended/"
 MAX_RESPONSE_BYTES = 262_144
-DEFAULT_TIMEOUT_SECONDS = 8.0
+DEFAULT_TIMEOUT_SECONDS = 3.0
 
 # Values are normalized only when the provider supplies them. No defaults are
 # inferred from model year, make, model, or trim.
@@ -62,6 +62,7 @@ class VpicProfile:
     def to_dict(self) -> dict:
         return {
             "status": self.status,
+            "enrichment_status": "DECODED_LIVE",
             "provider": self.provider,
             "provider_api": self.provider_api,
             "requested_at": self.requested_at,
@@ -138,6 +139,7 @@ def parse_vpic_payload(requested_vin: str, payload: dict, *, requested_at: str |
     if _clean(row.get("SuggestedVIN")):
         raise VpicDecodeError("PROVIDER_SUGGESTED_VIN_REQUIRES_REVIEW")
 
+    timestamp = requested_at or datetime.now(timezone.utc).isoformat()
     attributes = {}
     for name, provider_field in ATTRIBUTE_FIELDS.items():
         value = _attribute_value(name, row.get(provider_field))
@@ -146,6 +148,8 @@ def parse_vpic_payload(requested_vin: str, payload: dict, *, requested_at: str |
             "status": "REPORTED" if value is not None else "UNAVAILABLE",
             "source": VPIC_PROVIDER,
             "source_field": provider_field,
+            "source_dataset_version": None,
+            "retrieved_at": timestamp,
             "unit": "lb" if name == "curb_weight_lb" else ("provider_reported" if name == "gvwr" else None),
         }
     required = ("make", "model", "model_year")
@@ -157,7 +161,6 @@ def parse_vpic_payload(requested_vin: str, payload: dict, *, requested_at: str |
         {key: value for key, value in row.items() if key not in ("VIN", "SuggestedVIN")}
     ]
     canonical = json.dumps(redacted_payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-    timestamp = requested_at or datetime.now(timezone.utc).isoformat()
     return VpicProfile(
         status=status,
         provider=VPIC_PROVIDER,
@@ -179,7 +182,7 @@ class VpicClient:
 
     def __init__(self, *, timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
                  fetcher: Callable | None = None):
-        if not isinstance(timeout_seconds, (int, float)) or not 0.1 <= timeout_seconds <= 30:
+        if not isinstance(timeout_seconds, (int, float)) or not 0.1 <= timeout_seconds <= 3.0:
             raise ValueError("INVALID_VPIC_TIMEOUT")
         self.timeout_seconds = float(timeout_seconds)
         self._fetcher = fetcher or self._fetch
