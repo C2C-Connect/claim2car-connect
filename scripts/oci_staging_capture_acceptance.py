@@ -143,11 +143,18 @@ def main():
     case = json_request(base, "POST", "/v1/claim-cases", operator,
                         {"claim_id": claim_id, "request_id": rid()}, 201)
     session_id = case["capture_session_id"]
+    capture_protocol_version = case.get("capture_protocol_version") or "claims2car-12-v1"
     CLEANUP_BASE, CLEANUP_SESSION, CLEANUP_OWNER = base, session_id, owner
     json_request(base, "POST", f"/v1/collisions/{collision_id}/claims", operator,
                  {"claim_id": claim_id, "request_id": rid()}, 201)
+    disclosure = json_request(base, "GET", "/v1/capture-disclosure", operator, expected=200)
     json_request(base, "POST", f"/v1/capture-sessions/{session_id}/consent", owner,
-                 {"request_id": rid(), "accepted": True, "scope": "capture_review"}, 200)
+                 {
+                     "request_id": rid(), "accepted": True, "scope": "capture_review",
+                     "capture_protocol_version": capture_protocol_version,
+                     "disclosure_version": disclosure["disclosure_version"],
+                     "disclosure_sha256": disclosure["sha256"],
+                 }, 200)
     CLEANUP_CONSENT = True
     json_request(base, "POST", f"/v1/capture-sessions/{session_id}/vehicle-reference", operator,
                  {"request_id": rid(), "vin": TEST_VIN}, 200)
