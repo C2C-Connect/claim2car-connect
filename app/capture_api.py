@@ -40,7 +40,9 @@ from app.artifact_storage import (
 )
 from database.capture_evidence import (
     CaptureEvidenceService, MAX_EVIDENCE_BYTES, OriginalArtifactDeletionPending,
+    load_disclosure_contract,
 )
+from database.evidence_spine import EvidenceSpineService
 from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL, HISTORICAL_16_V1_CAPTURE_PROTOCOL, FAOS_CAPTURE_PROTOCOL, resolve_capture_protocol
 from app.damage_localization import zone_for_slot
 from app.vision.photo_baseline import PhotoBaselineError, analyze_photo_bytes
@@ -117,6 +119,9 @@ class ConsentRequest(BaseModel):
     request_id: UUID
     accepted: StrictBool
     scope: StrictStr = Field(min_length=1, max_length=128)
+    capture_protocol_version: StrictStr = Field(min_length=1, max_length=64)
+    disclosure_version: StrictStr = Field(min_length=1, max_length=64)
+    disclosure_sha256: StrictStr = Field(min_length=64, max_length=64, pattern=r"^[0-9a-f]{64}$")
     class Config:
         extra = 'forbid'
 
@@ -168,6 +173,12 @@ class AdvisoryQualityRequest(BaseModel):
 
 class SealRequest(BaseModel):
     request_id: UUID
+    class Config:
+        extra = 'forbid'
+
+class EvidenceSpineSealRequest(BaseModel):
+    request_id: UUID
+    artifact_id: UUID
     class Config:
         extra = 'forbid'
 
@@ -357,6 +368,7 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
     if claim_cases is None and isinstance(runtime.store, CaptureSessionStore):
         claim_cases = ClaimCaseStore(runtime.store)
     evidence = None
+    spine = None
     incident_intake = None
     if enable_evidence:
         root = os.environ.get('C2C_ARTIFACT_STORAGE_ROOT')
@@ -366,6 +378,7 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
         evidence = CaptureEvidenceService(
             runtime.store, OriginalByteStore(root, max_bytes=MAX_EVIDENCE_BYTES), pepper
         )
+        spine = EvidenceSpineService(evidence)
         incident_intake = IncidentIntakeService(runtime.store)
 
     @api.exception_handler(RequestValidationError)
@@ -423,6 +436,17 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
             _fail(422, 'INVALID_CLAIM_CASE_REQUEST')
         except Exception:
             _fail(500, 'CLAIM_CASE_OPERATION_FAILED')
+
+    @api.get('/v1/capture-disclosure')
+    def capture_disclosure(authorization: str = Depends(authorize)):
+        try:
+            disclosure, digest = load_disclosure_contract()
+        except ValueError:
+            _fail(503, 'CAPTURE_DISCLOSURE_UNAVAILABLE')
+        return JSONResponse(
+            {**disclosure, "sha256": digest},
+            headers=dict(NO_STORE_HEADERS),
+        )
 
     @api.get('/v1/capture-protocols')
     def capture_protocol_registry(authorization: str = Depends(authorize)):
@@ -617,8 +641,12 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
             return invoke_evidence(evidence.evidence_readiness, authorization, session_id)
         @api.post('/v1/capture-sessions/{session_id}/consent')
         def record_consent(session_id: UUID, body: ConsentRequest, authorization: str = Depends(authorize)):
-            return invoke_evidence(evidence.record_consent, authorization, session_id,
-                                   request_id=body.request_id, accepted=body.accepted, scope=body.scope)
+            return invoke_evidence(
+                evidence.record_consent, authorization, session_id,
+                request_id=body.request_id, accepted=body.accepted, scope=body.scope,
+                capture_protocol_version=body.capture_protocol_version,
+                disclosure_version=body.disclosure_version, disclosure_sha256=body.disclosure_sha256,
+            )
 
         @api.post('/v1/capture-sessions/{session_id}/consent-queue-purge-ack')
         def record_consent_queue_purge_ack(
@@ -737,6 +765,20 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
             return invoke_evidence(evidence.record_quality, authorization, session_id,
                                    request_id=body.request_id, results=body.results)
 
+        @api.post('/v1/capture-sessions/{session_id}/evidence-spine-seal')
+        def seal_evidence_spine(
+            session_id: UUID, body: EvidenceSpineSealRequest,
+            authorization: str = Depends(authorize),
+        ):
+            return invoke_evidence(
+                spine.seal, authorization, session_id,
+                request_id=body.request_id, artifact_id=body.artifact_id,
+            )
+
+        @api.get('/v1/capture-sessions/{session_id}/evidence-spine')
+        def evidence_spine_status(session_id: UUID, authorization: str = Depends(authorize)):
+            return invoke_evidence(spine.get_status, authorization, session_id)
+
         @api.post('/v1/capture-sessions/{session_id}/seal')
         def seal_capture(session_id: UUID, body: SealRequest, authorization: str = Depends(authorize)):
             return invoke_evidence(evidence.seal_capture, authorization, session_id,
@@ -748,15 +790,17 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
 
         @api.post('/v1/capture-sessions/{session_id}/review')
         def record_review(session_id: UUID, body: HumanReviewRequest, authorization: str = Depends(authorize)):
+            action = spine.record_review if spine.has_spine_only(authorization, session_id) else evidence.record_review
             return invoke_evidence(
-                evidence.record_review, authorization, session_id, request_id=body.request_id,
+                action, authorization, session_id, request_id=body.request_id,
                 disposition=body.disposition, reason=body.reason,
             )
 
         @api.get('/v1/review-sessions/{session_id}')
         def review_session_details(session_id: UUID, authorization: str = Depends(authorize)):
+            action = spine.get_review_details if spine.has_spine_only(authorization, session_id) else evidence.get_review_details
             return invoke_evidence(
-                evidence.get_review_details, authorization, session_id, expose_conflict_code=True,
+                action, authorization, session_id, expose_conflict_code=True,
             )
 
 
@@ -996,7 +1040,11 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
                 claims = []
                 for link in links:
                     try:
-                        details = evidence.get_review_details(authorization, link.capture_session_id)
+                        details = (
+                            spine.get_review_details(authorization, link.capture_session_id)
+                            if spine.has_spine_only(authorization, link.capture_session_id)
+                            else evidence.get_review_details(authorization, link.capture_session_id)
+                        )
                         evidence_status = 'READY'
                     except CaptureSessionConflict as error:
                         if str(error) not in (
@@ -1039,7 +1087,8 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
         @api.get('/v1/review-sessions/{session_id}/artifacts/{artifact_id}')
         def review_artifact(session_id: UUID, artifact_id: UUID, authorization: str = Depends(authorize)):
             try:
-                raw = evidence.retrieve_for_review(authorization, str(session_id), str(artifact_id))
+                action = spine.retrieve_for_review if spine.has_spine_only(authorization, session_id) else evidence.retrieve_for_review
+                raw = action(authorization, str(session_id), str(artifact_id))
                 return Response(
                     content=raw,
                     media_type='application/octet-stream',
