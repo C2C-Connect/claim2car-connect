@@ -119,9 +119,9 @@ class ConsentRequest(BaseModel):
     request_id: UUID
     accepted: StrictBool
     scope: StrictStr = Field(min_length=1, max_length=128)
-    capture_protocol_version: StrictStr = Field(min_length=1, max_length=64)
-    disclosure_version: StrictStr = Field(min_length=1, max_length=64)
-    disclosure_sha256: StrictStr = Field(min_length=64, max_length=64, pattern=r"^[0-9a-f]{64}$")
+    capture_protocol_version: StrictStr | None = Field(default=None, min_length=1, max_length=64)
+    disclosure_version: StrictStr | None = Field(default=None, min_length=1, max_length=64)
+    disclosure_sha256: StrictStr | None = Field(default=None, min_length=64, max_length=64, pattern=r"^[0-9a-f]{64}$")
     class Config:
         extra = 'forbid'
 
