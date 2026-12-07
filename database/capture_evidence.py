@@ -146,15 +146,25 @@ class CaptureEvidenceService:
                         and payload.get("vin_provenance") == "OPERATOR_CAPTURE_ENTRY"
                         and payload.get("vin_checksum_applicability") in ("AUTO", "PRE_1981")
                         and (
-                            (payload.get("vin_validation_status") == "ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED"
+                            (len(payload["vin"]) == 17 and payload["vin"][0] in "12345"
+                             and payload.get("vin_validation_status") == "ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED"
                              and payload.get("vin_checksum_status") == "PASS"
                              and payload.get("vin_validation_scope") == "format-and-check-digit-only"
+                             and payload.get("vin_checksum_applicability") == "AUTO"
                              and payload.get("vin_applicability_source") == "AUTO_NA_WMI")
                             or
                             (payload.get("vin_validation_status") == "FORMAT_VALIDATED_CHECKSUM_NOT_APPLICABLE"
                              and payload.get("vin_checksum_status") == "NOT_APPLICABLE"
                              and payload.get("vin_validation_scope") == "format-only-checksum-not-applicable"
-                             and payload.get("vin_applicability_source") in ("AUTO_NON_NA_WMI", "OPERATOR_PRE_1981"))
+                             and (
+                                 (len(payload["vin"]) == 17 and payload["vin"][0] not in "12345"
+                                  and payload.get("vin_checksum_applicability") == "AUTO"
+                                  and payload.get("vin_applicability_source") == "AUTO_NON_NA_WMI")
+                                 or
+                                 (5 <= len(payload["vin"]) <= 17
+                                  and payload.get("vin_checksum_applicability") == "PRE_1981"
+                                  and payload.get("vin_applicability_source") == "OPERATOR_PRE_1981")
+                             ))
                         )
                     ))):
                 return True
@@ -175,15 +185,25 @@ class CaptureEvidenceService:
                     and payload.get("vin_provenance") == "OPERATOR_CAPTURE_ENTRY"
                     and payload.get("vin_checksum_applicability") in ("AUTO", "PRE_1981")
                     and (
-                        (payload.get("vin_validation_status") == "ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED"
+                        (len(payload["vin"]) == 17 and payload["vin"][0] in "12345"
+                         and payload.get("vin_validation_status") == "ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED"
                          and payload.get("vin_checksum_status") == "PASS"
                          and payload.get("vin_validation_scope") == "format-and-check-digit-only"
+                         and payload.get("vin_checksum_applicability") == "AUTO"
                          and payload.get("vin_applicability_source") == "AUTO_NA_WMI")
                         or
                         (payload.get("vin_validation_status") == "FORMAT_VALIDATED_CHECKSUM_NOT_APPLICABLE"
                          and payload.get("vin_checksum_status") == "NOT_APPLICABLE"
                          and payload.get("vin_validation_scope") == "format-only-checksum-not-applicable"
-                         and payload.get("vin_applicability_source") in ("AUTO_NON_NA_WMI", "OPERATOR_PRE_1981"))
+                         and (
+                             (len(payload["vin"]) == 17 and payload["vin"][0] not in "12345"
+                              and payload.get("vin_checksum_applicability") == "AUTO"
+                              and payload.get("vin_applicability_source") == "AUTO_NON_NA_WMI")
+                             or
+                             (5 <= len(payload["vin"]) <= 17
+                              and payload.get("vin_checksum_applicability") == "PRE_1981"
+                              and payload.get("vin_applicability_source") == "OPERATOR_PRE_1981")
+                         ))
                     )
                     and isinstance(payload.get("vin_hmac_sha256"), str)
                     and re.fullmatch(r"[0-9a-f]{64}", payload["vin_hmac_sha256"])):
@@ -980,6 +1000,10 @@ class CaptureEvidenceService:
             "session_id": session_id,
             **profile_data,
             "vin_validation_status": current_identity["vin_validation_status"],
+            "vin_checksum_status": current_identity["vin_checksum_status"],
+            "vin_validation_scope": current_identity["vin_validation_scope"],
+            "vin_checksum_applicability": current_identity["vin_checksum_applicability"],
+            "vin_applicability_source": current_identity["vin_applicability_source"],
             "vin_provenance": current_identity["vin_provenance"],
             "persisted_to_incident": True,
             "replayed": False,
@@ -1534,6 +1558,8 @@ class CaptureEvidenceService:
                 "vin_validation_status": source_vehicle_identity.get("vin_validation_status"),
                 "vin_checksum_status": source_vehicle_identity.get("vin_checksum_status"),
                 "vin_validation_scope": source_vehicle_identity.get("vin_validation_scope"),
+                "vin_checksum_applicability": source_vehicle_identity.get("vin_checksum_applicability"),
+                "vin_applicability_source": source_vehicle_identity.get("vin_applicability_source"),
                 "vin_provenance": source_vehicle_identity.get("vin_provenance"),
             }
             vehicle_profile_event = next((
