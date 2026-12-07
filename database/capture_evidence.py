@@ -1323,10 +1323,22 @@ class CaptureEvidenceService:
                 if last_capture_event is None or last_capture_event[0] != "MANIFEST_SEALED" or self._consent_state(history) is None:
                     continue
                 seal_payload = last_capture_event[2]
+                legacy_seal_fields = {"schema_version", "request_id", "manifest_digest", "shot_list_version", "artifact_ids"}
+                enriched_seal_fields = legacy_seal_fields | {"vehicle_identity", "vehicle_profile"}
                 if (type(seal_payload) is not dict
-                        or set(seal_payload) != {"schema_version", "request_id", "manifest_digest", "shot_list_version", "artifact_ids"}
+                        or set(seal_payload) not in (legacy_seal_fields, enriched_seal_fields)
                         or not isinstance(seal_payload.get("manifest_digest"), str)):
                     raise CaptureSessionConflict("UNSUPPORTED_SEAL_HISTORY")
+                if set(seal_payload) == enriched_seal_fields:
+                    expected_identity = self._vehicle_identity(history, self._consent_state(history))
+                    expected_profile_event = next((
+                        item for item in reversed(history)
+                        if item[0] == "VEHICLE_PROFILE_DECODED" and type(item[2]) is dict
+                    ), None)
+                    expected_profile = expected_profile_event[2] if expected_profile_event else None
+                    if (seal_payload.get("vehicle_identity") != expected_identity
+                            or seal_payload.get("vehicle_profile") != expected_profile):
+                        raise CaptureSessionConflict("SEALED_VEHICLE_PROVENANCE_MISMATCH")
                 # Verify the sealed originals before exposing reviewer-safe metadata.
                 manifest = self._verified_manifest(actor, session_id, history, _session.capture_protocol_version)
                 self._register_manifest_root(
