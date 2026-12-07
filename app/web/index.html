@@ -91,6 +91,8 @@
         <p class="fine">Choose a photo for each slot. On supported mobile devices, the file picker can open the camera. Original file bytes are first saved in this browser's IndexedDB queue, then uploaded unchanged in FIFO order. Pending originals can be retried after connectivity returns or the page is reopened on a supported browser. Pending originals are AES-GCM encrypted in IndexedDB with authenticated capture metadata using a key derived from the operator token held only in memory; re-enter the same token to recover and sync. Older plaintext-queued items are encrypted during the next authenticated sync before upload. This is not WORM storage or a field-qualified durability guarantee; do not use real participant evidence. Review each image yourself and check its quality box only when the required view is clear and usable; this is an advisory operator attestation, not an automated image-quality assessment.</p>
         <div id="capture-slots" class="slot-list"></div>
         <button id="sync-pending-evidence" class="secondary" disabled>All originals synced</button>
+        <button id="seal-first-evidence" class="secondary" disabled>Seal one verified original</button>
+        <p class="fine">A single-artifact seal proves one original only. The incident remains incomplete until all required 12-v1 slots and checks are completed and the full manifest is sealed.</p>
         <button id="record-quality" class="secondary">Record advisory quality checks</button>
         <button id="seal-case" class="primary">Seal verified evidence manifest</button>
         <p id="operator-message" class="message" role="status"></p>
@@ -100,17 +102,11 @@
         <p class="muted">Consent is recorded under the provisioned owner actor credential. The operator cannot grant consent on the owner's behalf. This workspace does not provide end-user login or identity proofing.</p>
         <label for="owner-session-id">Case / session ID supplied by the operator</label>
         <input id="owner-session-id" autocomplete="off" placeholder="Session UUID">
-        <div class="disclosure" aria-label="Disclosure version disclosure-v1">
-          <p>This capture session records vehicle condition evidence for a claim file.</p>
-          <p>Participation is voluntary; you may pause or stop at any time without penalty.</p>
-          <p>The session captures vehicle photographs and a VIN plate image. It does not decode your VIN, authenticate the vehicle, or make ownership claims.</p>
-          <p class="fine">Disclosure-v1 predates the approved 16-v1 slot contract and does not enumerate license and insurance documentation. This is a controlled-test surface only; do not use real participant data until a separately versioned 16-v1 disclosure is reviewed and approved.</p>
-          <p>Captured originals are stored at full resolution and may be shared with your insurance carrier, a repair shop, or a dealership as part of claim handling.</p>
-          <p>No payment or compensation is offered or implied for participation in this capture session.</p>
-          <p>By proceeding you affirmatively consent to the capture described above.</p>
-          <span class="fine">Disclosure version: disclosure-v1</span>
-        </div>
-        <label class="consent"><input id="consent-accepted" type="checkbox"> I voluntarily consent to the capture and human review described above.</label>
+        <p class="fine">Load the exact session-specific disclosure before deciding whether to consent. The server supplies the immutable disclosure and binds your acceptance to its version, SHA-256, and the session's capture protocol.</p>
+        <button id="load-owner-disclosure" class="secondary">Load session-specific disclosure</button>
+        <div id="owner-disclosure" class="disclosure" aria-live="polite"><p>Enter the session ID and load its disclosure before accepting.</p></div>
+        <p class="fine">Controlled-test disclosure only. The current disclosure and VIN lookup behavior require legal/product-policy reconciliation before any real-participant use.</p>
+        <label class="consent"><input id="consent-accepted" type="checkbox" disabled> I voluntarily consent to the capture and human review described above.</label>
         <button id="record-consent" class="primary">Record my consent</button>
         <button id="withdraw-capture-consent" class="quiet">Withdraw capture consent and delete originals on this device</button>
         <div class="rule"></div>
@@ -144,6 +140,15 @@
         <p class="muted">The queue is tenant-scoped and server-authorized. Open a sealed case to retrieve hash-verified originals and record one of the supported human-review outcomes. This is not an automated adjudication or final insurance determination.</p>
         <button id="refresh-queue" class="secondary">Refresh queue</button>
         <div id="review-queue" class="queue"></div>
+        <div class="rule"></div>
+        <h4>Open a single-artifact evidence spine</h4>
+        <p class="muted">Use the session UUID supplied by the operator to retrieve and independently verify a one-slot seal that has not yet become a complete 12-v1 manifest.</p>
+        <form id="review-session-lookup-form">
+          <label for="review-session-id">Capture session UUID</label>
+          <input id="review-session-id" autocomplete="off" placeholder="Session UUID">
+          <button class="secondary" type="submit">Open evidence spine</button>
+        </form>
+        <div id="review-session-result" class="queue" aria-live="polite"></div>
       </section>
     </section>
   </main>
