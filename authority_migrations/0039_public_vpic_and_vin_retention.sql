@@ -161,15 +161,34 @@ BEGIN
    WHERE s.tenant_id=NEW.tenant_id AND s.vehicle_id=NEW.vehicle_id
      AND s.source_status='ACTIVE' AND s.vin_hmac_sha256 IS NOT NULL
    ORDER BY s.recorded_at DESC LIMIT 1;
-  UPDATE faos.vehicles
-     SET vin=resolved_vin,
-         vin_validation_status=COALESCE(resolved_status,'UNVERIFIED'),
-         vin_checksum_status=COALESCE(resolved_checksum,'UNVERIFIED'),
-         vin_validation_scope=COALESCE(resolved_scope,'unverified'),
-         vin_provenance=COALESCE(resolved_provenance,'UNVERIFIED'),
-         vin_checksum_applicability=COALESCE(resolved_applicability,'UNVERIFIED'),
-         vin_applicability_source=COALESCE(resolved_applicability_source,'UNVERIFIED')
-   WHERE tenant_id=NEW.tenant_id AND vehicle_id=NEW.vehicle_id;
+  IF FOUND THEN
+   IF resolved_vin IS NULL THEN
+    UPDATE faos.vehicles
+       SET vin=NULL,
+           vin_validation_status=COALESCE(resolved_status,'CAPTURE_GATE_VALIDATED'),
+           vin_checksum_status='UNVERIFIED',vin_validation_scope='unverified',
+           vin_provenance='UNVERIFIED',vin_checksum_applicability='UNVERIFIED',
+           vin_applicability_source='UNVERIFIED'
+     WHERE tenant_id=NEW.tenant_id AND vehicle_id=NEW.vehicle_id;
+   ELSE
+    UPDATE faos.vehicles
+       SET vin=resolved_vin,
+           vin_validation_status=COALESCE(resolved_status,'UNVERIFIED'),
+           vin_checksum_status=COALESCE(resolved_checksum,'UNVERIFIED'),
+           vin_validation_scope=COALESCE(resolved_scope,'unverified'),
+           vin_provenance=COALESCE(resolved_provenance,'UNVERIFIED'),
+           vin_checksum_applicability=COALESCE(resolved_applicability,'UNVERIFIED'),
+           vin_applicability_source=COALESCE(resolved_applicability_source,'UNVERIFIED')
+     WHERE tenant_id=NEW.tenant_id AND vehicle_id=NEW.vehicle_id;
+   END IF;
+  ELSE
+   UPDATE faos.vehicles
+      SET vin=NULL,vin_validation_status='UNVERIFIED',
+          vin_checksum_status='UNVERIFIED',vin_validation_scope='unverified',
+          vin_provenance='UNVERIFIED',vin_checksum_applicability='UNVERIFIED',
+          vin_applicability_source='UNVERIFIED'
+    WHERE tenant_id=NEW.tenant_id AND vehicle_id=NEW.vehicle_id;
+  END IF;
  END IF;
  RETURN NEW;
 END $$;
@@ -411,18 +430,30 @@ BEGIN
    IF source_payload IS NULL THEN
     RAISE EXCEPTION 'VEHICLE_REFERENCE_INTEGRITY_INVALID';
    END IF;
-   UPDATE faos.vehicles SET
-    vin=source_payload->>'vin',
-    vin_hmac_sha256=active_source.vin_hmac_sha256,
-    vin_source='CONSENTED_CAPTURE_SESSION',
-    vin_validation_status=source_payload->>'vin_validation_status',
-    vin_checksum_status=source_payload->>'vin_checksum_status',
-    vin_validation_scope=source_payload->>'vin_validation_scope',
-    vin_provenance=source_payload->>'vin_provenance',
-    vin_checksum_applicability=source_payload->>'vin_checksum_applicability',
-    vin_applicability_source=source_payload->>'vin_applicability_source',
-    source_session_id=active_source.source_session_id
-   WHERE tenant_id=p_tenant AND vehicle_id=affected.vehicle_id;
+   IF source_payload->>'vin' IS NULL THEN
+    UPDATE faos.vehicles SET
+     vin=NULL,vin_hmac_sha256=active_source.vin_hmac_sha256,
+     vin_source='CONSENTED_CAPTURE_SESSION',
+     vin_validation_status=COALESCE(source_payload->>'vin_validation_status','CAPTURE_GATE_VALIDATED'),
+     vin_checksum_status='UNVERIFIED',vin_validation_scope='unverified',
+     vin_provenance='UNVERIFIED',vin_checksum_applicability='UNVERIFIED',
+     vin_applicability_source='UNVERIFIED',
+     source_session_id=active_source.source_session_id
+    WHERE tenant_id=p_tenant AND vehicle_id=affected.vehicle_id;
+   ELSE
+    UPDATE faos.vehicles SET
+     vin=source_payload->>'vin',
+     vin_hmac_sha256=active_source.vin_hmac_sha256,
+     vin_source='CONSENTED_CAPTURE_SESSION',
+     vin_validation_status=source_payload->>'vin_validation_status',
+     vin_checksum_status=source_payload->>'vin_checksum_status',
+     vin_validation_scope=source_payload->>'vin_validation_scope',
+     vin_provenance=source_payload->>'vin_provenance',
+     vin_checksum_applicability=source_payload->>'vin_checksum_applicability',
+     vin_applicability_source=source_payload->>'vin_applicability_source',
+     source_session_id=active_source.source_session_id
+    WHERE tenant_id=p_tenant AND vehicle_id=affected.vehicle_id;
+   END IF;
   ELSE
    UPDATE faos.vehicles SET
     vin=NULL,vin_hmac_sha256=NULL,vin_source='UNVERIFIED',
