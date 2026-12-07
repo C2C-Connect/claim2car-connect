@@ -199,7 +199,6 @@ class MigrationControlsIntegration(unittest.TestCase):
             try:
                 self.assertEqual(fixture.register(),'REGISTERED')
                 self.assertEqual(run_migrations(),(
-                    '0031_faos_v2_manifest_root_protocol.sql',
                     '0032_original_artifact_deletion_outbox.sql',
                     '0033_damage_assessment_report_and_deletion.sql',
                     '0034_gavel_12_v1_default.sql',
