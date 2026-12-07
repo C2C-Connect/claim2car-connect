@@ -74,6 +74,23 @@ def test_non_na_wmi_vin_is_format_validated_without_na_checksum():
     assert profile.status == "DECODED"
     assert profile.to_dict()["enrichment_status"] == "DECODED_LIVE"
 
+def test_explicit_pre_1981_override_is_preserved_through_vpic_client():
+    historical_standard_length = "1HGCM82633A004353"  # wrong NA check digit by design
+    calls = []
+
+    def fetch(url, timeout):
+        calls.append((url, timeout))
+        return 200, "application/json; charset=utf-8", json.dumps(
+            payload(VIN=historical_standard_length)
+        ).encode()
+
+    profile = VpicClient(fetcher=fetch).decode(
+        historical_standard_length, checksum_applicability="PRE_1981"
+    )
+    assert profile.status == "DECODED"
+    assert calls and calls[0][1] == 3.0
+
+
 def test_missing_fields_are_unknown_not_filled_from_defaults():
     profile = parse_vpic_payload(VIN, payload(Make="", Model="", ModelYear=""))
     assert profile.status == "PARTIAL"
