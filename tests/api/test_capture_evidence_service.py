@@ -550,6 +550,43 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         self.assertEqual(self.sessions.conn.appended[-1][1], "reviewer-1")
 
 
+    def test_historical_vin_and_operator_body_class_fallback_are_preserved(self):
+        class DecoderMustNotRun:
+            def decode(self, *_args, **_kwargs):
+                raise AssertionError("pre-1981 VIN must not be sent to vPIC")
+
+        vin = "1AB23456"
+        preview = self.service.preview_vehicle_profile(
+            "operator-token", vin=vin, checksum_applicability="PRE_1981",
+            operator_body_class="PICKUP", decoder=DecoderMustNotRun(),
+        )
+        self.assertEqual(preview["enrichment_status"], "OPERATOR_SELECTED")
+        self.assertEqual(preview["vin_validation_status"], "FORMAT_VALIDATED_CHECKSUM_NOT_APPLICABLE")
+        self.assertEqual(preview["vin_checksum_status"], "NOT_APPLICABLE")
+        self.assertEqual(preview["attributes"]["body_class"]["value"], "PICKUP")
+        self.assertEqual(preview["attributes"]["body_class"]["source"], "OPERATOR_SELECTED")
+
+        self.service.record_consent(
+            "owner-token", self.session_id, request_id=UUID(int=810),
+            accepted=True, scope="capture_review",
+        )
+        recorded = self.service.record_vehicle(
+            "operator-token", self.session_id, request_id=UUID(int=811), vin=vin,
+            checksum_applicability="PRE_1981", operator_body_class="PICKUP",
+        )
+        self.assertEqual(recorded["vin"], vin)
+        self.assertEqual(recorded["vin_checksum_status"], "NOT_APPLICABLE")
+        self.assertEqual(recorded["operator_body_class"], "PICKUP")
+
+        persisted = self.service.decode_vehicle_profile(
+            "operator-token", self.session_id, request_id=UUID(int=812), vin=vin,
+            checksum_applicability="PRE_1981", operator_body_class="PICKUP",
+            decoder=DecoderMustNotRun(),
+        )
+        self.assertEqual(persisted["enrichment_status"], "OPERATOR_SELECTED")
+        self.assertTrue(persisted["persisted_to_incident"])
+        self.assertEqual(persisted["attributes"]["body_class"]["source"], "OPERATOR_SELECTED")
+
     def test_audited_capture_exception_must_be_resolved_before_quality_or_seal(self):
         slots = resolve_capture_protocol(DEFAULT_CAPTURE_PROTOCOL).slots
         sessions = FakeSessions(self.operator.actor_id, DEFAULT_CAPTURE_PROTOCOL)
