@@ -251,6 +251,8 @@ class CaptureHttpIntegration(unittest.TestCase):
                     self.assertEqual(collision_view_with_vehicle.status_code, 200, collision_view_with_vehicle.text)
                     self.assertEqual(collision_view_with_vehicle.json()["vehicles"][0]["vehicle_id"], vehicle_id)
                     self.assertEqual(collision_view_with_vehicle.json()["vehicles"][0]["source_consent_status"], "ACTIVE")
+                    self.assertTrue(collision_view_with_vehicle.json()["vehicles"][0]["vin_recorded"])
+                    self.assertNotIn("vin", collision_view_with_vehicle.json()["vehicles"][0])
 
                     originals = {}
                     first_mime_artifact_id = None
@@ -296,6 +298,11 @@ class CaptureHttpIntegration(unittest.TestCase):
                     )
                     self.assertEqual(sealed.status_code, 200, sealed.text)
                     self.assertTrue(sealed.json()["root_registered"])
+                    self.assertEqual(sealed.json()["vehicle_identity"]["vin"], "1HGCM82633A004352")
+                    self.assertEqual(
+                        sealed.json()["vehicle_identity"]["vin_validation_status"],
+                        "ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED",
+                    )
                     manifest_digest = sealed.json()["manifest_digest"]
                     seal_retry = client.post(
                         f"/v1/capture-sessions/{session_id}/seal",
@@ -371,6 +378,9 @@ with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
     details = client.get(f"/v1/review-sessions/{session_id}", headers=headers)
     assert details.status_code == 200, details.text
     assert details.json()["manifest_digest"] == os.environ["C2C_TEST_EXPECTED_MANIFEST"]
+    assert "vin" not in details.json().get("vehicle_identity", {})
+    assert "vin_hmac_sha256" not in details.json().get("vehicle_identity", {})
+    assert "vin_hmac_sha256" not in details.json().get("vehicle_profile", {})
     original = client.get(f"/v1/review-sessions/{session_id}/artifacts/{artifact_id}", headers=headers)
     assert original.status_code == 200, original.text
     assert original.content == expected_bytes
