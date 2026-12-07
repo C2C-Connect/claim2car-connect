@@ -136,7 +136,7 @@ async function persistIncidentVehicle(){
   }
   if(state.vehicleProfile?.persisted_to_incident!==true){
     const profile=await api("/v1/capture-sessions/"+state.sessionId+"/vehicle-profile",state.token,{
-      method:"POST",body:JSON.stringify({request_id:state.profileRequestId,vin:state.vin,checksum_applicability:state.vinChecksumApplicability})
+      method:"POST",body:JSON.stringify({request_id:state.profileRequestId,vin:state.vin,checksum_applicability:state.vinChecksumApplicability,operator_body_class:state.operatorBodyClass})
     });
     state.vehicleProfile=profile;
   }
@@ -155,22 +155,24 @@ byId("record-vin").addEventListener("click",async()=>{
   if(!checked.ok||checked.normalizationChanged){message("vin-status",checked.message||(checked.reason==="INVALID_LENGTH"?"A VIN shorter than 17 characters requires the explicit pre-1981 selection.":"Enter a VIN with valid characters and applicable checksum."),true);return;}
   if(!state.token||!state.sessionId){message("vin-status","Create an authenticated claim case before decoding the VIN.",true);return;}
   if(state.vin&&state.vin!==checked.vin){message("vin-status","This case is already bound to another VIN. Create a new case to change vehicles.",true);return;}
+  if(state.vehicleRecorded&&(state.vinChecksumApplicability!==checksumApplicability||state.operatorBodyClass!==operatorBodyClass)){message("vin-status","The VIN checksum basis and operator-selected body class are already bound to this incident. Create a new case to change them.",true);return;}
   try{
     const preview=await api("/v1/vehicle-decode-preview",state.token,{
       method:"POST",body:JSON.stringify({request_id:uuid(),vin:checked.vin,checksum_applicability:checksumApplicability,operator_body_class:operatorBodyClass})
     });
     if(!["DECODED","PARTIAL","ERROR"].includes(preview.status))throw new Error(preview.decode_error_code||"VEHICLE_DECODE_UNRESOLVED");
-    if(state.vin!==checked.vin){state.vehicleRequestId=uuid();state.profileRequestId=uuid();}
+    if(state.vin!==checked.vin||state.vinChecksumApplicability!==checksumApplicability||state.operatorBodyClass!==operatorBodyClass){state.vehicleRequestId=uuid();state.profileRequestId=uuid();}
     state.vin=checked.vin;state.vinChecksumApplicability=checksumApplicability;state.operatorBodyClass=operatorBodyClass;state.vehicleProfile=preview;
     const attrs=preview.attributes||{};
-    const bodyClass=attrs.body_class?.value||"Body class unavailable";
+    const bodyClass=attrs.body_class?.value||state.operatorBodyClass||"Body class unavailable";
     const make=attrs.make?.value||"Make unavailable";
     const model=attrs.model?.value||"Model unavailable";
     const year=attrs.model_year?.value||"Year unavailable";
     if(state.consentRecorded){
       await persistIncidentVehicle();
     }else if(preview.status==="ERROR"){
-      message("vin-status","VIN recorded with validation status "+checked.validationStatus+" ("+checked.checksumStatus+"). Public NHTSA vPIC is unavailable ("+(preview.decode_error_code||"PROVIDER_UNAVAILABLE")+"); no vehicle specifications were inferred. Owner consent is still required before incident persistence and evidence capture.");
+      const fallback=operatorBodyClass?" Operator-selected body class "+operatorBodyClass+" is retained as an operator observation.":"";
+      message("vin-status","VIN recorded with validation status "+checked.validationStatus+" ("+checked.checksumStatus+"). Public NHTSA vPIC is unavailable ("+(preview.decode_error_code||"PROVIDER_UNAVAILABLE")+"); no manufacturer specifications were inferred."+fallback+" Owner consent is still required before incident persistence and evidence capture.");
     }else{
       message("vin-status","VIN validation: "+checked.validationStatus+" ("+checked.checksumStatus+"). Public NHTSA vPIC decode: "+year+" "+make+" "+model+" · "+bodyClass+". Specifications are manufacturer-reported. Owner consent is still required before incident persistence and evidence capture.");
     }
