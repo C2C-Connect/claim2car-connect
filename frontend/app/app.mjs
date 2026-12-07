@@ -5,7 +5,7 @@ import { buildDamageAssessmentRequest } from "./damage_report_builder.mjs";
 const API = "/api";
 const MAX_BYTES = 25 * 1024 * 1024;
 const DEFAULT_CAPTURE_PROTOCOL = "claims2car-12-v1";
-const state = { token:null, role:null, actorId:null, tenantId:null, claimId:null, sessionId:null, captureProtocolVersion:DEFAULT_CAPTURE_PROTOCOL, captureProtocolSlots:{}, consentRecorded:false, vehicleRecorded:false, vin:null, vinChecksumApplicability:"AUTO", vehicleProfile:null, vehicleRequestId:null, profileRequestId:null, sealed:false, qualityRecorded:false, capturePaused:false, qualityResults:{}, activeExceptions:[], artifacts:new Map(), previews:new Map(), slotRefs:new Map(), queueLastError:null, pendingQueueCount:0, queueStatusUnavailable:false, queueScopeVerified:false };
+const state = { token:null, role:null, actorId:null, tenantId:null, claimId:null, sessionId:null, captureProtocolVersion:DEFAULT_CAPTURE_PROTOCOL, captureProtocolSlots:{}, consentRecorded:false, vehicleRecorded:false, vin:null, vinChecksumApplicability:"AUTO", operatorBodyClass:null, vehicleProfile:null, vehicleRequestId:null, profileRequestId:null, sealed:false, qualityRecorded:false, capturePaused:false, qualityResults:{}, activeExceptions:[], artifacts:new Map(), previews:new Map(), slotRefs:new Map(), queueLastError:null, pendingQueueCount:0, queueStatusUnavailable:false, queueScopeVerified:false };
 
 let offlineEvidenceQueue = null;
 let offlineEvidenceQueueError = null;
@@ -56,7 +56,7 @@ function setConnected(role){
 }
 function disconnect(){
   state.token=null;state.role=null;state.actorId=null;state.tenantId=null;state.claimId=null;state.sessionId=null;state.captureProtocolVersion=DEFAULT_CAPTURE_PROTOCOL;state.captureProtocolSlots={};state.queueScopeVerified=false;state.consentRecorded=false;state.qualityRecorded=false;state.capturePaused=false;state.qualityResults={};state.activeExceptions=[];
-  state.vehicleRecorded=false;state.vin=null;state.vinChecksumApplicability="AUTO";state.vehicleProfile=null;state.vehicleRequestId=null;state.profileRequestId=null;state.sealed=false;state.artifacts.clear();
+  state.vehicleRecorded=false;state.vin=null;state.vinChecksumApplicability="AUTO";state.operatorBodyClass=null;state.vehicleProfile=null;state.vehicleRequestId=null;state.profileRequestId=null;state.sealed=false;state.artifacts.clear();
   state.previews.forEach((url)=>URL.revokeObjectURL(url));state.previews.clear();
   byId("access-token").value="";byId("owner-token").value="";byId("vin-input").value="";byId("review-session-id").value="";message("review-session-status","");
   show("workspace",false);show("connect-panel",true);
@@ -109,7 +109,7 @@ byId("create-case").addEventListener("click",async()=>{
     if(!created||created.claim_id!==claimId||typeof created.capture_session_id!=="string"||!created.capture_session_id){
       throw new Error("PERSISTENT_CLAIM_CASE_RESPONSE_INVALID");
     }
-    state.claimId=created.claim_id;state.sessionId=created.capture_session_id;state.captureProtocolVersion=created.capture_protocol_version||byId("capture-protocol-version").value||DEFAULT_CAPTURE_PROTOCOL;state.queueScopeVerified=false;await refreshOfflineQueueStatus();state.sealed=false;state.qualityRecorded=false;state.capturePaused=false;state.qualityResults={};state.activeExceptions=[];state.artifacts.clear();state.previews.forEach((url)=>URL.revokeObjectURL(url));state.previews.clear();show("vin-panel",false);show("capture-panel",false);state.vin=null;state.vinChecksumApplicability="AUTO";state.vehicleProfile=null;state.vehicleRequestId=null;state.profileRequestId=null;state.vehicleRecorded=false;state.consentRecorded=false;byId("owner-token").value="";byId("consent-check").checked=false;byId("vin-input").value="";
+    state.claimId=created.claim_id;state.sessionId=created.capture_session_id;state.captureProtocolVersion=created.capture_protocol_version||byId("capture-protocol-version").value||DEFAULT_CAPTURE_PROTOCOL;state.queueScopeVerified=false;await refreshOfflineQueueStatus();state.sealed=false;state.qualityRecorded=false;state.capturePaused=false;state.qualityResults={};state.activeExceptions=[];state.artifacts.clear();state.previews.forEach((url)=>URL.revokeObjectURL(url));state.previews.clear();show("vin-panel",false);show("capture-panel",false);state.vin=null;state.vinChecksumApplicability="AUTO";state.operatorBodyClass=null;state.vehicleProfile=null;state.vehicleRequestId=null;state.profileRequestId=null;state.vehicleRecorded=false;state.consentRecorded=false;byId("owner-token").value="";byId("consent-check").checked=false;byId("vin-input").value="";
     byId("case-id").textContent="CLAIM ID  "+state.claimId+"\nCAPTURE SESSION  "+state.sessionId;show("case-id");
     refreshCaseList();
     show("vin-panel");show("consent-panel");message("consent-status","Public NHTSA vehicle specifications can be decoded immediately. Owner consent is required before incident VIN/profile persistence and evidence capture.");
@@ -130,7 +130,7 @@ async function persistIncidentVehicle(){
   if(!state.consentRecorded||!state.vin||!state.sessionId)return;
   if(!state.vehicleRecorded){
     await api("/v1/capture-sessions/"+state.sessionId+"/vehicle-reference",state.token,{
-      method:"POST",body:JSON.stringify({request_id:state.vehicleRequestId,vin:state.vin,checksum_applicability:state.vinChecksumApplicability})
+      method:"POST",body:JSON.stringify({request_id:state.vehicleRequestId,vin:state.vin,checksum_applicability:state.vinChecksumApplicability,operator_body_class:state.operatorBodyClass})
     });
     state.vehicleRecorded=true;
   }
@@ -142,25 +142,26 @@ async function persistIncidentVehicle(){
   }
   const profile=state.vehicleProfile;
   const attrs=profile.attributes||{};
-  const bodyClass=attrs.body_class?.value||"Body class unavailable";
+  const bodyClass=attrs.body_class?.value||state.operatorBodyClass||"Body class unavailable";
   const make=attrs.make?.value||"Make unavailable";
   const model=attrs.model?.value||"Model unavailable";
   const year=attrs.model_year?.value||"Year unavailable";
-  message("vin-status","VIN validated and retained in the incident evidence packet. NHTSA vPIC: "+year+" "+make+" "+model+" · "+bodyClass+". Specifications are manufacturer-reported, not physical measurements.");
+  const enrichment=profile.enrichment_status||"UNAVAILABLE";const classSource=attrs.body_class?.source|| (state.operatorBodyClass?"OPERATOR_SELECTED":"UNAVAILABLE");const decodeSummary=enrichment==="UNAVAILABLE"?"NHTSA vPIC unavailable; no manufacturer specifications inferred.":enrichment==="OPERATOR_SELECTED"?"NHTSA vPIC unavailable; operator-selected body class retained.":"NHTSA vPIC manufacturer-reported specifications retrieved.";
+  message("vin-status","VIN "+profile.vin_validation_status+" ("+profile.vin_checksum_status+"). "+decodeSummary+" Vehicle: "+year+" "+make+" "+model+" · "+bodyClass+" ["+classSource+"]. Manufacturer specifications are not physical measurements.");
   renderCaptureSlots();show("capture-panel");
 }
 byId("record-vin").addEventListener("click",async()=>{
-  const normalized=byId("vin-input").value.trim().toUpperCase();const checksumApplicability=byId("vin-checksum-applicability").value;const checked=validateVin(normalized,checksumApplicability);
+  const normalized=byId("vin-input").value.trim().toUpperCase();const checksumApplicability=byId("vin-checksum-applicability").value;const operatorBodyClass=byId("operator-body-class").value||null;const checked=validateVin(normalized,checksumApplicability);
   if(!checked.ok||checked.normalizationChanged){message("vin-status",checked.message||(checked.reason==="INVALID_LENGTH"?"A VIN shorter than 17 characters requires the explicit pre-1981 selection.":"Enter a VIN with valid characters and applicable checksum."),true);return;}
   if(!state.token||!state.sessionId){message("vin-status","Create an authenticated claim case before decoding the VIN.",true);return;}
   if(state.vin&&state.vin!==checked.vin){message("vin-status","This case is already bound to another VIN. Create a new case to change vehicles.",true);return;}
   try{
     const preview=await api("/v1/vehicle-decode-preview",state.token,{
-      method:"POST",body:JSON.stringify({request_id:uuid(),vin:checked.vin,checksum_applicability:checksumApplicability})
+      method:"POST",body:JSON.stringify({request_id:uuid(),vin:checked.vin,checksum_applicability:checksumApplicability,operator_body_class:operatorBodyClass})
     });
     if(!["DECODED","PARTIAL","ERROR"].includes(preview.status))throw new Error(preview.decode_error_code||"VEHICLE_DECODE_UNRESOLVED");
     if(state.vin!==checked.vin){state.vehicleRequestId=uuid();state.profileRequestId=uuid();}
-    state.vin=checked.vin;state.vinChecksumApplicability=checksumApplicability;state.vehicleProfile=preview;
+    state.vin=checked.vin;state.vinChecksumApplicability=checksumApplicability;state.operatorBodyClass=operatorBodyClass;state.vehicleProfile=preview;
     const attrs=preview.attributes||{};
     const bodyClass=attrs.body_class?.value||"Body class unavailable";
     const make=attrs.make?.value||"Make unavailable";
