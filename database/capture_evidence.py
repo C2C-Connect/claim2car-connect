@@ -608,6 +608,15 @@ class CaptureEvidenceService:
                         "SELECT faos.revoke_vehicle_decode_profiles(%s::uuid,%s::text,%s::text)",
                         (actor.tenant_id, session_id, actor.actor_id),
                     )
+        consent_time_row = conn.execute(
+            "SELECT occurred_at FROM faos.events WHERE tenant_id=%s AND session_id=%s AND event_id=%s",
+            (actor.tenant_id, session_id, event_id),
+        ).fetchone()
+        consented_at_value = consent_time_row[0] if consent_time_row else None
+        consented_at = (
+            consented_at_value.isoformat() if hasattr(consented_at_value, "isoformat")
+            else consented_at_value
+        )
         if accepted:
             deleted = pending = derived_deleted = derived_pending = 0
         else:
@@ -626,13 +635,21 @@ class CaptureEvidenceService:
                     first_failure = error
             if first_failure is not None:
                 raise OriginalArtifactDeletionPending(first_failure) from None
-        return {"session_id": session_id, "accepted": accepted, "replayed": replayed,
+        return {
+                "session_id": session_id, "accepted": accepted, "replayed": replayed,
+                "consent_event_id": event_id, "consented_at": consented_at,
+                "owner_actor_id": actor.actor_id,
+                "capture_protocol_version": capture_protocol_version,
+                "disclosure_version": disclosure_version,
+                "disclosure_sha256": disclosure_sha256,
+                "disclosure_acknowledgement": payload["disclosure_acknowledgement"],
                 "deleted_original_artifacts": deleted,
                 "pending_original_artifacts": pending,
                 "original_artifact_deletion_status": "NOT_REQUESTED" if accepted else "COMPLETE",
                 "deleted_derived_artifacts": derived_deleted,
                 "pending_derived_artifacts": derived_pending,
-                "derived_artifact_deletion_status": "NOT_REQUESTED" if accepted else "COMPLETE"}
+                "derived_artifact_deletion_status": "NOT_REQUESTED" if accepted else "COMPLETE"
+        }
 
     def record_consent_queue_purge_report(
         self, authorization, session_id, *, request_id, browser_instance_id,
