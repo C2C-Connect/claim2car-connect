@@ -4,6 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#101b2b">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Claim2Car">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="/manifest.webmanifest">
   <title>Claim2Car Connect</title>
   <link rel="stylesheet" href="/assets/app.css">
   <script type="module" src="/assets/app.js"></script>
@@ -35,7 +40,7 @@
       <h2>Open your secure workspace</h2>
       <p class="muted">Access is restricted to provisioned credentials. There is no self-service account creation yet. Tokens are held in memory only and are never saved in browser storage.</p>
       <label for="access-token">Access token</label>
-      <input id="access-token" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your provisioned token">
+      <input id="access-token" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your provisioned token" enterkeyhint="go">
       <button id="connect" class="primary">Connect</button>
       <p id="sign-in-error" class="error" role="alert"></p>
       <p class="fine">If you do not yet have a credential, the runtime administrator must issue one through the secure out-of-band provisioning process. This environment is not yet a public or field-ready service.</p>
@@ -73,7 +78,7 @@
         <p class="fine">Capture and evidence workflows have passed synthetic/controlled CI verification, not field acceptance. Persistent claim-case sessions can be opened here, but do not use this surface with real participants until owner authentication, legal review, field validation, and deployment gates are complete. Owner consent still requires a provisioned owner actor credential; this workspace does not provide end-user login or identity proofing.</p>
         <div class="actions"><button id="new-case" class="secondary">Create controlled-test capture draft</button><span id="case-created" class="fine"></span></div>
         <label for="session-id">Capture session ID</label>
-        <input id="session-id" autocomplete="off" placeholder="Session UUID">
+        <input id="session-id" autocomplete="off" placeholder="Session UUID" enterkeyhint="go">
         <button id="resume-case" class="secondary">Resume case</button>
         <div class="session-list-head"><h4>Your recent capture drafts</h4><button id="refresh-sessions" class="quiet">Refresh</button></div>
         <div id="owned-sessions" class="owned-sessions" aria-live="polite"></div>
@@ -84,11 +89,11 @@
         <div id="incident-details" class="owned-sessions" aria-live="polite"></div>
         <div class="rule"></div>
         <h4>Vehicle reference</h4>
-        <label for="vin">VIN</label><input id="vin" maxlength="17" autocomplete="off" placeholder="17-character VIN">
+        <label for="vin">VIN</label><input id="vin" maxlength="17" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="17-character VIN" enterkeyhint="done">
         <button id="save-vin" class="secondary">Validate and record VIN</button>
         <div class="rule"></div>
         <h4>Original evidence capture</h4>
-        <p class="fine">Choose a photo for each slot. On supported mobile devices, the file picker can open the camera. Original file bytes are first saved in this browser's IndexedDB queue, then uploaded unchanged in FIFO order. Pending originals can be retried after connectivity returns or the page is reopened on a supported browser. Pending originals are AES-GCM encrypted in IndexedDB with authenticated capture metadata using a key derived from the operator token held only in memory; re-enter the same token to recover and sync. Older plaintext-queued items are encrypted during the next authenticated sync before upload. This is not WORM storage or a field-qualified durability guarantee; do not use real participant evidence. Review each image yourself and check its quality box only when the required view is clear and usable; this is an advisory operator attestation, not an automated image-quality assessment.</p>
+        <p class="fine">Choose a photo for each slot. On supported mobile devices the file picker opens the camera when available. Original file bytes are first saved in this browser's IndexedDB queue, then uploaded unchanged in FIFO order. Pending originals can be retried after connectivity returns or the page is reopened. Pending originals are AES-GCM encrypted in IndexedDB with authenticated capture metadata using a key derived from the operator token held only in memory; re-enter the same token to recover and sync. This is not WORM storage or a field-qualified durability guarantee; do not use real participant evidence until the iPad field-readiness gates pass. Review each image yourself and check its quality box only when the required view is clear and usable; this is an advisory operator attestation, not an automated image-quality assessment.</p>
         <div id="capture-slots" class="slot-list"></div>
         <button id="sync-pending-evidence" class="secondary" disabled>All originals synced</button>
         <button id="record-quality" class="secondary">Record advisory quality checks</button>
@@ -99,7 +104,7 @@
         <h3>Owner consent</h3>
         <p class="muted">Consent is recorded under the provisioned owner actor credential. The operator cannot grant consent on the owner's behalf. This workspace does not provide end-user login or identity proofing.</p>
         <label for="owner-session-id">Case / session ID supplied by the operator</label>
-        <input id="owner-session-id" autocomplete="off" placeholder="Session UUID">
+        <input id="owner-session-id" autocomplete="off" placeholder="Session UUID" enterkeyhint="go">
         <div class="disclosure" aria-label="Disclosure version disclosure-v1">
           <p>This capture session records vehicle condition evidence for a claim file.</p>
           <p>Participation is voluntary; you may pause or stop at any time without penalty.</p>
@@ -147,6 +152,6 @@
       </section>
     </section>
   </main>
-  <footer>Claim2Car Connect · Controlled application runtime</footer>
+  <footer>Claim2Car Connect · Controlled application runtime · Not field-qualified</footer>
 </body>
 </html>
