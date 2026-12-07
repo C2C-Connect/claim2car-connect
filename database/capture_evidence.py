@@ -128,59 +128,72 @@ class CaptureEvidenceService:
         return (actor, latest) if latest["accepted"] is True else None
 
     @staticmethod
+    def _vehicle_record_payload_valid(payload):
+        if type(payload) is not dict:
+            return False
+        legacy_shape = {"request_id", "vin_hmac_sha256", "disclosure_version", "recorded_by_role"}
+        current_v1_shape = legacy_shape | {
+            "vin", "vin_validation_status", "vin_checksum_status",
+            "vin_validation_scope", "vin_provenance",
+        }
+        current_v2_shape = current_v1_shape | {
+            "vin_checksum_applicability", "vin_applicability_source",
+        }
+        operator_shape = current_v2_shape | {"operator_body_class", "vehicle_class_source"}
+        if set(payload) not in (legacy_shape, current_v1_shape, current_v2_shape, operator_shape):
+            return False
+        if (payload.get("disclosure_version") != DISCLOSURE_VERSION
+                or payload.get("recorded_by_role") not in ("operator", "supervisor")
+                or not isinstance(payload.get("vin_hmac_sha256"), str)
+                or re.fullmatch(r"[0-9a-f]{64}", payload["vin_hmac_sha256"]) is None):
+            return False
+        try:
+            UUID(payload["request_id"])
+        except (ValueError, TypeError, AttributeError, KeyError):
+            return False
+        if set(payload) == legacy_shape:
+            return True
+        vin = payload.get("vin")
+        if not isinstance(vin, str) or re.fullmatch(r"[A-HJ-NPR-Z0-9]{5,17}", vin) is None:
+            return False
+        if payload.get("vin_provenance") != "OPERATOR_CAPTURE_ENTRY":
+            return False
+        applicability = payload.get("vin_checksum_applicability", "AUTO")
+        if applicability not in ("AUTO", "PRE_1981"):
+            return False
+        try:
+            validity = validate_vin(vin, checksum_applicability=applicability)
+        except (TypeError, ValueError):
+            return False
+        if (not validity.ok or validity.normalization_changed or validity.vin != vin
+                or payload.get("vin_validation_status") != validity.validation_status
+                or payload.get("vin_checksum_status") != validity.checksum_status
+                or payload.get("vin_validation_scope") != validity.scope):
+            return False
+        if set(payload) in (current_v2_shape, operator_shape):
+            if payload.get("vin_applicability_source") != validity.applicability_source:
+                return False
+        elif applicability != "AUTO" or validity.applicability_source != "AUTO_NA_WMI":
+            return False
+        if set(payload) == operator_shape:
+            selected = payload.get("operator_body_class")
+            source = payload.get("vehicle_class_source")
+            if not ((selected is None and source == "NOT_SELECTED")
+                    or (selected in OPERATOR_BODY_CLASSES and source == "OPERATOR_SELECTED")):
+                return False
+        return True
+
+    @staticmethod
     def _has_valid_vehicle_reference(history, consent):
         if consent is None:
             return False
         consent_id = "consent:" + consent[1]["request_id"]
         consent_index = next((i for i, item in enumerate(history) if item[3] == consent_id), -1)
-        for index, (kind, _actor, payload, _event_id) in enumerate(history):
-            if index <= consent_index or kind != "VEHICLE_RECORDED":
-                continue
-            legacy_shape = {"request_id", "vin_hmac_sha256", "disclosure_version", "recorded_by_role"}
-            current_shape = legacy_shape | {"vin", "vin_validation_status", "vin_checksum_status", "vin_validation_scope", "vin_provenance", "vin_checksum_applicability", "vin_applicability_source"}
-            operator_shape = current_shape | {"operator_body_class", "vehicle_class_source"}
-            if (type(payload) is dict
-                    and set(payload) in (legacy_shape, current_shape, operator_shape)
-                    and payload["disclosure_version"] == DISCLOSURE_VERSION
-                    and payload["recorded_by_role"] in ("operator", "supervisor")
-                    and isinstance(payload["vin_hmac_sha256"], str)
-                    and re.fullmatch(r"[0-9a-f]{64}", payload["vin_hmac_sha256"])
-                    and (set(payload) == legacy_shape or (
-                        isinstance(payload.get("vin"), str)
-                        and re.fullmatch(r"[A-HJ-NPR-Z0-9]{5,17}", payload["vin"])
-                        and payload.get("vin_provenance") == "OPERATOR_CAPTURE_ENTRY"
-                        and payload.get("vin_checksum_applicability") in ("AUTO", "PRE_1981")
-                        and (
-                            (len(payload["vin"]) == 17 and payload["vin"][0] in "12345"
-                             and payload.get("vin_validation_status") == "ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED"
-                             and payload.get("vin_checksum_status") == "PASS"
-                             and payload.get("vin_validation_scope") == "format-and-check-digit-only"
-                             and payload.get("vin_checksum_applicability") == "AUTO"
-                             and payload.get("vin_applicability_source") == "AUTO_NA_WMI")
-                            or
-                            (payload.get("vin_validation_status") == "FORMAT_VALIDATED_CHECKSUM_NOT_APPLICABLE"
-                             and payload.get("vin_checksum_status") == "NOT_APPLICABLE"
-                             and payload.get("vin_validation_scope") == "format-only-checksum-not-applicable"
-                             and (
-                                 (len(payload["vin"]) == 17 and payload["vin"][0] not in "12345"
-                                  and payload.get("vin_checksum_applicability") == "AUTO"
-                                  and payload.get("vin_applicability_source") == "AUTO_NON_NA_WMI")
-                                 or
-                                 (5 <= len(payload["vin"]) <= 17
-                                  and payload.get("vin_checksum_applicability") == "PRE_1981"
-                                  and payload.get("vin_applicability_source") == "OPERATOR_PRE_1981")
-                             ))
-                        )
-                    ))
-                    and (set(payload) != operator_shape or (
-                        (payload.get("operator_body_class") is None
-                         and payload.get("vehicle_class_source") == "NOT_SELECTED")
-                        or
-                        (payload.get("operator_body_class") in OPERATOR_BODY_CLASSES
-                         and payload.get("vehicle_class_source") == "OPERATOR_SELECTED")
-                    ))):
-                return True
-        return False
+        return any(
+            index > consent_index and kind == "VEHICLE_RECORDED"
+            and CaptureEvidenceService._vehicle_record_payload_valid(payload)
+            for index, (kind, _actor, payload, _event_id) in enumerate(history)
+        )
 
     @staticmethod
     def _vehicle_identity(history, consent):
@@ -190,61 +203,24 @@ class CaptureEvidenceService:
         consent_index = next((i for i, item in enumerate(history) if item[3] == consent_id), -1)
         for index in range(len(history) - 1, consent_index, -1):
             kind, _actor, payload, event_id = history[index]
-            if kind != "VEHICLE_RECORDED" or type(payload) is not dict:
+            if kind != "VEHICLE_RECORDED" or not CaptureEvidenceService._vehicle_record_payload_valid(payload):
                 continue
-            current_shape = {"request_id", "vin", "vin_hmac_sha256", "vin_validation_status",
-                             "vin_checksum_status", "vin_validation_scope", "vin_checksum_applicability",
-                             "vin_applicability_source", "vin_provenance", "disclosure_version", "recorded_by_role"}
-            operator_shape = current_shape | {"operator_body_class", "vehicle_class_source"}
-            if (set(payload) in (current_shape, operator_shape)
-                    and isinstance(payload.get("vin"), str)
-                    and re.fullmatch(r"[A-HJ-NPR-Z0-9]{5,17}", payload["vin"])
-                    and payload.get("vin_provenance") == "OPERATOR_CAPTURE_ENTRY"
-                    and payload.get("vin_checksum_applicability") in ("AUTO", "PRE_1981")
-                    and (
-                        (len(payload["vin"]) == 17 and payload["vin"][0] in "12345"
-                         and payload.get("vin_validation_status") == "ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED"
-                         and payload.get("vin_checksum_status") == "PASS"
-                         and payload.get("vin_validation_scope") == "format-and-check-digit-only"
-                         and payload.get("vin_checksum_applicability") == "AUTO"
-                         and payload.get("vin_applicability_source") == "AUTO_NA_WMI")
-                        or
-                        (payload.get("vin_validation_status") == "FORMAT_VALIDATED_CHECKSUM_NOT_APPLICABLE"
-                         and payload.get("vin_checksum_status") == "NOT_APPLICABLE"
-                         and payload.get("vin_validation_scope") == "format-only-checksum-not-applicable"
-                         and (
-                             (len(payload["vin"]) == 17 and payload["vin"][0] not in "12345"
-                              and payload.get("vin_checksum_applicability") == "AUTO"
-                              and payload.get("vin_applicability_source") == "AUTO_NON_NA_WMI")
-                             or
-                             (5 <= len(payload["vin"]) <= 17
-                              and payload.get("vin_checksum_applicability") == "PRE_1981"
-                              and payload.get("vin_applicability_source") == "OPERATOR_PRE_1981")
-                         ))
-                    )
-                    and (set(payload) != operator_shape or (
-                        (payload.get("operator_body_class") is None
-                         and payload.get("vehicle_class_source") == "NOT_SELECTED")
-                        or
-                        (payload.get("operator_body_class") in OPERATOR_BODY_CLASSES
-                         and payload.get("vehicle_class_source") == "OPERATOR_SELECTED")
-                    ))
-                    and isinstance(payload.get("vin_hmac_sha256"), str)
-                    and re.fullmatch(r"[0-9a-f]{64}", payload["vin_hmac_sha256"])):
-                return {
-                    "vin": payload["vin"],
-                    "operator_body_class": payload.get("operator_body_class"),
-                    "vehicle_class_source": payload.get("vehicle_class_source", "NOT_SELECTED"),
-                    "vin_validation_status": payload["vin_validation_status"],
-                    "vin_checksum_status": payload["vin_checksum_status"],
-                    "vin_validation_scope": payload["vin_validation_scope"],
-                    "vin_checksum_applicability": payload["vin_checksum_applicability"],
-                    "vin_applicability_source": payload["vin_applicability_source"],
-                    "vin_provenance": payload["vin_provenance"],
-                    "vin_hmac_sha256": payload["vin_hmac_sha256"],
-                    "source_event_id": event_id,
-                    "recorded_by_role": payload.get("recorded_by_role"),
-                }
+            if "vin" not in payload:
+                continue
+            return {
+                "vin": payload["vin"],
+                "vin_validation_status": payload["vin_validation_status"],
+                "vin_checksum_status": payload["vin_checksum_status"],
+                "vin_validation_scope": payload["vin_validation_scope"],
+                "vin_checksum_applicability": payload.get("vin_checksum_applicability", "AUTO"),
+                "vin_applicability_source": payload.get("vin_applicability_source", "AUTO_NA_WMI"),
+                "vin_provenance": payload["vin_provenance"],
+                "operator_body_class": payload.get("operator_body_class"),
+                "vehicle_class_source": payload.get("vehicle_class_source", "NOT_SELECTED"),
+                "vin_hmac_sha256": payload["vin_hmac_sha256"],
+                "source_event_id": event_id,
+                "recorded_by_role": payload.get("recorded_by_role"),
+            }
         return None
 
     @staticmethod
