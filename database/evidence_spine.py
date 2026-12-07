@@ -332,6 +332,14 @@ class EvidenceSpineService:
                         and item[2].get("artifact_id") == payload_artifact_id(verified)
                     )),
                 ).fetchone()
+                consent_time = conn.execute(
+                    "SELECT occurred_at FROM faos.events WHERE tenant_id=%s AND session_id=%s AND event_id=%s",
+                    (actor.tenant_id, session_id, verified["consent_event_id"]),
+                ).fetchone()
+                seal_time = conn.execute(
+                    "SELECT occurred_at FROM faos.events WHERE tenant_id=%s AND session_id=%s AND event_id=%s",
+                    (actor.tenant_id, session_id, verified["seal_event_id"]),
+                ).fetchone()
                 review_event = self._review_event(history, verified["seal_event_id"])
                 review = None
                 if review_event is not None:
@@ -347,12 +355,20 @@ class EvidenceSpineService:
                         "reviewed_at": occurred.isoformat() if hasattr(occurred, "isoformat") else occurred,
                     }
                 registered = registered_at[0] if registered_at else None
+                consented = consent_time[0] if consent_time else None
+                sealed = seal_time[0] if seal_time else None
                 return {
                     "session_id": session_id,
                     "seal_type": "SINGLE_ARTIFACT",
                     "evidence_digest": verified["evidence_digest"],
                     "manifest_digest": None,
                     "seal_event_id": verified["seal_event_id"],
+                    "sealed_at": sealed.isoformat() if hasattr(sealed, "isoformat") else sealed,
+                    "consent_event_id": verified["consent_event_id"],
+                    "consent_recorded_at": consented.isoformat() if hasattr(consented, "isoformat") else consented,
+                    "disclosure_version": verified["disclosure_version"],
+                    "disclosure_sha256": verified["disclosure_sha256"],
+                    "consent_scope": verified["scope"],
                     "capture_protocol_version": session.capture_protocol_version,
                     "shot_list_version": session.capture_protocol_version,
                     "completeness": "ONE_REQUIRED_SLOT_OF_12",
