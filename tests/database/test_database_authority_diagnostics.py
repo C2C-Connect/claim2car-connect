@@ -237,6 +237,7 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
                 '0032_original_artifact_deletion_outbox.sql',
             '0037_damage_assessment_reports_and_derived_deletion.sql',
             '0038_derived_report_event_kind_compatibility.sql',
+            '0039_public_vpic_and_vin_retention.sql',
             ]))
 
     def test_rejects_unreviewed_migration_after_0039(self):
