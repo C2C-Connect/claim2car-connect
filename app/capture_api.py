@@ -639,6 +639,10 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
         @api.get('/v1/capture-sessions/{session_id}/evidence-readiness')
         def evidence_readiness(session_id: UUID, authorization: str = Depends(authorize)):
             return invoke_evidence(evidence.evidence_readiness, authorization, session_id)
+        @api.get('/v1/capture-sessions/{session_id}/consent-context')
+        def capture_consent_context(session_id: UUID, authorization: str = Depends(authorize)):
+            return invoke_evidence(evidence.get_consent_context, authorization, session_id)
+
         @api.post('/v1/capture-sessions/{session_id}/consent')
         def record_consent(session_id: UUID, body: ConsentRequest, authorization: str = Depends(authorize)):
             return invoke_evidence(
