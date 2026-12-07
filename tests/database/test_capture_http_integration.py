@@ -344,10 +344,24 @@ with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
     original = client.get(f"/v1/review-sessions/{session_id}/artifacts/{artifact_id}", headers=headers)
     assert original.status_code == 200, original.text
     assert original.content == expected_bytes
+    decision = client.post(
+        f"/v1/capture-sessions/{session_id}/review", headers=headers,
+        json={
+            "request_id": str(uuid.uuid4()), "disposition": "NOTE_ONLY",
+            "reason": "Synthetic reviewer decision after a fresh application process.",
+        },
+    )
+    assert decision.status_code == 200, decision.text
+    reviewed = client.get(f"/v1/review-sessions/{session_id}", headers=headers)
+    assert reviewed.status_code == 200, reviewed.text
+    assert reviewed.json()["review"]["disposition"] == "NOTE_ONLY"
     print(json.dumps({
         "seal_type": details.json()["seal_type"],
         "evidence_digest": details.json()["evidence_digest"],
         "artifact_sha256": hashlib.sha256(original.content).hexdigest(),
+        "review_actor_id": reviewed.json()["review"]["actor_id"],
+        "review_event_id": reviewed.json()["review"]["event_id"],
+        "review_disposition": reviewed.json()["review"]["disposition"],
         "process_restarted": True,
     }, sort_keys=True))
 '''
@@ -382,15 +396,8 @@ with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
                     self.assertEqual(spine_original.status_code, 200, spine_original.text)
                     self.assertEqual(spine_original.content, valid_jpeg)
                     self.assertEqual(hashlib.sha256(spine_original.content).hexdigest(), spine_seal.json()["sha256"])
-                    spine_decision = client.post(
-                        f"/v1/capture-sessions/{session_id}/review",
-                        headers={"Authorization": self.db.reviewer_auth()},
-                        json={
-                            "request_id": str(uuid.uuid4()), "disposition": "NOTE_ONLY",
-                            "reason": "Synthetic first-spine verification; not a real claim decision.",
-                        },
-                    )
-                    self.assertEqual(spine_decision.status_code, 200, spine_decision.text)
+                    self.assertEqual(spine_restart_proof["review_disposition"], "NOTE_ONLY")
+                    self.assertEqual(spine_restart_proof["review_actor_id"], "claim-reviewer-0")
                     spine_reviewed = client.get(
                         f"/v1/review-sessions/{session_id}", headers={"Authorization": self.db.reviewer_auth()},
                     )
