@@ -180,7 +180,7 @@ def test_synthetic_staging_originals_are_deterministic_pngs(tmp_path):
     assert first == module.synthetic_png("session-1", "front")
     assert first != module.synthetic_png("session-1", "rear")
     assert detect_media_type(first) == "image/png"
-    assert first.startswith(b"\\x89PNG\\r\\n\\x1a\\n")
+    assert first.startswith(bytes.fromhex("89504e470d0a1a0a"))
 
 
 def test_synthetic_original_path_guard_rejects_unsafe_components(tmp_path):
