@@ -299,6 +299,75 @@ class CaptureHttpIntegration(unittest.TestCase):
                     self.assertEqual(spine_seal.json()["completeness"], "ONE_REQUIRED_SLOT_OF_12")
                     self.assertEqual(spine_seal.json()["sha256"], hashlib.sha256(valid_jpeg).hexdigest())
 
+                    # Start a separate interpreter and rebuild the app/service
+                    # objects before reviewer retrieval; only PostgreSQL and the
+                    # persistent original-byte directory survive this boundary.
+                    spine_restart_environment = {
+                        **os.environ,
+                        "C2C_TEST_DSNS": json.dumps(self.db.dsns),
+                        "C2C_TEST_TENANT_ID": self.db.f.tenants[0],
+                        "C2C_TEST_REVIEWER_ROLE": self.db.f.roles[0],
+                        "C2C_TEST_REVIEWER_TOKEN": self.db.reviewer_token,
+                        "C2C_TEST_SESSION_ID": session_id,
+                        "C2C_TEST_ARTIFACT_ID": first_mime_artifact_id,
+                        "C2C_TEST_ORIGINAL_B64": base64.b64encode(valid_jpeg).decode("ascii"),
+                        "C2C_TEST_EXPECTED_SPINE_DIGEST": spine_seal.json()["evidence_digest"],
+                    }
+                    spine_restart_script = r'''
+import base64, hashlib, json, os, time, uuid
+from fastapi.testclient import TestClient
+from app.capture_api import CaptureRuntime, create_capture_app
+from app.identity import ActorBinding, Credential, CredentialResolver
+from app.main import Settings
+from database.capture_sessions import CaptureSessionStore
+from database.claim_cases import ClaimCaseStore
+
+token = os.environ["C2C_TEST_REVIEWER_TOKEN"]
+tenant_id = uuid.UUID(os.environ["C2C_TEST_TENANT_ID"])
+credential = Credential(
+    hashlib.sha256(token.encode()).hexdigest(),
+    ActorBinding("claim-reviewer-0", tenant_id, os.environ["C2C_TEST_REVIEWER_ROLE"], "reviewer"),
+    int(time.time()) + 3600,
+)
+resolver = CredentialResolver([credential])
+store = CaptureSessionStore(resolver, json.loads(os.environ["C2C_TEST_DSNS"]))
+runtime = CaptureRuntime(resolver, store, Settings(), ClaimCaseStore(store))
+session_id = os.environ["C2C_TEST_SESSION_ID"]
+artifact_id = os.environ["C2C_TEST_ARTIFACT_ID"]
+expected_bytes = base64.b64decode(os.environ["C2C_TEST_ORIGINAL_B64"])
+with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
+    headers = {"Authorization": "Bearer " + token}
+    details = client.get(f"/v1/review-sessions/{session_id}", headers=headers)
+    assert details.status_code == 200, details.text
+    assert details.json()["seal_type"] == "SINGLE_ARTIFACT"
+    assert details.json()["evidence_digest"] == os.environ["C2C_TEST_EXPECTED_SPINE_DIGEST"]
+    original = client.get(f"/v1/review-sessions/{session_id}/artifacts/{artifact_id}", headers=headers)
+    assert original.status_code == 200, original.text
+    assert original.content == expected_bytes
+    print(json.dumps({
+        "seal_type": details.json()["seal_type"],
+        "evidence_digest": details.json()["evidence_digest"],
+        "artifact_sha256": hashlib.sha256(original.content).hexdigest(),
+        "process_restarted": True,
+    }, sort_keys=True))
+'''
+                    spine_restart_result = subprocess.run(
+                        [sys.executable, "-c", spine_restart_script],
+                        env=spine_restart_environment, capture_output=True,
+                        text=True, timeout=60, check=False,
+                    )
+                    self.assertEqual(
+                        spine_restart_result.returncode, 0,
+                        spine_restart_result.stdout + "\\n" + spine_restart_result.stderr,
+                    )
+                    spine_restart_proof = json.loads(spine_restart_result.stdout.strip().splitlines()[-1])
+                    self.assertTrue(spine_restart_proof["process_restarted"])
+                    self.assertEqual(spine_restart_proof["seal_type"], "SINGLE_ARTIFACT")
+                    self.assertEqual(spine_restart_proof["evidence_digest"], spine_seal.json()["evidence_digest"])
+                    self.assertEqual(spine_restart_proof["artifact_sha256"], hashlib.sha256(valid_jpeg).hexdigest())
+
+                    reviewer_identity = client.get("/v1/identity", headers={"Authorization": self.db.reviewer_auth()})
+                    self.assertEqual(reviewer_identity.status_code, 200, reviewer_identity.text)
                     spine_details = client.get(
                         f"/v1/review-sessions/{session_id}", headers={"Authorization": self.db.reviewer_auth()},
                     )
@@ -326,7 +395,7 @@ class CaptureHttpIntegration(unittest.TestCase):
                         f"/v1/review-sessions/{session_id}", headers={"Authorization": self.db.reviewer_auth()},
                     )
                     self.assertEqual(spine_reviewed.status_code, 200, spine_reviewed.text)
-                    self.assertEqual(spine_reviewed.json()["review"]["actor_id"], "capture-actor-reviewer")
+                    self.assertEqual(spine_reviewed.json()["review"]["actor_id"], reviewer_identity.json()["actor_id"])
                     self.assertEqual(spine_reviewed.json()["review"]["disposition"], "NOTE_ONLY")
                     self.assertFalse(spine_reviewed.json()["full_manifest_complete"])
 
