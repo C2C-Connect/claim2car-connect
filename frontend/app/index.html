@@ -55,7 +55,8 @@
         </article>
         <article id="vin-panel" class="panel workflow-panel" hidden>
           <div class="step-title"><span class="step-dot">2</span><div><h3>Identify the vehicle</h3><p class="muted">Validate the VIN and immediately query public NHTSA vPIC manufacturer specifications. This lookup does not access title, ownership, driver, insurance, or restricted DMV records. The VIN and decoded profile are attached to the incident after owner capture consent.</p></div></div>
-          <label for="vin-input">17-character VIN</label><input id="vin-input" type="text" maxlength="17" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Enter VIN from the vehicle">
+          <label for="vin-input">VIN (17 characters, or historical pre-1981 VIN)</label><input id="vin-input" type="text" maxlength="17" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Enter VIN exactly as shown on the vehicle">
+          <label for="vin-checksum-applicability">VIN checksum applicability</label><select id="vin-checksum-applicability"><option value="AUTO">Automatic (North-American 17-character check digit where applicable)</option><option value="PRE_1981">Pre-1981 historical VIN (operator-confirmed)</option></select>
           <button id="record-vin" class="button primary" type="button">Validate VIN and decode vehicle</button><div id="vin-status" class="inline-status"></div>
         </article>
         <article id="consent-panel" class="panel workflow-panel" hidden>
