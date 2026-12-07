@@ -29,12 +29,13 @@ export function validateVin(input, checksumApplicability='AUTO') {
   if (input.length > 256) return fail('INPUT_TOO_LONG');
   if (/[^\x00-\x7F]/.test(input)) return fail('ILLEGAL_CHARACTERS');
   vin = input.replace(/[^A-Za-z0-9]/g,'').toUpperCase();
-  if (!/^[A-HJ-NPR-Z0-9]+$/.test(vin)) return fail('ILLEGAL_CHARACTERS');
+  if (vin && !/^[A-HJ-NPR-Z0-9]+$/.test(vin)) return fail('ILLEGAL_CHARACTERS');
   if (checksumApplicability === 'PRE_1981') {
     if (vin.length < 5 || vin.length > 17) return fail('INVALID_LENGTH');
     return notApplicable('OPERATOR_PRE_1981');
   }
   if (vin.length !== 17) return fail('INVALID_LENGTH');
+  if (vin[0] === '0') return fail('INVALID_WMI_REGION');
   if (!NA_WMI_PREFIXES.has(vin[0])) return notApplicable('AUTO_NON_NA_WMI');
   const sum = [...vin].reduce((total,char,index) => total +
     (char >= '0' && char <= '9' ? Number(char) : VALUES[char]) * VIN_WEIGHTS[index],0);
