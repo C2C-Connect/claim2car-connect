@@ -152,6 +152,11 @@ class CaptureSessionIntegration(unittest.TestCase):
             details = service.get_review_details(self.reviewer_auth(), case.capture_session_id)
             self.assertEqual(details['manifest_digest'], sealed['manifest_digest'])
             self.assertEqual(len(details['artifacts']), len(LEGACY_CANONICAL_SLOTS))
+            self.assertTrue(details['vehicle_identity']['vin_recorded'])
+            self.assertEqual(details['vehicle_identity']['vin_validation_status'],
+                             'ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED')
+            self.assertEqual(details['vehicle_identity']['vin_provenance'], 'OPERATOR_CAPTURE_ENTRY')
+            self.assertNotIn('vin', details['vehicle_identity'])
             first_artifact = next(iter(originals))
             self.assertEqual(service.retrieve_for_review(
                 self.reviewer_auth(), case.capture_session_id, first_artifact), originals[first_artifact])
