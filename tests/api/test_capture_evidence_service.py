@@ -578,6 +578,7 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         self.assertEqual(preview["vin_checksum_status"], "NOT_APPLICABLE")
         self.assertEqual(preview["attributes"]["body_class"]["value"], "PICKUP")
         self.assertEqual(preview["attributes"]["body_class"]["source"], "OPERATOR_SELECTED")
+        self.assertEqual(preview["attributes"]["body_class"]["assertion_type"], "OPERATOR_OBSERVATION")
 
         self.service.record_consent(
             "owner-token", self.session_id, request_id=UUID(int=810),
@@ -599,6 +600,7 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         self.assertEqual(persisted["enrichment_status"], "OPERATOR_SELECTED")
         self.assertTrue(persisted["persisted_to_incident"])
         self.assertEqual(persisted["attributes"]["body_class"]["source"], "OPERATOR_SELECTED")
+        self.assertEqual(persisted["attributes"]["body_class"]["assertion_type"], "OPERATOR_OBSERVATION")
 
     def test_audited_capture_exception_must_be_resolved_before_quality_or_seal(self):
         slots = resolve_capture_protocol(DEFAULT_CAPTURE_PROTOCOL).slots
