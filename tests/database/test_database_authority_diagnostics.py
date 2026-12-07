@@ -1,4 +1,4 @@
-"""Regression tests for strict 0017-0038 inventory and DB-01/DB-02 acceptance diagnostics."""
+"""Regression tests for strict 0017-0039 inventory and DB-01/DB-02 acceptance diagnostics."""
 import unittest
 
 from scripts.database_authority_diagnostics import validate_authority_migration_inventory
@@ -92,7 +92,7 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
                 '0021_collision_claim_link.sql',
             ]))
 
-    def test_db01_accepts_the_38_migration_synthetic_environment(self):
+    def test_db01_accepts_the_39_migration_synthetic_environment(self):
         names = [f'{number:04d}_' + suffix for number, suffix in enumerate((
             'tenant_registry.sql', 'event_journal.sql', 'completion_lock.sql',
             'manifest_roots.sql', 'completion_receipts.sql',
@@ -110,6 +110,7 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
             'consent_deletion_worker.sql',
             'damage_assessment_reports_and_derived_deletion.sql',
             'derived_report_event_kind_compatibility.sql',
+            'public_vpic_and_vin_retention.sql',
         ), start=1)]
         selectors = (
             'test_candidate_manifest.CandidateManifestTests.test_unchanged_candidate_compares',
@@ -144,7 +145,7 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
         })
         self.assertEqual(result['status'], 'PASS', result['failed_sql_checks'])
 
-    def test_db02_accepts_the_complete_37_migration_inventory(self):
+    def test_db02_accepts_the_complete_38_migration_inventory(self):
         names = [
             '0001_tenant_registry.sql', '0002_event_journal.sql',
             '0003_completion_lock.sql', '0004_manifest_roots.sql',
@@ -174,6 +175,7 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
             '0036_consent_deletion_worker.sql',
             '0037_damage_assessment_reports_and_derived_deletion.sql',
             '0038_derived_report_event_kind_compatibility.sql',
+            '0039_public_vpic_and_vin_retention.sql',
         ]
         selectors = (
             'test_migration_plan.MigrationPlanTests.test_order',
@@ -237,7 +239,7 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
             ]))
 
     def test_rejects_unreviewed_migration_after_0038(self):
-        with self.assertRaisesRegex(AssertionError, 'UNEXPECTED_AUTHORITY_MIGRATION_AFTER_0038'):
+        with self.assertRaisesRegex(AssertionError, 'UNEXPECTED_AUTHORITY_MIGRATION_AFTER_0039'):
             validate_authority_migration_inventory(self.inventory([
                 '0017_event_contract_parity.sql',
                 '0018_capture_protocol_session_binding.sql',
@@ -261,7 +263,8 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
                 '0036_consent_deletion_worker.sql',
                 '0037_damage_assessment_reports_and_derived_deletion.sql',
                 '0038_derived_report_event_kind_compatibility.sql',
-                '0039_unreviewed.sql',
+                '0039_public_vpic_and_vin_retention.sql',
+                '0040_unreviewed.sql',
             ]))
 
 
