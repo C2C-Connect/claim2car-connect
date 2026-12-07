@@ -194,9 +194,9 @@ class VpicClient:
         with opener.open(request, timeout=timeout) as response:
             return response.status, response.headers.get("Content-Type", ""), response.read(MAX_RESPONSE_BYTES + 1)
 
-    def decode(self, vin: str, *, requested_at: str | None = None) -> VpicProfile:
+    def decode(self, vin: str, *, requested_at: str | None = None, checksum_applicability: str = "AUTO") -> VpicProfile:
         requested_at = requested_at or datetime.now(timezone.utc).isoformat()
-        validation = validate_vin(vin)
+        validation = validate_vin(vin, checksum_applicability=checksum_applicability)
         if not validation.ok or validation.normalization_changed or validation.vin != vin:
             raise VpicDecodeError("VIN_VALIDATION_FAILED")
         url = VPIC_ENDPOINT + validation.vin + "?format=json"
