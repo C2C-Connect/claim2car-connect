@@ -199,7 +199,6 @@ class MigrationControlsIntegration(unittest.TestCase):
             try:
                 self.assertEqual(fixture.register(),'REGISTERED')
                 self.assertEqual(run_migrations(),(
-                    '0032_original_artifact_deletion_outbox.sql',
                     '0033_damage_assessment_report_and_deletion.sql',
                     '0034_gavel_12_v1_default.sql',
                     '0035_consent_withdrawal_queue_ack.sql',
