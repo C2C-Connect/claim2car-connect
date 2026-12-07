@@ -138,7 +138,7 @@ class CaptureHttpIntegration(unittest.TestCase):
                         headers=owner_headers,
                         json={
                             "request_id": str(uuid.uuid4()), "accepted": True, "scope": "capture_review",
-                            "capture_protocol_version": created.json()["capture_protocol_version"],
+                            "capture_protocol_version": DEFAULT_CAPTURE_PROTOCOL,
                             "disclosure_version": disclosure["disclosure_version"],
                             "disclosure_sha256": disclosure["sha256"],
                         },
