@@ -16,7 +16,8 @@ from uuid import UUID
 from app.artifact_storage import ArtifactStorageUnavailable, OriginalByteStore
 from app.evidence_manifest import LEGACY_CANONICAL_SLOTS as CANONICAL_SLOTS
 from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL, HISTORICAL_16_V1_CAPTURE_PROTOCOL, LEGACY_CAPTURE_PROTOCOL, resolve_capture_protocol
-from database.capture_evidence import CaptureEvidenceService, OriginalArtifactDeletionPending
+from database.capture_evidence import CaptureEvidenceService, load_disclosure_contract
+from database.evidence_spine import EvidenceSpineService, OriginalArtifactDeletionPending
 from database.capture_sessions import (
     CaptureAuthorizationError, CaptureSession, CaptureSessionConflict, CaptureSessionStore,
 )
@@ -287,6 +288,85 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
                 accepted=True, scope="capture_review",
             )
         self.assertEqual(len([event for event in self.sessions.conn.appended if event[0] == "CONSENT_RECORDED"]), 1)
+
+    def test_single_artifact_spine_survives_service_recreation_and_records_independent_review(self):
+        self.sessions.scope = "persistent-claim-case"
+        self.sessions.claim_id = str(UUID(int=77))
+        disclosure, disclosure_sha256 = load_disclosure_contract()
+        self.service.record_consent(
+            "owner-token", self.session_id, request_id=UUID(int=900),
+            accepted=True, scope="capture_review",
+            capture_protocol_version=DEFAULT_CAPTURE_PROTOCOL,
+            disclosure_version=disclosure["disclosure_version"],
+            disclosure_sha256=disclosure_sha256,
+        )
+        self.service.record_vehicle(
+            "operator-token", self.session_id, request_id=UUID(int=901),
+            vin="1HGCM82633A004352",
+        )
+        raw = b"\\xff\\xd8\\xffclaim2car-original-byte-proof"
+        artifact_id = str(UUID(int=902))
+        self.service.register_artifact(
+            "operator-token", self.session_id, request_id=UUID(int=903),
+            artifact_id=artifact_id, slot=CANONICAL_SLOTS[0],
+            payload_base64=base64.b64encode(raw).decode("ascii"),
+            sha256_hex=hashlib.sha256(raw).hexdigest(), mime_type="image/jpeg",
+        )
+
+        spine = EvidenceSpineService(self.service)
+        sealed = spine.seal(
+            "operator-token", self.session_id,
+            request_id=UUID(int=904), artifact_id=artifact_id,
+        )
+        self.assertTrue(sealed["server_sha256_verified"])
+        self.assertFalse(sealed["full_manifest_complete"])
+        self.assertEqual(sealed["completeness"], "ONE_REQUIRED_SLOT_OF_12")
+        self.assertEqual(sealed["sha256"], hashlib.sha256(raw).hexdigest())
+
+        # Re-instantiating the service must not lose the journal-backed seal.
+        recovered = EvidenceSpineService(self.service)
+        details = recovered.get_review_details("reviewer-token", self.session_id)
+        self.assertEqual(details["seal_type"], "SINGLE_ARTIFACT")
+        self.assertFalse(details["full_manifest_complete"])
+        self.assertEqual(details["evidence_digest"], sealed["evidence_digest"])
+        self.assertEqual(recovered.retrieve_for_review(
+            "reviewer-token", self.session_id, artifact_id,
+        ), raw)
+
+        decision = recovered.record_review(
+            "reviewer-token", self.session_id, request_id=UUID(int=905),
+            disposition="NOTE_ONLY", reason="Synthetic evidence-spine verification.",
+        )
+        self.assertEqual(decision["evidence_digest"], sealed["evidence_digest"])
+        reviewed = recovered.get_review_details("reviewer-token", self.session_id)
+        self.assertEqual(reviewed["review"]["actor_id"], self.reviewer.actor_id)
+        self.assertEqual(reviewed["review"]["disposition"], "NOTE_ONLY")
+        self.assertFalse(reviewed["full_manifest_complete"])
+
+    def test_single_artifact_spine_rejects_server_derived_unacknowledged_disclosure(self):
+        self.sessions.scope = "persistent-claim-case"
+        self.sessions.claim_id = str(UUID(int=78))
+        self.service.record_consent(
+            "owner-token", self.session_id, request_id=UUID(int=910),
+            accepted=True, scope="capture_review",
+        )
+        self.service.record_vehicle(
+            "operator-token", self.session_id, request_id=UUID(int=911),
+            vin="1HGCM82633A004352",
+        )
+        raw = b"\\xff\\xd8\\xffunacknowledged-disclosure"
+        artifact_id = str(UUID(int=912))
+        self.service.register_artifact(
+            "operator-token", self.session_id, request_id=UUID(int=913),
+            artifact_id=artifact_id, slot=CANONICAL_SLOTS[0],
+            payload_base64=base64.b64encode(raw).decode("ascii"),
+            sha256_hex=hashlib.sha256(raw).hexdigest(), mime_type="image/jpeg",
+        )
+        with self.assertRaisesRegex(CaptureSessionConflict, "CAPTURE_DISCLOSURE_ACKNOWLEDGEMENT_REQUIRED"):
+            EvidenceSpineService(self.service).seal(
+                "operator-token", self.session_id,
+                request_id=UUID(int=914), artifact_id=artifact_id,
+            )
 
     def test_declined_or_withdrawn_consent_blocks_vehicle_recording(self):
         self.service.record_consent(
