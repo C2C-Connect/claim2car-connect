@@ -22,7 +22,7 @@
 - vPIC uses a three-second timeout. Live provider specifications are labeled `MANUFACTURER_REPORTED`, with source/retrieval provenance and no claim of physical measurement or identity proof. An operator-selected body class is separately labeled `OPERATOR_OBSERVATION`; it never overwrites a provider attribute.
 - Reviewer-facing details omit the raw VIN and VIN HMAC; the sealed evidence packet retains the raw validated VIN and its provenance.
 - The current UI supports live decode, unavailable handling, and operator-selected fallback. The offline `PENDING_ENRICHMENT` queue and airplane-mode VIN/capture/sync path are not yet integrated; they remain part of the next capture/sync slice.
-- Active implementation: [PR #220](https://github.com/C2C-Connect/claim2car-connect/pull/220), branch `fix/m1-vpic-public-decode-final2`, exact head `58c4682cbb480cdb4fc051316b7e0e739af25cf4`. Exact-head CI is pending; it is not merged, deployed, or field-qualified.
+- Active implementation: [PR #220](https://github.com/C2C-Connect/claim2car-connect/pull/220), branch `fix/m1-vpic-public-decode-final2`; verify the live PR head before acting. Exact-head CI is pending; it is not merged, deployed, or field-qualified.
 - The typed insurance-card, vehicle-registration, and driver's-license OCR contracts are post-M1 work. The legacy `doc_ocr` slot is not permission to collect or OCR those documents.
 
 ## Next execution priorities
