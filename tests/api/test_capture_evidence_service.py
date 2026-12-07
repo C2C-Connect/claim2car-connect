@@ -302,6 +302,11 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
             disclosure_version=disclosure["disclosure_version"],
             disclosure_sha256=disclosure_sha256,
         )
+        consent_payload = next(row[2] for row in self.sessions.conn.appended if row[0] == "CONSENT_RECORDED")
+        self.assertEqual(consent_payload["capture_protocol_version"], DEFAULT_CAPTURE_PROTOCOL)
+        self.assertEqual(consent_payload["disclosure_version"], disclosure["disclosure_version"])
+        self.assertEqual(consent_payload["disclosure_sha256"], disclosure_sha256)
+        self.assertEqual(consent_payload["disclosure_acknowledgement"], "CLIENT_ACKNOWLEDGED")
         self.service.record_vehicle(
             "operator-token", self.session_id, request_id=UUID(int=901),
             vin="1HGCM82633A004352",
