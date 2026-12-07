@@ -124,6 +124,8 @@ def parse_vpic_payload(requested_vin: str, payload: dict, *, requested_at: str |
     validation = validate_vin(requested_vin, checksum_applicability=checksum_applicability)
     if not validation.ok or validation.normalization_changed or validation.vin != requested_vin:
         raise VpicDecodeError("VIN_VALIDATION_FAILED")
+    if len(validation.vin) < 17:
+        raise VpicDecodeError("VIN_LENGTH_NOT_SUPPORTED_BY_VPIC")
     if type(payload) is not dict or len(json.dumps(payload, separators=(",", ":"))) > MAX_RESPONSE_BYTES:
         raise VpicDecodeError("INVALID_PROVIDER_RESPONSE")
     rows = payload.get("Results")
@@ -199,6 +201,8 @@ class VpicClient:
         validation = validate_vin(vin, checksum_applicability=checksum_applicability)
         if not validation.ok or validation.normalization_changed or validation.vin != vin:
             raise VpicDecodeError("VIN_VALIDATION_FAILED")
+        if len(validation.vin) < 17:
+            raise VpicDecodeError("VIN_LENGTH_NOT_SUPPORTED_BY_VPIC")
         url = VPIC_ENDPOINT + validation.vin + "?format=json"
         try:
             status, content_type, body = self._fetcher(url, self.timeout_seconds)
