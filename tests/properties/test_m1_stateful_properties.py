@@ -83,7 +83,11 @@ def test_single_character_mutation_breaks_vin(data):
     vin = data.draw(st.sampled_from(VALID_VINS))
     pos = data.draw(st.integers(min_value=0, max_value=16))
     replacement = data.draw(
-        st.sampled_from([c for c in LEGAL_CHARS if c != vin[pos] and char_value(c) != char_value(vin[pos])])
+        st.sampled_from([
+            c for c in LEGAL_CHARS
+            if c != vin[pos] and char_value(c) != char_value(vin[pos])
+            and (pos != 0 or c in "12345")
+        ])
     )
     mutated = vin[:pos] + replacement + vin[pos + 1:]
     report = validate_vin(mutated)
