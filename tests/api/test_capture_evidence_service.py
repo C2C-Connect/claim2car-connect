@@ -16,8 +16,8 @@ from uuid import UUID
 from app.artifact_storage import ArtifactStorageUnavailable, OriginalByteStore
 from app.evidence_manifest import LEGACY_CANONICAL_SLOTS as CANONICAL_SLOTS
 from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL, HISTORICAL_16_V1_CAPTURE_PROTOCOL, LEGACY_CAPTURE_PROTOCOL, resolve_capture_protocol
-from database.capture_evidence import CaptureEvidenceService, load_disclosure_contract
-from database.evidence_spine import EvidenceSpineService, OriginalArtifactDeletionPending
+from database.capture_evidence import CaptureEvidenceService, OriginalArtifactDeletionPending, load_disclosure_contract
+from database.evidence_spine import EvidenceSpineService
 from database.capture_sessions import (
     CaptureAuthorizationError, CaptureSession, CaptureSessionConflict, CaptureSessionStore,
 )
@@ -292,6 +292,8 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
     def test_single_artifact_spine_survives_service_recreation_and_records_independent_review(self):
         self.sessions.scope = "persistent-claim-case"
         self.sessions.claim_id = str(UUID(int=77))
+        self.sessions.protocol_version = DEFAULT_CAPTURE_PROTOCOL
+        self.sessions.conn = FakeConnection(DEFAULT_CAPTURE_PROTOCOL)
         disclosure, disclosure_sha256 = load_disclosure_contract()
         self.service.record_consent(
             "owner-token", self.session_id, request_id=UUID(int=900),
@@ -346,6 +348,8 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
     def test_single_artifact_spine_rejects_server_derived_unacknowledged_disclosure(self):
         self.sessions.scope = "persistent-claim-case"
         self.sessions.claim_id = str(UUID(int=78))
+        self.sessions.protocol_version = DEFAULT_CAPTURE_PROTOCOL
+        self.sessions.conn = FakeConnection(DEFAULT_CAPTURE_PROTOCOL)
         self.service.record_consent(
             "owner-token", self.session_id, request_id=UUID(int=910),
             accepted=True, scope="capture_review",
