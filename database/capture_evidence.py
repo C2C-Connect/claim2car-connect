@@ -518,6 +518,21 @@ class CaptureEvidenceService:
                          kind=kind, reason="capture session " + ("paused" if pause else "resumed"), payload=payload)
         return {"session_id": session_id, "paused": pause, "replayed": False}
 
+    def get_consent_context(self, authorization, session_id):
+        session_id = self._session_id(session_id)
+        with self.sessions._authorized(authorization) as (conn, actor):
+            if actor.actor_role != "owner":
+                raise CaptureAuthorizationError("OWNER_IDENTITY_REQUIRED")
+            session, _history = self._history(conn, actor, session_id, creator_required=False)
+            document, disclosure_sha256 = load_disclosure_contract()
+            return {
+                "session_id": session_id,
+                "scope": "capture_review",
+                "capture_protocol_version": session.capture_protocol_version,
+                "disclosure_version": document["disclosure_version"],
+                "disclosure_sha256": disclosure_sha256,
+            }
+
     def record_consent(self, authorization, session_id, *, request_id, accepted, scope,
                        capture_protocol_version=None, disclosure_version=None, disclosure_sha256=None):
         session_id = self._session_id(session_id)
