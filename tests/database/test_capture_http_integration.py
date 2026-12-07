@@ -9,6 +9,7 @@ import hashlib
 from io import BytesIO
 import json
 import os
+from pathlib import Path
 import subprocess
 import sys
 import tempfile
@@ -405,6 +406,58 @@ with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
                     self.assertEqual(spine_reviewed.json()["review"]["actor_id"], reviewer_identity.json()["actor_id"])
                     self.assertEqual(spine_reviewed.json()["review"]["disposition"], "NOTE_ONLY")
                     self.assertFalse(spine_reviewed.json()["full_manifest_complete"])
+                    self.assertTrue(consent.json()["consent_event_id"])
+                    self.assertTrue(consent.json()["consented_at"])
+                    self.assertTrue(spine_details.json()["sealed_at"])
+                    self.assertTrue(spine_reviewed.json()["review"]["reviewed_at"])
+
+                    # Preserve a concrete, inspectable proof record in the CI
+                    # artifact rather than relying only on a passing assertion.
+                    proof = {
+                        "schema": "claim2car-evidence-spine-proof-v1",
+                        "verification_status": "VERIFIED_IN_CI_SYNTHETIC_POSTGRES",
+                        "session_id": session_id,
+                        "capture_protocol_version": DEFAULT_CAPTURE_PROTOCOL,
+                        "consent": {
+                            "event_id": consent.json()["consent_event_id"],
+                            "owner_actor_id": consent.json()["owner_actor_id"],
+                            "recorded_at": consent.json()["consented_at"],
+                            "disclosure_version": consent.json()["disclosure_version"],
+                            "disclosure_sha256": consent.json()["disclosure_sha256"],
+                            "capture_protocol_version": consent.json()["capture_protocol_version"],
+                            "acknowledgement": consent.json()["disclosure_acknowledgement"],
+                        },
+                        "artifact": {
+                            "artifact_id": first_mime_artifact_id,
+                            "slot": first_slot,
+                            "sha256": hashlib.sha256(valid_jpeg).hexdigest(),
+                            "byte_length": len(valid_jpeg),
+                            "retrieved_sha256_after_process_restart": spine_restart_proof["artifact_sha256"],
+                            "original_bytes_match": spine_restart_proof["artifact_sha256"] == hashlib.sha256(valid_jpeg).hexdigest(),
+                        },
+                        "seal": {
+                            "event_id": spine_seal.json()["seal_event_id"],
+                            "evidence_digest": spine_seal.json()["evidence_digest"],
+                            "sealed_at": spine_details.json()["sealed_at"],
+                            "server_sha256_verified": spine_seal.json()["server_sha256_verified"],
+                            "full_manifest_complete": spine_seal.json()["full_manifest_complete"],
+                            "completeness": spine_seal.json()["completeness"],
+                        },
+                        "restart_recovery": {
+                            "fresh_application_process": spine_restart_proof["process_restarted"],
+                            "reviewer_retrieved_original": True,
+                        },
+                        "review": {
+                            "event_id": spine_reviewed.json()["review"]["event_id"],
+                            "actor_id": spine_reviewed.json()["review"]["actor_id"],
+                            "reviewed_at": spine_reviewed.json()["review"]["reviewed_at"],
+                            "disposition": spine_reviewed.json()["review"]["disposition"],
+                        },
+                        "not_claimed": ["offline_browser_sync", "persistent_staging_deployment", "physical_ipad_field_qualification", "full_m1_acceptance"],
+                    }
+                    proof_path = Path("output/full-suite/evidence-spine-proof.json")
+                    proof_path.parent.mkdir(parents=True, exist_ok=True)
+                    proof_path.write_text(json.dumps(proof, indent=2, sort_keys=True) + "\\n", encoding="utf-8")
 
                     # Expand the already-proven session to all remaining required
                     # 12-v1 slots; the one-slot seal remains a separate immutable event.
