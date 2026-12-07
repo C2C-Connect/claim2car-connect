@@ -120,8 +120,8 @@ def _attribute_value(name, raw):
     return value[:200]
 
 
-def parse_vpic_payload(requested_vin: str, payload: dict, *, requested_at: str | None = None) -> VpicProfile:
-    validation = validate_vin(requested_vin)
+def parse_vpic_payload(requested_vin: str, payload: dict, *, requested_at: str | None = None, checksum_applicability: str = "AUTO") -> VpicProfile:
+    validation = validate_vin(requested_vin, checksum_applicability=checksum_applicability)
     if not validation.ok or validation.normalization_changed or validation.vin != requested_vin:
         raise VpicDecodeError("VIN_VALIDATION_FAILED")
     if type(payload) is not dict or len(json.dumps(payload, separators=(",", ":"))) > MAX_RESPONSE_BYTES:
@@ -216,4 +216,4 @@ class VpicClient:
             payload = json.loads(bytes(body).decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError):
             raise VpicDecodeError("INVALID_PROVIDER_RESPONSE") from None
-        return parse_vpic_payload(vin, payload, requested_at=requested_at)
+        return parse_vpic_payload(vin, payload, requested_at=requested_at, checksum_applicability=checksum_applicability)
