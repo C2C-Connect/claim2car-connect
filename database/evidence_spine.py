@@ -121,6 +121,8 @@ class EvidenceSpineService:
                     raise CaptureSessionConflict("CONSENT_CAPTURE_PROTOCOL_BINDING_REQUIRED")
                 if not isinstance(consent_payload.get("disclosure_sha256"), str):
                     raise CaptureSessionConflict("CONSENT_DISCLOSURE_HASH_BINDING_REQUIRED")
+                if consent_payload.get("disclosure_acknowledgement") != "CLIENT_ACKNOWLEDGED":
+                    raise CaptureSessionConflict("CAPTURE_DISCLOSURE_ACKNOWLEDGEMENT_REQUIRED")
                 if not self.evidence._has_valid_vehicle_reference(history, consent):
                     raise CaptureSessionConflict("VEHICLE_REFERENCE_REQUIRED")
 
@@ -200,8 +202,32 @@ class EvidenceSpineService:
                 "replayed": False,
             }
         except _EvidenceArtifactIntegrityFailure as failure:
-            self.evidence._record_integrity_failure(authorization, session_id, failure)
+            self._record_integrity_failure_as_operator(authorization, session_id, failure)
             raise CaptureSessionConflict("EVIDENCE_ARTIFACT_INTEGRITY_FAILURE") from None
+
+    def _record_integrity_failure_as_operator(self, authorization, session_id, failure):
+        with self.evidence.sessions._authorized(authorization) as (conn, actor):
+            if actor.actor_role not in ("operator", "supervisor"):
+                raise CaptureAuthorizationError("OPERATOR_IDENTITY_REQUIRED")
+            _session, history = self.evidence._history(
+                conn, actor, session_id, creator_required=True,
+            )
+            event_id = "spine-integrity-failure:" + failure.artifact_id + ":" + failure.expected_sha256[:16]
+            if any(item[3] == event_id for item in history):
+                return
+            payload = {
+                "idempotency_key": event_id,
+                "artifact_id": failure.artifact_id,
+                "slot": failure.slot,
+                "expected_sha256": failure.expected_sha256,
+                "failure_code": failure.failure_code,
+            }
+            self.evidence._append(
+                conn, actor, session_id, history, event_id=event_id,
+                kind="ARTIFACT_INTEGRITY_FAILURE_RECORDED",
+                reason="server detected original evidence integrity failure during spine sealing",
+                payload=payload,
+            )
 
     def _verified_seal(self, conn, actor, session_id, session, history, seal_event):
         if seal_event is None or seal_event[0] != "EVIDENCE_SPINE_SEALED":
@@ -236,7 +262,8 @@ class EvidenceSpineService:
         if (payload["consent_event_id"] != expected_consent_event
                 or payload["disclosure_version"] != consent_payload.get("disclosure_version")
                 or payload["disclosure_sha256"] != consent_payload.get("disclosure_sha256")
-                or payload["capture_protocol_version"] != consent_payload.get("capture_protocol_version")):
+                or payload["capture_protocol_version"] != consent_payload.get("capture_protocol_version")
+                or consent_payload.get("disclosure_acknowledgement") != "CLIENT_ACKNOWLEDGED"):
             raise CaptureSessionConflict("EVIDENCE_SPINE_CONSENT_BINDING_MISMATCH")
 
         artifact_event = next((
