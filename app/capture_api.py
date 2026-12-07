@@ -1040,11 +1040,7 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
                 claims = []
                 for link in links:
                     try:
-                        details = (
-                            spine.get_review_details(authorization, link.capture_session_id)
-                            if spine.has_spine_only(authorization, link.capture_session_id)
-                            else evidence.get_review_details(authorization, link.capture_session_id)
-                        )
+                        details = evidence.get_review_details(authorization, link.capture_session_id)
                         evidence_status = 'READY'
                     except CaptureSessionConflict as error:
                         if str(error) not in (
