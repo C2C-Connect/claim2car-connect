@@ -98,7 +98,7 @@ class CaptureRouteTests(unittest.TestCase):
             'linked_at': '2026-11-18T00:00:00+00:00',
             'vin_source': 'CONSENTED_CAPTURE_SESSION',
             'vin_validation_status': 'ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED',
-            'vin': '1HGCM82633A004352',
+            'vin_recorded': True,
             'vin_checksum_status': 'PASS',
             'vin_validation_scope': 'format-and-check-digit-only',
             'vin_provenance': 'OPERATOR_CAPTURE_ENTRY',
@@ -130,7 +130,8 @@ class CaptureRouteTests(unittest.TestCase):
         self.assertEqual(linked.json()['vehicle_id'], vehicle_id)
         self.assertEqual(linked.json()['vin_source'], 'CONSENTED_CAPTURE_SESSION')
         self.assertEqual(linked.json()['source_consent_status'], 'ACTIVE')
-        self.assertEqual(linked.json()['vin'], '1HGCM82633A004352')
+        self.assertTrue(linked.json()['vin_recorded'])
+        self.assertNotIn('vin', linked.json())
         self.assertEqual(linked.json()['vin_checksum_status'], 'PASS')
         self.assertEqual(linked.json()['vin_checksum_applicability'], 'AUTO')
         self.assertEqual(linked.json()['vin_applicability_source'], 'AUTO_NA_WMI')
