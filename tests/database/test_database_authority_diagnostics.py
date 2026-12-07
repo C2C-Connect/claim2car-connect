@@ -75,6 +75,7 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
                 '0032_original_artifact_deletion_outbox.sql',
             '0037_damage_assessment_reports_and_derived_deletion.sql',
             '0038_derived_report_event_kind_compatibility.sql',
+            '0039_public_vpic_and_vin_retention.sql',
                 '0033_damage_assessment_report_and_deletion.sql',
                 '0034_gavel_12_v1_default.sql',
             '0035_consent_withdrawal_queue_ack.sql',
@@ -238,7 +239,7 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
             '0038_derived_report_event_kind_compatibility.sql',
             ]))
 
-    def test_rejects_unreviewed_migration_after_0038(self):
+    def test_rejects_unreviewed_migration_after_0039(self):
         with self.assertRaisesRegex(AssertionError, 'UNEXPECTED_AUTHORITY_MIGRATION_AFTER_0039'):
             validate_authority_migration_inventory(self.inventory([
                 '0017_event_contract_parity.sql',
