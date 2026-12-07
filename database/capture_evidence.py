@@ -921,6 +921,8 @@ class CaptureEvidenceService:
         request_id = self._request_id(request_id)
         if not isinstance(vin, str) or not vin.isascii():
             raise ValueError("INVALID_VIN")
+        if operator_body_class is not None and operator_body_class not in OPERATOR_BODY_CLASSES:
+            raise ValueError("INVALID_OPERATOR_BODY_CLASS")
         validity = validate_vin(vin, checksum_applicability=checksum_applicability)
         if not validity.ok or validity.normalization_changed or validity.vin != vin:
             raise ValueError("VIN_VALIDATION_FAILED")
@@ -963,7 +965,13 @@ class CaptureEvidenceService:
                         "attributes": old.get("attributes") or {},
                         "physics_input_eligibility": "NOT_ESTABLISHED",
                         "vin_validation_status": identity["vin_validation_status"],
+                        "vin_checksum_status": identity["vin_checksum_status"],
+                        "vin_validation_scope": identity["vin_validation_scope"],
+                        "vin_checksum_applicability": identity["vin_checksum_applicability"],
+                        "vin_applicability_source": identity["vin_applicability_source"],
                         "vin_provenance": identity["vin_provenance"],
+                        "operator_body_class": identity.get("operator_body_class"),
+                        "vehicle_class_source": identity.get("vehicle_class_source"),
                         "persisted_to_incident": True,
                         "replayed": True,
                     }
