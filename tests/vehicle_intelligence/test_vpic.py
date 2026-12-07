@@ -49,6 +49,8 @@ def test_valid_response_is_source_attributed_and_never_physics_ready():
     assert profile.attributes["make"]["value"] == "HONDA"
     assert profile.attributes["model_year"]["value"] == 2003
     assert profile.attributes["make"]["source"] == "NHTSA_VPIC"
+    assert profile.attributes["make"]["source_dataset_version"] is None
+    assert profile.attributes["make"]["retrieved_at"] == "2026-11-18T12:00:00+00:00"
     assert profile.attributes["curb_weight_lb"]["status"] == "UNAVAILABLE"
     assert profile.attributes["gvwr"]["value"] == "CLASS 1: 6,000 lb or less"
     assert profile.physics_input_eligibility == "NOT_ESTABLISHED"
@@ -100,9 +102,12 @@ def test_transport_uses_only_fixed_nhtsa_endpoint_and_bounded_timeout():
         calls.append((url, timeout))
         return 200, "application/json; charset=utf-8", json.dumps(payload()).encode()
 
-    profile = VpicClient(timeout_seconds=4, fetcher=fetch).decode(VIN)
+    profile = VpicClient(fetcher=fetch).decode(VIN)
     assert profile.status == "DECODED"
-    assert calls == [(VPIC_ENDPOINT + VIN + "?format=json", 4.0)]
+    assert profile.enrichment_status == "DECODED_LIVE"
+    assert calls == [(VPIC_ENDPOINT + VIN + "?format=json", 3.0)]
+    with pytest.raises(ValueError, match="INVALID_VPIC_TIMEOUT"):
+        VpicClient(timeout_seconds=3.1, fetcher=fetch)
 
 
 @pytest.mark.parametrize(
