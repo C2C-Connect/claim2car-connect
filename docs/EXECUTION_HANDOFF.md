@@ -1,4 +1,4 @@
-# Claim2Car — Current Engineering Handoff (6 December 2026)
+# Claim2Car — Current Engineering Handoff (7 December 2026)
 
 > **Start here:** [Tangible Execution Charter & Thread Handoff](TANGIBLE_EXECUTION_CHARTER_2026-12-02.md). It governs the execution sequence, evidence standard, and continuity contract. This file is a concise continuation pointer, not a competing roadmap.
 
@@ -17,25 +17,30 @@
 
 - Keep M1 exclusively on frozen `claims2car-12-v1`. Do not add a new capture protocol or typed document slots during M1.
 - NHTSA vPIC `DecodeVinValuesExtended` is a public manufacturer-specification lookup, not a DMV/title/ownership/driver/insurance query. An authenticated operator may preview it immediately after VIN validation, before owner capture consent, with no separate vPIC consent screen.
-- Owner capture consent remains required before the VIN and decoded profile are persisted to the incident and before evidence collection. The append-only `VEHICLE_RECORDED` event and sealed evidence packet retain the validated 17-character VIN, ISO 3779 format/check-digit status, keyed HMAC, and provenance.
+- Owner capture consent remains required before the VIN and decoded profile are persisted to the incident and before evidence collection. The append-only `VEHICLE_RECORDED` event and sealed evidence packet retain the validated VIN, checksum applicability/status, scope, keyed HMAC, and operator-entry provenance.
+- VIN validation distinguishes 17-character North-American VINs with ISO 3779 check-digit validation, 17-character non-North-American VINs with `CHECKSUM_NOT_APPLICABLE`, and 5–17-character historical VINs only when the operator explicitly selects the pre-1981 path. I/O/Q and invalid WMI region zero are rejected; input is never silently repaired.
+- vPIC uses a three-second timeout. Live provider specifications are labeled `MANUFACTURER_REPORTED`, with source/retrieval provenance and no claim of physical measurement or identity proof. An operator-selected body class is separately labeled `OPERATOR_OBSERVATION`; it never overwrites a provider attribute.
+- Reviewer-facing details omit the raw VIN and VIN HMAC; the sealed evidence packet retains the raw validated VIN and its provenance.
+- The current UI supports live decode, unavailable handling, and operator-selected fallback. The offline `PENDING_ENRICHMENT` queue and airplane-mode VIN/capture/sync path are not yet integrated; they remain part of the next capture/sync slice.
+- Active implementation: [PR #220](https://github.com/C2C-Connect/claim2car-connect/pull/220), branch `fix/m1-vpic-public-decode-final2`, exact head `139d493580d753d71f2d11a685c1721faddb753e`. Exact-head CI is pending; it is not merged, deployed, or field-qualified.
 - The typed insurance-card, vehicle-registration, and driver's-license OCR contracts are post-M1 work. The legacy `doc_ocr` slot is not permission to collect or OCR those documents.
-- Active implementation branch: `fix/m1-vpic-public-decode-final2`. It is not merged or deployed; verify exact-head CI and migration execution before considering it complete.
 
 ## Next execution priorities
 
-1. Finish and verify the public vPIC preview, consented incident persistence, canonical VIN retention, and M1 12-v1 workbench integration.
-2. Reconcile the already-merged PR #195 evidence-substantiation contract with the live root application; do not reimplement it.
-3. Consolidate the operator/reviewer journey and evidence-linked reporting in the canonical root application.
-4. Establish persistent OCI staging, PostgreSQL/PostGIS, original-evidence storage, backup/restore, and supervised deletion worker.
-5. Qualify the founder's 11-inch iPad Pro, 512GB, Wi-Fi + Cellular against the complete 12-v1 field workflow.
-6. Execute controlled M1 acceptance with retained artifacts in the required environment.
+1. Finish PR #220: exact-head CI, migration execution, service/API/frontend tests, and privacy/provenance review. Merge only after all required checks pass.
+2. Build operator capture and offline sync as one integrated 12-v1 field slice: session/slot outcomes, local encrypted persistence, per-artifact idempotency, resumable upload, conflict/clock-skew rules, and visible pending/uploading/synced/failed status. Do not make vPIC availability a capture prerequisite.
+3. Extend the canonical root app with evidence-guarded completion and immutable complete/incomplete manifest sealing; enforce consent/authority permissions and tenant/role isolation at the server/data layer.
+4. Connect authorized reviewer and dealer decisions to the exact sealed packet; then implement the idempotent append-only payout-obligation event. Live disbursement remains disabled pending settled commercial terms.
+5. Establish persistent OCI staging early and deploy each integrated increment when viable: PostgreSQL/PostGIS, original-evidence storage, backup/restore, and supervised deletion worker. Final acceptance still requires the complete journey in that environment.
+6. Qualify the approved 11-inch iPad Pro/LiDAR field device against the complete 12-v1 workflow. A lower-cost 11-inch iPad A16/256GB Wi-Fi + Cellular is a prototype purchase candidate, not a substitute for the currently recorded field-acceptance device decision without an explicit owner change.
+7. Execute controlled M1 acceptance with retained artifacts in the required environment.
 
 ## Resume procedure
 
 1. Read the charter and [live execution status](EXECUTION_STATUS.md).
 2. Verify current main SHA and working tree/branch state before editing.
-3. Continue the M1 VIN-first correction and unified root application work; do not reopen or reimplement merged PR #195 or PR #210 unless a concrete regression is found.
-4. Follow the ordered priorities above: unified app/reporting; persistent OCI staging and backup/restore; iPad qualification; controlled M1 acceptance.
+3. Verify PR #220's exact head and CI before editing or merging. Then proceed through the capture/sync, guarded completion, review/dealer, payout-obligation, and staging slices in order.
+4. Keep the 12-v1 protocol frozen. Do not reimplement merged PR #195 or PR #210; integrate their contracts/worker into the canonical root application.
 5. Record real file changes, commit SHAs, exact test results, deployment revision, and retained acceptance artifacts. Distinguish implemented, tested, deployed, field-qualified, and accepted.
 
 ## Standing execution rules
