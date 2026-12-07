@@ -63,7 +63,8 @@
         <article id="consent-panel" class="panel workflow-panel" hidden>
           <div class="step-title"><span class="step-dot">3</span><div><h3>Owner consent</h3><p class="muted">The vehicle owner must authorize capture and human review using their own provisioned identity.</p></div></div>
           <label for="owner-token">Owner authorization token</label><input id="owner-token" type="password" autocomplete="off" spellcheck="false" placeholder="Owner-present authorization token">
-          <label class="check-row"><input id="consent-check" type="checkbox"><span>I confirm the owner has reviewed disclosure version <strong>disclosure-v1</strong> and expressly consents to capture and human review.</span></label>
+          <div id="consent-disclosure" class="consent-disclosure" aria-live="polite"><p class="muted">Loading the server-issued capture disclosure…</p></div>
+          <label class="check-row"><input id="consent-check" type="checkbox" disabled><span id="consent-check-label">The owner must review the disclosure above before confirming consent.</span></label>
           <button id="record-consent" class="button primary" type="button">Record owner consent</button><div id="consent-status" class="inline-status"></div>
         </article>
         <article id="capture-panel" class="panel workflow-panel" hidden>
@@ -92,7 +93,9 @@
             <button id="record-exception" class="button secondary" type="button">Record safety exception</button><div id="exception-status" class="inline-status"></div>
             <div id="exception-list" class="case-list"></div>
           </div>
-          <div class="quality-block"><button id="resume-capture" class="button secondary" type="button" hidden>Resume capture after safety pause</button><div><h3>Operator image check</h3><p class="muted">This is a manual advisory check, not an AI verdict or an acceptance decision.</p></div><div id="quality-grid" class="quality-grid"></div><button id="seal-case" class="button primary" type="button" disabled>Record checks and seal evidence</button><div id="seal-status" class="inline-status"></div></div>
+          <div class="quality-block"><button id="resume-capture" class="button secondary" type="button" hidden>Resume capture after safety pause</button><div><h3>Operator image check</h3><p class="muted">This is a manual advisory check, not an AI verdict or an acceptance decision.</p></div><div id="quality-grid" class="quality-grid"></div><button id="seal-first-evidence" class="button secondary" type="button" disabled>Seal first original · one-slot proof</button>
+          <p class="muted">This seals exactly one server-verified original as an explicitly incomplete M1-A proof. It does not satisfy or replace the frozen 12-v1 full-session seal below.</p>
+          <button id="seal-case" class="button primary" type="button" disabled>Record checks and seal evidence</button><div id="seal-status" class="inline-status"></div></div>
         </article>
       </section>
       <section id="reviewer-view" hidden>
