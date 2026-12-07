@@ -161,6 +161,31 @@ class CaptureEvidenceService:
         return (actor, latest) if latest["accepted"] is True else None
 
     @staticmethod
+    def _claim_case_consent_binding_valid(session, consent):
+        if session.scope != "persistent-claim-case":
+            return True
+        if consent is None:
+            return False
+        payload = consent[1]
+        return (
+            payload.get("capture_protocol_version") == session.capture_protocol_version
+            and payload.get("disclosure_acknowledgement") == "CLIENT_ACKNOWLEDGED"
+            and isinstance(payload.get("disclosure_sha256"), str)
+        )
+
+    @classmethod
+    def _require_claim_case_consent_binding(cls, session, consent):
+        if session.scope != "persistent-claim-case":
+            return
+        if consent is None:
+            raise CaptureSessionConflict("ACTIVE_OWNER_CONSENT_REQUIRED")
+        if consent[1].get("capture_protocol_version") != session.capture_protocol_version:
+            raise CaptureSessionConflict("CONSENT_CAPTURE_PROTOCOL_BINDING_REQUIRED")
+        if (consent[1].get("disclosure_acknowledgement") != "CLIENT_ACKNOWLEDGED"
+                or not isinstance(consent[1].get("disclosure_sha256"), str)):
+            raise CaptureSessionConflict("CAPTURE_DISCLOSURE_ACKNOWLEDGEMENT_REQUIRED")
+
+    @staticmethod
     def _vehicle_record_payload_valid(payload):
         if type(payload) is not dict:
             return False
@@ -280,6 +305,7 @@ class CaptureEvidenceService:
                 raise CaptureAuthorizationError("OPERATOR_IDENTITY_REQUIRED")
             _session, history = self._history(conn, actor, session_id, creator_required=True)
             consent = self._consent_state(history)
+            consent_binding_valid = self._claim_case_consent_binding_valid(_session, consent)
             vehicle_present = self._has_valid_vehicle_reference(history, consent)
             protocol = require_implemented_protocol(_session.capture_protocol_version)
             paused = self._capture_paused(history)
@@ -328,9 +354,10 @@ class CaptureEvidenceService:
                 "session_id": session_id,
                 "capture_protocol_version": _session.capture_protocol_version,
                 "capture_protocol_status": "implemented",
-                "consent_active": consent is not None,
+                "consent_active": consent is not None and consent_binding_valid,
+                "consent_binding_valid": consent_binding_valid,
                 "vehicle_reference_present": vehicle_present,
-                "capture_allowed": consent is not None and vehicle_present and not paused,
+                "capture_allowed": consent is not None and consent_binding_valid and vehicle_present and not paused,
                 "capture_paused": paused,
                 "active_capture_exceptions": exceptions,
                 "registered_artifacts": [latest_artifacts[slot] for slot in slots if slot in latest_artifacts],
@@ -1157,7 +1184,9 @@ class CaptureEvidenceService:
             if actor.actor_role not in ("operator", "supervisor"):
                 raise CaptureAuthorizationError("OPERATOR_IDENTITY_REQUIRED")
             _session, history = self._history(conn, actor, session_id, creator_required=True)
-            if self._consent_state(history) is None:
+            consent = self._consent_state(history)
+            self._require_claim_case_consent_binding(_session, consent)
+            if consent is None:
                 raise CaptureSessionConflict("ACTIVE_OWNER_CONSENT_REQUIRED")
             payload = {
                 "request_id": request_id,
@@ -1242,6 +1271,7 @@ class CaptureEvidenceService:
             consent = self._consent_state(history)
             if consent is None:
                 raise CaptureSessionConflict("ACTIVE_OWNER_CONSENT_REQUIRED")
+            self._require_claim_case_consent_binding(_session, consent)
             if not self._has_valid_vehicle_reference(history, consent):
                 raise CaptureSessionConflict("VEHICLE_REFERENCE_REQUIRED")
             if any(kind in ("QUALITY_RECORDED", "MANIFEST_SEALED", "REVIEW_RECORDED")
@@ -1363,6 +1393,7 @@ class CaptureEvidenceService:
             consent = self._consent_state(history)
             if consent is None:
                 raise CaptureSessionConflict("ACTIVE_OWNER_CONSENT_REQUIRED")
+            self._require_claim_case_consent_binding(_session, consent)
             if not self._has_valid_vehicle_reference(history, consent):
                 raise CaptureSessionConflict("VEHICLE_REFERENCE_REQUIRED")
             for kind, _who, old, old_id in history:
@@ -1428,11 +1459,7 @@ class CaptureEvidenceService:
             consent = self._consent_state(history)
             if consent is None:
                 raise CaptureSessionConflict("ACTIVE_OWNER_CONSENT_REQUIRED")
-            if _session.scope == "persistent-claim-case":
-                if consent[1].get("capture_protocol_version") != _session.capture_protocol_version:
-                    raise CaptureSessionConflict("CONSENT_CAPTURE_PROTOCOL_BINDING_REQUIRED")
-                if consent[1].get("disclosure_acknowledgement") != "CLIENT_ACKNOWLEDGED":
-                    raise CaptureSessionConflict("CAPTURE_DISCLOSURE_ACKNOWLEDGEMENT_REQUIRED")
+            self._require_claim_case_consent_binding(_session, consent)
             for kind, seal_actor, old, old_id in history:
                 if old_id == event_id:
                     if kind == "MANIFEST_SEALED" and type(old) is dict:
