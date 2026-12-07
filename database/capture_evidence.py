@@ -889,14 +889,14 @@ class CaptureEvidenceService:
         if operator_body_class is not None:
             result["operator_selected_body_class"] = {
                 "value": operator_body_class, "source": "OPERATOR_SELECTED",
-                "status": "OPERATOR_SELECTED",
+                "assertion_type": "OPERATOR_OBSERVATION", "status": "OPERATOR_SELECTED",
                 "retrieved_at": datetime.now(timezone.utc).isoformat(),
             }
             if not (result.get("attributes") or {}).get("body_class", {}).get("value"):
                 result.setdefault("attributes", {})["body_class"] = {
                     "value": operator_body_class, "status": "OPERATOR_SELECTED",
-                    "source": "OPERATOR_SELECTED", "source_field": None,
-                    "source_dataset_version": None,
+                    "source": "OPERATOR_SELECTED", "assertion_type": "OPERATOR_OBSERVATION",
+                    "source_field": None, "source_dataset_version": None,
                     "retrieved_at": result.get("requested_at"),
                     "unit": None,
                 }
