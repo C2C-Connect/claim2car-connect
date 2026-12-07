@@ -13,8 +13,10 @@ assert.match(createCase, /show\("vin-panel"\);show\("consent-panel"\)/);
 
 const vinHandler = app.slice(app.indexOf('byId("record-vin").addEventListener'), app.indexOf("function bytesToBase64"));
 assert.match(vinHandler, /\/v1\/vehicle-decode-preview/);
+assert.match(vinHandler, /validateVin\(normalized,checksumApplicability\)/);
+assert.match(vinHandler, /operator_body_class:operatorBodyClass/);
 assert.match(vinHandler, /if\(state\.consentRecorded\)\s*\{\s*await persistIncidentVehicle\(\)/);
-assert.match(vinHandler, /Public NHTSA vPIC decode complete/);
+assert.match(vinHandler, /Public NHTSA vPIC decode/);
 assert.doesNotMatch(vinHandler, /!state\.consentRecorded/);
 
 const persist = app.slice(app.indexOf("async function persistIncidentVehicle"), app.indexOf('byId("record-vin").addEventListener'));
@@ -26,6 +28,8 @@ const vinPanel = html.indexOf('id="vin-panel"');
 const consentPanel = html.indexOf('id="consent-panel"');
 assert.ok(vinPanel >= 0 && consentPanel > vinPanel, "VIN decode must precede owner consent in M1 intake");
 assert.match(html, /public NHTSA vPIC manufacturer specifications/i);
+assert.match(html, /vin-checksum-applicability/);
+assert.match(html, /operator-body-class/);
 assert.match(html, /aria-valuemax="12"/);
 
 process.stdout.write(JSON.stringify({passed: true, assertions: 15}) + "\n");
