@@ -1628,7 +1628,10 @@ class CaptureEvidenceService:
                 item for item in reversed(history)
                 if item[0] == "VEHICLE_PROFILE_DECODED" and type(item[2]) is dict
             ), None)
-            vehicle_profile = vehicle_profile_event[2] if vehicle_profile_event else None
+            vehicle_profile = (
+                {key: value for key, value in vehicle_profile_event[2].items() if key != "vin_hmac_sha256"}
+                if vehicle_profile_event and type(vehicle_profile_event[2]) is dict else None
+            )
             revisions = [
                 item[2].get("report_revision", 0) for item in history
                 if item[0] == "DAMAGE_ASSESSMENT_REPORT_GENERATED" and type(item[2]) is dict
