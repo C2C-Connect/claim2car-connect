@@ -830,7 +830,8 @@ class CaptureEvidenceService:
             result = profile.to_dict()
         except VpicDecodeError as error:
             result = {
-                "status": "ERROR", "provider": "NHTSA_VPIC",
+                "status": "ERROR", "enrichment_status": "UNAVAILABLE",
+                "provider": "NHTSA_VPIC",
                 "provider_api": "DecodeVinValuesExtended",
                 "requested_at": datetime.now(timezone.utc).isoformat(),
                 "response_sha256": None, "decode_error_code": error.code,
