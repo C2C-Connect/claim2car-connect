@@ -46,8 +46,9 @@ Never place these values in source, image layers, or logs.
 - Integrated capture records advisory quality for all twelve frozen capture
   slots, seals only after server-side hash verification, and exposes a
   tenant-scoped reviewer queue and byte-preserving review-artifact endpoint. A separately configured reviewer or supervisor
-  records the final human decision; failed quality advisories do not block
-  roadside progression.
+  records the final human decision. Quality results are currently advisory in
+  this workbench; the M1 evidence-guarded completion slice must enforce required
+  slot quality and valid exceptions before a packet can seal as complete.
 - OpenAPI/docs routes remain disabled. Payments and external delivery are not
   part of this runtime.
 
