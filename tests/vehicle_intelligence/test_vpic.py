@@ -49,6 +49,9 @@ def test_valid_response_is_source_attributed_and_never_physics_ready():
     assert profile.attributes["make"]["value"] == "HONDA"
     assert profile.attributes["model_year"]["value"] == 2003
     assert profile.attributes["make"]["source"] == "NHTSA_VPIC"
+    assert profile.attributes["make"]["assertion_type"] == "MANUFACTURER_REPORTED"
+    assert profile.to_dict()["data_classification"] == "MANUFACTURER_REPORTED"
+    assert profile.to_dict()["identity_proof_status"] == "NOT_ESTABLISHED"
     assert profile.attributes["make"]["source_dataset_version"] is None
     assert profile.attributes["make"]["retrieved_at"] == "2026-11-18T12:00:00+00:00"
     assert profile.attributes["curb_weight_lb"]["status"] == "UNAVAILABLE"
