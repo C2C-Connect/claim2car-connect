@@ -758,6 +758,7 @@ async function renderReviewSession(sessionId, root) {
       + " · sealed " + record.sealed_at
     : "Capture protocol · " + (record.capture_protocol_version || record.shot_list_version || "unknown");
   root.append(heading,digest,provenance);
+  let allOriginalsVerified = true;
 
   for (const artifact of record.artifacts || []) {
     const row = document.createElement("article");
@@ -792,10 +793,19 @@ async function renderReviewSession(sessionId, root) {
         row.append(image);
       }
     } catch (error) {
+      allOriginalsVerified = false;
       status.textContent = error.message;
       status.classList.add("error");
     }
     root.append(row);
+  }
+
+  if (!allOriginalsVerified || !(record.artifacts || []).length) {
+    const blocked = document.createElement("p");
+    blocked.className = "message error";
+    blocked.textContent = "Review decision is blocked until every original byte object is retrieved and independently hash-verified.";
+    root.append(blocked);
+    return;
   }
 
   if (record.review) {
