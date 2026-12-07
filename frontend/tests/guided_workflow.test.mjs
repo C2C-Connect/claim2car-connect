@@ -70,6 +70,17 @@ test('uncertain_vin_recorded_not_repaired', () => {
   assert.equal(c.snapshot().vinUncertainty, null);
 });
 
+test('historical_vin_requires_explicit_pre_1981_selection', () => {
+  const c = makeController();
+  c.presentDisclosure(DISCLOSURE_VERSION);
+  c.recordConsent(true);
+  const result = c.enterVin('1AB23456', 'PRE_1981');
+  assert.equal(result.ok, true);
+  assert.equal(result.checksumStatus, 'NOT_APPLICABLE');
+  assert.equal(result.applicabilitySource, 'OPERATOR_PRE_1981');
+  assert.equal(c.snapshot().vinValidationStatus, 'FORMAT_VALIDATED_CHECKSUM_NOT_APPLICABLE');
+});
+
 test('capture_requires_vin', () => {
   const c = makeController();
   c.presentDisclosure(DISCLOSURE_VERSION);
