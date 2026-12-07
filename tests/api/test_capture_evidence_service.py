@@ -311,7 +311,7 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
             "operator-token", self.session_id, request_id=UUID(int=901),
             vin="1HGCM82633A004352",
         )
-        raw = b"\\xff\\xd8\\xffclaim2car-original-byte-proof"
+        raw = b"\xff\xd8\xffclaim2car-original-byte-proof"
         artifact_id = str(UUID(int=902))
         self.service.register_artifact(
             "operator-token", self.session_id, request_id=UUID(int=903),
@@ -363,7 +363,7 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
             "operator-token", self.session_id, request_id=UUID(int=911),
             vin="1HGCM82633A004352",
         )
-        raw = b"\\xff\\xd8\\xffunacknowledged-disclosure"
+        raw = b"\xff\xd8\xffunacknowledged-disclosure"
         artifact_id = str(UUID(int=912))
         self.service.register_artifact(
             "operator-token", self.session_id, request_id=UUID(int=913),
