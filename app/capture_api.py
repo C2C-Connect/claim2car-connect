@@ -129,6 +129,11 @@ class ConsentQueuePurgeAckRequest(BaseModel):
         extra = 'forbid'
 
 class VehicleReferenceRequest(BaseModel):
+    """Bind an operator-entered VIN to the incident without automatic repair.
+
+    AUTO applies the North-American check digit only where applicable;
+    PRE_1981 is an explicit operator assertion for historical VINs.
+    """
     request_id: UUID
     vin: StrictStr = Field(min_length=5, max_length=17)
     checksum_applicability: StrictStr = "AUTO"
@@ -137,6 +142,7 @@ class VehicleReferenceRequest(BaseModel):
         extra = 'forbid'
 
 class VehicleProfileRequest(BaseModel):
+    """Persist the server-side vPIC result against the same VIN basis and class observation."""
     request_id: UUID
     vin: StrictStr = Field(min_length=5, max_length=17)
     checksum_applicability: StrictStr = "AUTO"
