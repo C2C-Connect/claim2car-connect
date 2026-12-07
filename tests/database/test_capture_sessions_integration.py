@@ -138,6 +138,7 @@ class CaptureSessionIntegration(unittest.TestCase):
                 request_id=uuid.uuid4(), results=quality)['advisory_only'])
             sealed = service.seal_capture(self.auth(), case.capture_session_id, request_id=uuid.uuid4())
             self.assertTrue(sealed['root_registered'])
+            self.assertEqual(sealed['vehicle_identity']['vin'], '1HGCM82633A004352')
             root = self.f.seed.execute(
                 'SELECT seal_event_id,manifest_digest,shot_list_version,binding_version '
                 'FROM faos.manifest_roots WHERE tenant_id=%s AND session_id=%s',
