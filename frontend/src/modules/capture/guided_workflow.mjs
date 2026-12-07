@@ -54,6 +54,11 @@ export function createGuidedCapture({ shotList, storage, sessionId, now = () => 
     disclosurePresented: null,
     consented: false,
     vin: null,
+    vinValidationStatus: null,
+    vinChecksumStatus: null,
+    vinChecksumApplicability: null,
+    vinApplicabilitySource: null,
+    vinValidationScope: null,
     vinUncertainty: null,
     slots: {},        // slot -> { artifactId, sha256Hex, byteLength, capturedAt, synced }
     revision: 0,
@@ -84,9 +89,9 @@ export function createGuidedCapture({ shotList, storage, sessionId, now = () => 
     return { ok: true };
   }
 
-  function enterVin(input) {
+  function enterVin(input, checksumApplicability = 'AUTO') {
     if (!state.consented) return { ok: false, reason: 'CAPTURE_ORDER_VIOLATION' };
-    const report = validateVin(input);
+    const report = validateVin(input, checksumApplicability);
     if (!report.ok) {
       // Uncertainty is recorded, never repaired; recapture is required.
       state.vinUncertainty = { code: report.reason, recaptureRequired: true, recordedAt: now() };
@@ -94,9 +99,16 @@ export function createGuidedCapture({ shotList, storage, sessionId, now = () => 
       return { ok: false, reason: 'VIN_UNCERTAIN', message: report.message, uncertainty: state.vinUncertainty };
     }
     state.vin = report.vin;
+    state.vinValidationStatus = report.validationStatus;
+    state.vinChecksumStatus = report.checksumStatus;
+    state.vinChecksumApplicability = checksumApplicability;
+    state.vinApplicabilitySource = report.applicabilitySource;
+    state.vinValidationScope = report.scope;
     state.vinUncertainty = null;
     persist();
-    return { ok: true, vin: report.vin, scope: report.scope };
+    return { ok: true, vin: report.vin, scope: report.scope,
+      validationStatus: report.validationStatus, checksumStatus: report.checksumStatus,
+      applicabilitySource: report.applicabilitySource };
   }
 
   function recordCapture({ slot, artifactId, sha256Hex, byteLength }) {
