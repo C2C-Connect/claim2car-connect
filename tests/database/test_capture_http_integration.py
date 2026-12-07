@@ -159,23 +159,39 @@ class CaptureHttpIntegration(unittest.TestCase):
                     self.assertEqual(collision_vehicle.json()["vehicle_id"], vehicle_id)
                     self.assertEqual(collision_vehicle.json()["vin_source"], "CONSENTED_CAPTURE_SESSION")
                     self.assertEqual(collision_vehicle.json()["source_consent_status"], "ACTIVE")
-                    self.assertEqual(collision_vehicle.json()["vin"], "1HGCM82633A004352")
+                    self.assertTrue(collision_vehicle.json()["vin_recorded"])
+                    self.assertNotIn("vin", collision_vehicle.json())
+                    self.assertNotIn("vin_hmac_sha256", collision_vehicle.json())
                     canonical_vehicle = self.db.f.seed.execute(
-                        "SELECT vin,vin_source,vin_validation_status,vin_checksum_status,vin_validation_scope,vin_provenance "
+                        "SELECT vin,vin_hmac_sha256 IS NOT NULL,vin_source,vin_validation_status,"
+                        "vin_checksum_status,vin_validation_scope,vin_provenance,"
+                        "vin_checksum_applicability,vin_applicability_source "
                         "FROM faos.vehicles WHERE tenant_id=%s AND vehicle_id=%s",
                         (self.db.f.tenants[0], vehicle_id),
                     ).fetchone()
                     self.assertEqual(canonical_vehicle, (
-                        "1HGCM82633A004352", "CONSENTED_CAPTURE_SESSION",
+                        None, True, "CONSENTED_CAPTURE_SESSION",
                         "ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED", "PASS",
-                        "format-and-check-digit-only", "OPERATOR_CAPTURE_ENTRY",
+                        "format-and-check-digit-only", "OPERATOR_CAPTURE_ENTRY", "AUTO", "AUTO_NA_WMI",
                     ))
+                    vehicle_event = self.db.f.seed.execute(
+                        "SELECT payload_json::jsonb FROM faos.events "
+                        "WHERE tenant_id=%s AND session_id=%s AND kind='VEHICLE_RECORDED'",
+                        (self.db.f.tenants[0], session_id),
+                    ).fetchone()[0]
+                    self.assertEqual(vehicle_event["vin"], "1HGCM82633A004352")
+                    self.assertEqual(
+                        vehicle_event["vin_validation_status"],
+                        "ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED",
+                    )
+                    self.assertEqual(vehicle_event["vin_provenance"], "OPERATOR_CAPTURE_ENTRY")
 
                     self.assertEqual(collision_vehicle.json()["vin_validation_status"], "ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED")
                     self.assertEqual(collision_vehicle.json()["vin_checksum_status"], "PASS")
                     self.assertEqual(collision_vehicle.json()["vin_validation_scope"], "format-and-check-digit-only")
                     self.assertEqual(collision_vehicle.json()["vin_provenance"], "OPERATOR_CAPTURE_ENTRY")
-                    self.assertNotIn("vin_hmac_sha256", collision_vehicle.json())
+                    self.assertEqual(collision_vehicle.json()["vin_checksum_applicability"], "AUTO")
+                    self.assertEqual(collision_vehicle.json()["vin_applicability_source"], "AUTO_NA_WMI")
 
                     from app.vehicle_intelligence.vpic import VpicClient
                     provider_row = {
@@ -211,6 +227,8 @@ class CaptureHttpIntegration(unittest.TestCase):
                     self.assertEqual(decoded.json()["attributes"]["make"]["value"], "HONDA")
                     self.assertEqual(decoded.json()["attributes"]["model_year"]["value"], 2003)
                     self.assertEqual(decoded.json()["physics_input_eligibility"], "NOT_ESTABLISHED")
+                    self.assertEqual(decoded.json()["data_classification"], "MANUFACTURER_REPORTED")
+                    self.assertEqual(decoded.json()["identity_proof_status"], "NOT_ESTABLISHED")
                     self.assertNotIn("vin", decoded.json())
                     self.assertNotIn("vin_hmac_sha256", decoded.json())
                     self.assertEqual(len(provider_calls), 1)
