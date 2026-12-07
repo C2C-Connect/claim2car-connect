@@ -44,7 +44,7 @@ def expected_check_digit(vin: str) -> str:
 
 # --- VIN guard algebraic properties -----------------------------------------
 
-VALID_VINS = ["1HGCM82633A004352", "1M8GDM9AXKP042788", "JH4KA7561PC008269"]
+VALID_VINS = ["1HGCM82633A004352", "1M8GDM9AXKP042788"]
 
 VIN17 = st.text(alphabet=LEGAL_CHARS, min_size=17, max_size=17)
 
@@ -52,10 +52,16 @@ VIN17 = st.text(alphabet=LEGAL_CHARS, min_size=17, max_size=17)
 @settings(max_examples=300, deadline=None)
 @given(vin=VIN17)
 def test_check_digit_property(vin):
-    """ok is exactly 'the 9th character equals the ISO 3779 check digit'."""
+    """Apply the ISO 3779 digit only to North-American WMI regions."""
     report = validate_vin(vin)
-    assert report.ok == (vin[8] == expected_check_digit(vin))
-    assert report.scope == "format-and-check-digit-only"
+    if vin[0] == "0":
+        assert not report.ok and report.reason == "INVALID_WMI_REGION"
+    elif vin[0] in "12345":
+        assert report.ok == (vin[8] == expected_check_digit(vin))
+        assert report.scope == "format-and-check-digit-only"
+    else:
+        assert report.ok and report.checksum_status == "NOT_APPLICABLE"
+        assert report.scope == "format-only-checksum-not-applicable"
 
 
 def char_value(c):
