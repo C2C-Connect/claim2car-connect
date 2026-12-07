@@ -54,6 +54,10 @@ class OriginalArtifactDeletionPending(OSError):
         super().__init__(str(detail))
 
 DISCLOSURE_VERSION = "disclosure-v1"
+OPERATOR_BODY_CLASSES = frozenset({
+    "SEDAN", "SUV_CROSSOVER", "PICKUP", "VAN_MINIVAN", "COUPE",
+    "HATCHBACK", "WAGON", "MOTORCYCLE", "COMMERCIAL_OTHER",
+})
 
 
 class CaptureEvidenceService:
@@ -134,8 +138,9 @@ class CaptureEvidenceService:
                 continue
             legacy_shape = {"request_id", "vin_hmac_sha256", "disclosure_version", "recorded_by_role"}
             current_shape = legacy_shape | {"vin", "vin_validation_status", "vin_checksum_status", "vin_validation_scope", "vin_provenance", "vin_checksum_applicability", "vin_applicability_source"}
+            operator_shape = current_shape | {"operator_body_class", "vehicle_class_source"}
             if (type(payload) is dict
-                    and set(payload) in (legacy_shape, current_shape)
+                    and set(payload) in (legacy_shape, current_shape, operator_shape)
                     and payload["disclosure_version"] == DISCLOSURE_VERSION
                     and payload["recorded_by_role"] in ("operator", "supervisor")
                     and isinstance(payload["vin_hmac_sha256"], str)
@@ -166,6 +171,13 @@ class CaptureEvidenceService:
                                   and payload.get("vin_applicability_source") == "OPERATOR_PRE_1981")
                              ))
                         )
+                    ))
+                    and (set(payload) != operator_shape or (
+                        (payload.get("operator_body_class") is None
+                         and payload.get("vehicle_class_source") == "NOT_SELECTED")
+                        or
+                        (payload.get("operator_body_class") in OPERATOR_BODY_CLASSES
+                         and payload.get("vehicle_class_source") == "OPERATOR_SELECTED")
                     ))):
                 return True
         return False
@@ -180,7 +192,12 @@ class CaptureEvidenceService:
             kind, _actor, payload, event_id = history[index]
             if kind != "VEHICLE_RECORDED" or type(payload) is not dict:
                 continue
-            if (isinstance(payload.get("vin"), str)
+            current_shape = {"request_id", "vin", "vin_hmac_sha256", "vin_validation_status",
+                             "vin_checksum_status", "vin_validation_scope", "vin_checksum_applicability",
+                             "vin_applicability_source", "vin_provenance", "disclosure_version", "recorded_by_role"}
+            operator_shape = current_shape | {"operator_body_class", "vehicle_class_source"}
+            if (set(payload) in (current_shape, operator_shape)
+                    and isinstance(payload.get("vin"), str)
                     and re.fullmatch(r"[A-HJ-NPR-Z0-9]{5,17}", payload["vin"])
                     and payload.get("vin_provenance") == "OPERATOR_CAPTURE_ENTRY"
                     and payload.get("vin_checksum_applicability") in ("AUTO", "PRE_1981")
@@ -205,10 +222,19 @@ class CaptureEvidenceService:
                               and payload.get("vin_applicability_source") == "OPERATOR_PRE_1981")
                          ))
                     )
+                    and (set(payload) != operator_shape or (
+                        (payload.get("operator_body_class") is None
+                         and payload.get("vehicle_class_source") == "NOT_SELECTED")
+                        or
+                        (payload.get("operator_body_class") in OPERATOR_BODY_CLASSES
+                         and payload.get("vehicle_class_source") == "OPERATOR_SELECTED")
+                    ))
                     and isinstance(payload.get("vin_hmac_sha256"), str)
                     and re.fullmatch(r"[0-9a-f]{64}", payload["vin_hmac_sha256"])):
                 return {
                     "vin": payload["vin"],
+                    "operator_body_class": payload.get("operator_body_class"),
+                    "vehicle_class_source": payload.get("vehicle_class_source", "NOT_SELECTED"),
                     "vin_validation_status": payload["vin_validation_status"],
                     "vin_checksum_status": payload["vin_checksum_status"],
                     "vin_validation_scope": payload["vin_validation_scope"],
@@ -847,7 +873,7 @@ class CaptureEvidenceService:
             ) from None
         return deleted, pending
 
-    def preview_vehicle_profile(self, authorization, *, vin, decoder, checksum_applicability="AUTO"):
+    def preview_vehicle_profile(self, authorization, *, vin, decoder, checksum_applicability="AUTO", operator_body_class=None):
         """Decode public manufacturer specifications before owner incident consent.
 
         This is a non-persisting lookup. The operator must be authenticated,
@@ -859,6 +885,12 @@ class CaptureEvidenceService:
 
         if not isinstance(vin, str) or not vin.isascii():
             raise ValueError("INVALID_VIN")
+        if operator_body_class is not None and operator_body_class not in OPERATOR_BODY_CLASSES:
+            raise ValueError("INVALID_OPERATOR_BODY_CLASS")
+        if operator_body_class is not None and operator_body_class not in OPERATOR_BODY_CLASSES:
+            raise ValueError("INVALID_OPERATOR_BODY_CLASS")
+        if operator_body_class is not None and operator_body_class not in OPERATOR_BODY_CLASSES:
+            raise ValueError("INVALID_OPERATOR_BODY_CLASS")
         validity = validate_vin(vin, checksum_applicability=checksum_applicability)
         if not validity.ok or validity.normalization_changed or validity.vin != vin:
             raise ValueError("VIN_VALIDATION_FAILED")
@@ -882,6 +914,21 @@ class CaptureEvidenceService:
                 "response_sha256": None, "decode_error_code": error.code,
                 "attributes": {}, "physics_input_eligibility": "NOT_ESTABLISHED",
             }
+        if operator_body_class is not None:
+            result["operator_selected_body_class"] = {
+                "value": operator_body_class, "source": "OPERATOR_SELECTED",
+                "status": "OPERATOR_SELECTED",
+                "retrieved_at": datetime.now(timezone.utc).isoformat(),
+            }
+            if result.get("enrichment_status") == "UNAVAILABLE":
+                result.setdefault("attributes", {})["body_class"] = {
+                    "value": operator_body_class, "status": "OPERATOR_SELECTED",
+                    "source": "OPERATOR_SELECTED", "source_field": None,
+                    "source_dataset_version": None,
+                    "retrieved_at": result.get("requested_at"),
+                    "unit": None,
+                }
+                result["enrichment_status"] = "OPERATOR_SELECTED"
         return {
             **result,
             "vin_validation_status": validity.validation_status,
@@ -893,7 +940,7 @@ class CaptureEvidenceService:
             "persisted_to_incident": False,
         }
 
-    def decode_vehicle_profile(self, authorization, session_id, *, request_id, vin, decoder, checksum_applicability="AUTO"):
+    def decode_vehicle_profile(self, authorization, session_id, *, request_id, vin, decoder, checksum_applicability="AUTO", operator_body_class=None):
         """Persist public NHTSA manufacturer specifications against the consented incident VIN."""
         from app.vehicle_intelligence.vpic import VpicDecodeError
 
@@ -963,6 +1010,21 @@ class CaptureEvidenceService:
                 "physics_input_eligibility": "NOT_ESTABLISHED",
             }
 
+        if operator_body_class is not None:
+            profile_data["operator_selected_body_class"] = {
+                "value": operator_body_class, "source": "OPERATOR_SELECTED",
+                "status": "OPERATOR_SELECTED",
+                "retrieved_at": profile_data.get("requested_at"),
+            }
+            if profile_data.get("enrichment_status") == "UNAVAILABLE":
+                profile_data.setdefault("attributes", {})["body_class"] = {
+                    "value": operator_body_class, "status": "OPERATOR_SELECTED",
+                    "source": "OPERATOR_SELECTED", "source_field": None,
+                    "source_dataset_version": None,
+                    "retrieved_at": profile_data.get("requested_at"),
+                    "unit": None,
+                }
+                profile_data["enrichment_status"] = "OPERATOR_SELECTED"
         with self.sessions._authorized(authorization) as (conn, actor):
             if actor.actor_role not in ("operator", "supervisor"):
                 raise CaptureAuthorizationError("OPERATOR_IDENTITY_REQUIRED")
@@ -988,6 +1050,7 @@ class CaptureEvidenceService:
                 "response_sha256": profile_data.get("response_sha256"),
                 "decode_error_code": profile_data.get("decode_error_code"),
                 "attributes": profile_data.get("attributes") or {},
+                "operator_selected_body_class": profile_data.get("operator_selected_body_class"),
                 "physics_input_eligibility": "NOT_ESTABLISHED",
             }
             self._append(
@@ -1009,7 +1072,7 @@ class CaptureEvidenceService:
             "replayed": False,
         }
 
-    def record_vehicle(self, authorization, session_id, *, request_id, vin, checksum_applicability="AUTO"):
+    def record_vehicle(self, authorization, session_id, *, request_id, vin, checksum_applicability="AUTO", operator_body_class=None):
         session_id = self._session_id(session_id)
         request_id = self._request_id(request_id)
         if not isinstance(vin, str) or not vin.isascii():
@@ -1035,6 +1098,8 @@ class CaptureEvidenceService:
                 "vin_checksum_applicability": checksum_applicability,
                 "vin_applicability_source": validity.applicability_source,
                 "vin_provenance": "OPERATOR_CAPTURE_ENTRY",
+                "operator_body_class": operator_body_class,
+                "vehicle_class_source": "OPERATOR_SELECTED" if operator_body_class is not None else "NOT_SELECTED",
                 "disclosure_version": DISCLOSURE_VERSION,
                 "recorded_by_role": actor.actor_role,
             }
@@ -1051,6 +1116,8 @@ class CaptureEvidenceService:
                             "vin_checksum_applicability": checksum_applicability,
                             "vin_applicability_source": validity.applicability_source,
                             "vin_provenance": "OPERATOR_CAPTURE_ENTRY",
+                            "operator_body_class": operator_body_class,
+                            "vehicle_class_source": "OPERATOR_SELECTED" if operator_body_class is not None else "NOT_SELECTED",
                             "vin_hmac_sha256": vin_digest, "replayed": True,
                         }
                     raise CaptureSessionConflict("IDEMPOTENCY_CONFLICT")
@@ -1066,6 +1133,8 @@ class CaptureEvidenceService:
             "vin_checksum_applicability": checksum_applicability,
             "vin_applicability_source": validity.applicability_source,
             "vin_provenance": "OPERATOR_CAPTURE_ENTRY",
+            "operator_body_class": operator_body_class,
+            "vehicle_class_source": "OPERATOR_SELECTED" if operator_body_class is not None else "NOT_SELECTED",
             "vin_hmac_sha256": vin_digest, "replayed": False,
         }
 
@@ -1561,6 +1630,8 @@ class CaptureEvidenceService:
                 "vin_checksum_applicability": source_vehicle_identity.get("vin_checksum_applicability"),
                 "vin_applicability_source": source_vehicle_identity.get("vin_applicability_source"),
                 "vin_provenance": source_vehicle_identity.get("vin_provenance"),
+                "operator_body_class": source_vehicle_identity.get("operator_body_class"),
+                "vehicle_class_source": source_vehicle_identity.get("vehicle_class_source"),
             }
             vehicle_profile_event = next((
                 item for item in reversed(history)
