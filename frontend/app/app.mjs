@@ -174,7 +174,9 @@ byId("record-vin").addEventListener("click",async()=>{
       const fallback=operatorBodyClass?" Operator-selected body class "+operatorBodyClass+" is retained as an operator observation.":"";
       message("vin-status","VIN recorded with validation status "+checked.validationStatus+" ("+checked.checksumStatus+"). Public NHTSA vPIC is unavailable ("+(preview.decode_error_code||"PROVIDER_UNAVAILABLE")+"); no manufacturer specifications were inferred."+fallback+" Owner consent is still required before incident persistence and evidence capture.");
     }else{
-      message("vin-status","VIN validation: "+checked.validationStatus+" ("+checked.checksumStatus+"). Public NHTSA vPIC decode: "+year+" "+make+" "+model+" · "+bodyClass+". Specifications are manufacturer-reported. Owner consent is still required before incident persistence and evidence capture.");
+      const classSource=attrs.body_class?.source||(operatorBodyClass?"OPERATOR_SELECTED":"UNAVAILABLE");
+      const operatorNote=operatorBodyClass?" Operator-selected class "+operatorBodyClass+" is retained separately from manufacturer-reported specifications.":"";
+      message("vin-status","VIN validation: "+checked.validationStatus+" ("+checked.checksumStatus+"). Public NHTSA vPIC decode: "+year+" "+make+" "+model+" · "+bodyClass+" ["+classSource+"]. Manufacturer-reported attributes and operator observations remain separately attributed."+operatorNote+" Owner consent is still required before incident persistence and evidence capture.");
     }
   }catch(error){message("vin-status",error.message,true);}
 });
