@@ -68,9 +68,9 @@ def synthetic_png(session_id: str, slot: str) -> bytes:
         return struct.pack(">I", len(payload)) + kind + payload + struct.pack(">I", checksum)
 
     return (
-        b"\\x89PNG\\r\\n\\x1a\\n"
+        bytes.fromhex("89504e470d0a1a0a")
         + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0))
-        + chunk(b"IDAT", zlib.compress(b"\\x00" + pixel))
+        + chunk(b"IDAT", zlib.compress(bytes.fromhex("00") + pixel))
         + chunk(b"IEND", b"")
     )
 
