@@ -93,7 +93,7 @@ REQUIRED += ['frontend/app/styles.css','.github/workflows/frontend-guided-captur
 
 
 
-REQUIRED += ['authority_migrations/0039_public_vpic_and_vin_retention.sql', 'database/capture_evidence.py', 'database/collision_lifecycle.py', 'app/vehicle_intelligence/vpic.py', 'tests/database/test_capture_http_integration.py']
+REQUIRED += ['authority_migrations/0039_public_vpic_and_vin_retention.sql', 'authority_migrations/0040_single_artifact_evidence_spine.sql', 'database/capture_evidence.py', 'database/evidence_spine.py', 'database/collision_lifecycle.py', 'app/vehicle_intelligence/vpic.py', 'tests/database/test_capture_http_integration.py']
 
 REQUIRED += ['frontend/tests/public_vpic_m1_flow.test.mjs']
 
