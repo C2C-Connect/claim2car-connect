@@ -883,6 +883,7 @@ class CaptureEvidenceService:
                     return {
                         "session_id": session_id,
                         "status": old.get("decode_status"),
+                        "enrichment_status": old.get("enrichment_status", "UNAVAILABLE"),
                         "provider": old.get("provider"),
                         "provider_api": old.get("provider_api"),
                         "requested_at": old.get("requested_at"),
@@ -901,7 +902,8 @@ class CaptureEvidenceService:
             profile_data = profile.to_dict()
         except VpicDecodeError as error:
             profile_data = {
-                "status": "ERROR", "provider": "NHTSA_VPIC",
+                "status": "ERROR", "enrichment_status": "UNAVAILABLE",
+                "provider": "NHTSA_VPIC",
                 "provider_api": "DecodeVinValuesExtended",
                 "requested_at": datetime.now(timezone.utc).isoformat(),
                 "response_sha256": None, "decode_error_code": error.code,
@@ -928,6 +930,7 @@ class CaptureEvidenceService:
                 "provider_api": profile_data["provider_api"],
                 "requested_at": profile_data["requested_at"],
                 "decode_status": profile_data["status"],
+                "enrichment_status": profile_data.get("enrichment_status", "UNAVAILABLE"),
                 "response_sha256": profile_data.get("response_sha256"),
                 "decode_error_code": profile_data.get("decode_error_code"),
                 "attributes": profile_data.get("attributes") or {},
