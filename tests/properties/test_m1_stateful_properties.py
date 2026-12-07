@@ -44,7 +44,7 @@ def expected_check_digit(vin: str) -> str:
 
 # --- VIN guard algebraic properties -----------------------------------------
 
-VALID_VINS = ["1HGCM82633A004352", "1M8GDM9AXKP042788", "JH4KA7561PC008269"]
+VALID_VINS = ["1HGCM82633A004352", "1M8GDM9AXKP042788"]
 
 VIN17 = st.text(alphabet=LEGAL_CHARS, min_size=17, max_size=17)
 
@@ -52,10 +52,16 @@ VIN17 = st.text(alphabet=LEGAL_CHARS, min_size=17, max_size=17)
 @settings(max_examples=300, deadline=None)
 @given(vin=VIN17)
 def test_check_digit_property(vin):
-    """ok is exactly 'the 9th character equals the ISO 3779 check digit'."""
+    """Apply the ISO 3779 digit only to North-American WMI regions."""
     report = validate_vin(vin)
-    assert report.ok == (vin[8] == expected_check_digit(vin))
-    assert report.scope == "format-and-check-digit-only"
+    if vin[0] == "0":
+        assert not report.ok and report.reason == "INVALID_WMI_REGION"
+    elif vin[0] in "12345":
+        assert report.ok == (vin[8] == expected_check_digit(vin))
+        assert report.scope == "format-and-check-digit-only"
+    else:
+        assert report.ok and report.checksum_status == "NOT_APPLICABLE"
+        assert report.scope == "format-only-checksum-not-applicable"
 
 
 def char_value(c):
@@ -77,7 +83,11 @@ def test_single_character_mutation_breaks_vin(data):
     vin = data.draw(st.sampled_from(VALID_VINS))
     pos = data.draw(st.integers(min_value=0, max_value=16))
     replacement = data.draw(
-        st.sampled_from([c for c in LEGAL_CHARS if c != vin[pos] and char_value(c) != char_value(vin[pos])])
+        st.sampled_from([
+            c for c in LEGAL_CHARS
+            if c != vin[pos] and char_value(c) != char_value(vin[pos])
+            and (pos != 0 or c in "12345")
+        ])
     )
     mutated = vin[:pos] + replacement + vin[pos + 1:]
     report = validate_vin(mutated)
@@ -99,7 +109,11 @@ def test_value_preserving_substitution_keeps_vin_valid(data):
     vin = data.draw(st.sampled_from(VALID_VINS))
     pos = data.draw(st.integers(min_value=0, max_value=16))
     assume(pos != 8)  # the check digit is compared literally (0-9 or X), not by value
-    same_value = [c for c in LEGAL_CHARS if c != vin[pos] and char_value(c) == char_value(vin[pos])]
+    same_value = [
+        c for c in LEGAL_CHARS
+        if c != vin[pos] and char_value(c) == char_value(vin[pos])
+        and (pos != 0 or c in "12345")
+    ]
     assume(same_value)  # positions holding digits 0/9 have no letter twin
     replacement = data.draw(st.sampled_from(same_value))
     mutated = vin[:pos] + replacement + vin[pos + 1:]
@@ -118,7 +132,11 @@ def test_guard_never_crashes_and_never_repairs(raw):
         assert report.ok is False
     else:
         assert len(report.vin) == 17
-        assert report.vin[8] == expected_check_digit(report.vin)
+        if report.checksum_status == "PASS":
+            assert report.vin[8] == expected_check_digit(report.vin)
+        else:
+            assert report.reason == "CHECKSUM_NOT_APPLICABLE"
+            assert report.checksum_status == "NOT_APPLICABLE"
 
 
 # --- stateful capture-workflow property machine --------------------------------

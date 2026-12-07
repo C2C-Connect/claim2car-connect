@@ -213,7 +213,9 @@ class CollisionLifecycleStore:
             row = conn.execute(
                 "SELECT l.collision_id,l.vehicle_id,l.relationship,l.linked_by,l.linked_at,"
                 "v.vin_source,v.vin_validation_status,l.source_session_id,l.source_event_id,"
-                "COALESCE(src.source_status,'REVOKED') "
+                "COALESCE(src.source_status,'REVOKED'),v.vin_hmac_sha256 IS NOT NULL,"
+                "v.vin_checksum_status,v.vin_validation_scope,v.vin_provenance,"
+                "v.vin_checksum_applicability,v.vin_applicability_source "
                 "FROM faos.collision_vehicle_links l "
                 "JOIN faos.vehicles v ON v.tenant_id=l.tenant_id AND v.vehicle_id=l.vehicle_id "
                 "LEFT JOIN faos.vehicle_identity_sources src ON src.tenant_id=l.tenant_id "
@@ -230,6 +232,9 @@ class CollisionLifecycleStore:
                 "linked_at": row[4].isoformat(), "vin_source": row[5],
                 "vin_validation_status": row[6], "source_session_id": row[7],
                 "source_event_id": row[8], "source_consent_status": row[9],
+                "vin_recorded": bool(row[10]), "vin_checksum_status": row[11],
+                "vin_validation_scope": row[12], "vin_provenance": row[13],
+                "vin_checksum_applicability": row[14], "vin_applicability_source": row[15],
                 "created": outcome == "ACCEPTED",
             }
 
@@ -266,7 +271,10 @@ class CollisionLifecycleStore:
                 "SELECT l.collision_id,l.vehicle_id,l.relationship,l.linked_by,l.linked_at,"
                 "v.vin_source,v.vin_validation_status,"
                 "l.source_session_id,l.source_event_id,COALESCE(src.source_status,'REVOKED'),"
-                "profile.decode_status,profile.provider,profile.requested_at,profile.attributes_json "
+                "profile.decode_status,profile.provider,profile.requested_at,profile.attributes_json,"
+                "profile.operator_selected_body_class,v.vin_hmac_sha256 IS NOT NULL,v.vin_checksum_status,"
+                "v.vin_validation_scope,v.vin_provenance,"
+                "v.vin_checksum_applicability,v.vin_applicability_source "
                 "FROM faos.collision_vehicle_links l "
                 "JOIN faos.collision_lifecycle_records r "
                 "ON r.tenant_id=l.tenant_id AND r.collision_id=l.collision_id "
@@ -275,11 +283,17 @@ class CollisionLifecycleStore:
                 "LEFT JOIN faos.vehicle_identity_sources src ON src.tenant_id=l.tenant_id "
                 "AND src.vehicle_id=l.vehicle_id AND src.source_session_id=l.source_session_id "
                 "AND src.source_event_id=l.source_event_id "
-                "LEFT JOIN LATERAL (SELECT d.decode_status,d.provider,d.requested_at,d.attributes_json "
-                "FROM faos.vehicle_decode_snapshots d "
-                "WHERE d.tenant_id=l.tenant_id AND d.vehicle_id=l.vehicle_id "
-                "AND d.source_session_id=l.source_session_id "
-                "ORDER BY d.recorded_at DESC LIMIT 1) profile ON true "
+                "LEFT JOIN LATERAL (SELECT e.payload_json::jsonb->>'decode_status' AS decode_status,"
+                "e.payload_json::jsonb->>'provider' AS provider,"
+                "(e.payload_json::jsonb->>'requested_at')::timestamptz AS requested_at,"
+                "e.payload_json::jsonb->'attributes' AS attributes_json, "
+                "e.payload_json::jsonb->>'operator_selected_body_class' AS operator_selected_body_class "
+                "FROM faos.events e WHERE e.tenant_id=l.tenant_id AND e.session_id=l.source_session_id "
+                "AND e.kind='VEHICLE_PROFILE_DECODED' AND COALESCE(src.source_status,'REVOKED')='ACTIVE' "
+                "AND (SELECT payload_json::jsonb->>'accepted' FROM faos.events c "
+                "WHERE c.tenant_id=l.tenant_id AND c.session_id=l.source_session_id "
+                "AND c.kind='CONSENT_RECORDED' ORDER BY c.sequence DESC LIMIT 1)='true' "
+                "ORDER BY e.sequence DESC LIMIT 1) profile ON true "
                 "WHERE l.tenant_id=%s AND l.collision_id=%s "
                 "AND (r.created_by=%s OR %s='supervisor') "
                 "ORDER BY l.linked_at,l.vehicle_id",
@@ -294,7 +308,10 @@ class CollisionLifecycleStore:
                 "vehicle_profile_status": row[10] or "NOT_DECODED",
                 "vehicle_profile_provider": row[11],
                 "vehicle_profile_decoded_at": row[12].isoformat() if row[12] else None,
-                "vehicle_profile": row[13],
+                "vehicle_profile": row[13], "vehicle_profile_operator_selection": row[14],
+                "vin_recorded": bool(row[15]), "vin_checksum_status": row[16],
+                "vin_validation_scope": row[17], "vin_provenance": row[18],
+                "vin_checksum_applicability": row[19], "vin_applicability_source": row[20],
                 "created": False,
             } for row in rows]
 

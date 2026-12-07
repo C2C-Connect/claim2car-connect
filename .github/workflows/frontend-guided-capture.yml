@@ -22,11 +22,13 @@ jobs:
         run: |
           mkdir -p output/guided-capture
           python scripts/candidate_manifest.py capture output/guided-capture/before.json
-          sha256sum frontend/src/modules/capture/{vin,guided_workflow,slice2_workbench_controller,quality_gate}.mjs frontend/app/{app.mjs,index.html,styles.css,offline_evidence_queue.mjs,damage_report_builder.mjs} frontend/tests/{guided_workflow,slice2_workbench,integrated_offline_evidence_queue,capture_quality_gate,damage_report_builder}.test.mjs contracts/disclosure-v1.json .github/workflows/frontend-guided-capture.yml > output/guided-capture/sources.sha256
+          sha256sum frontend/src/modules/capture/{vin,guided_workflow,slice2_workbench_controller,quality_gate}.mjs frontend/app/{app.mjs,index.html,styles.css,offline_evidence_queue.mjs,damage_report_builder.mjs} frontend/tests/{guided_workflow,slice2_workbench,integrated_offline_evidence_queue,capture_quality_gate,damage_report_builder,public_vpic_m1_flow}.test.mjs contracts/disclosure-v1.json .github/workflows/frontend-guided-capture.yml > output/guided-capture/sources.sha256
       - name: Check browser workbench JavaScript syntax
         run: node --check frontend/app/app.mjs && node --check frontend/app/damage_report_builder.mjs
       - name: Guided capture controller assertions
         run: node frontend/tests/guided_workflow.test.mjs > output/guided-capture/controller-tests.json
+      - name: M1 public NHTSA VIN-first intake assertions
+        run: node frontend/tests/public_vpic_m1_flow.test.mjs > output/guided-capture/public-vpic-m1-flow-tests.json
       - name: Slice 2 operator and reviewer workbench assertions
         run: node frontend/tests/slice2_workbench.test.mjs > output/guided-capture/slice2-workbench-tests.json
       - name: Browser-side advisory capture quality gate assertions
@@ -65,6 +67,7 @@ jobs:
               "frontend/tests/slice2_workbench.test.mjs",
               "frontend/tests/capture_quality_gate.test.mjs",
               "frontend/tests/damage_report_builder.test.mjs",
+              "frontend/tests/public_vpic_m1_flow.test.mjs",
               "contracts/disclosure-v1.json",
               ".github/workflows/frontend-guided-capture.yml",
           }

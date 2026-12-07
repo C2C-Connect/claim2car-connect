@@ -1,10 +1,9 @@
-"""Consent-gated NHTSA vPIC decoder with explicit attribute provenance.
+"""NHTSA vPIC decoder for public manufacturer-reported vehicle specifications.
 
-This adapter performs no work at import time and stores no raw VIN or raw
-provider response. Callers must establish and re-check the owner's separate
-vehicle-decoding consent before and after the external request. A successful
-decode is vehicle-description data, not proof of ownership, physical condition,
-curb mass, or eligibility for physics calculations.
+This adapter performs no work at import time and stores no raw provider
+response. The caller must validate the VIN and bind it to an authorized
+incident capture session. A successful decode is descriptive metadata, not
+proof of ownership, physical condition, curb mass, or physics eligibility.
 """
 from __future__ import annotations
 
@@ -22,7 +21,7 @@ VPIC_PROVIDER = "NHTSA_VPIC"
 VPIC_API = "DecodeVinValuesExtended"
 VPIC_ENDPOINT = "https://vpic.nhtsa.dot.gov/api/vehicles/DecodeVinValuesExtended/"
 MAX_RESPONSE_BYTES = 262_144
-DEFAULT_TIMEOUT_SECONDS = 8.0
+DEFAULT_TIMEOUT_SECONDS = 3.0
 
 # Values are normalized only when the provider supplies them. No defaults are
 # inferred from model year, make, model, or trim.
@@ -63,8 +62,11 @@ class VpicProfile:
     def to_dict(self) -> dict:
         return {
             "status": self.status,
+            "enrichment_status": "DECODED_LIVE",
             "provider": self.provider,
             "provider_api": self.provider_api,
+            "data_classification": "MANUFACTURER_REPORTED",
+            "identity_proof_status": "NOT_ESTABLISHED",
             "requested_at": self.requested_at,
             "response_sha256": self.response_sha256,
             "attributes": self.attributes,
@@ -120,10 +122,12 @@ def _attribute_value(name, raw):
     return value[:200]
 
 
-def parse_vpic_payload(requested_vin: str, payload: dict, *, requested_at: str | None = None) -> VpicProfile:
-    validation = validate_vin(requested_vin)
+def parse_vpic_payload(requested_vin: str, payload: dict, *, requested_at: str | None = None, checksum_applicability: str = "AUTO") -> VpicProfile:
+    validation = validate_vin(requested_vin, checksum_applicability=checksum_applicability)
     if not validation.ok or validation.normalization_changed or validation.vin != requested_vin:
         raise VpicDecodeError("VIN_VALIDATION_FAILED")
+    if len(validation.vin) < 17:
+        raise VpicDecodeError("VIN_LENGTH_NOT_SUPPORTED_BY_VPIC")
     if type(payload) is not dict or len(json.dumps(payload, separators=(",", ":"))) > MAX_RESPONSE_BYTES:
         raise VpicDecodeError("INVALID_PROVIDER_RESPONSE")
     rows = payload.get("Results")
@@ -139,6 +143,7 @@ def parse_vpic_payload(requested_vin: str, payload: dict, *, requested_at: str |
     if _clean(row.get("SuggestedVIN")):
         raise VpicDecodeError("PROVIDER_SUGGESTED_VIN_REQUIRES_REVIEW")
 
+    timestamp = requested_at or datetime.now(timezone.utc).isoformat()
     attributes = {}
     for name, provider_field in ATTRIBUTE_FIELDS.items():
         value = _attribute_value(name, row.get(provider_field))
@@ -146,7 +151,10 @@ def parse_vpic_payload(requested_vin: str, payload: dict, *, requested_at: str |
             "value": value,
             "status": "REPORTED" if value is not None else "UNAVAILABLE",
             "source": VPIC_PROVIDER,
+            "assertion_type": "MANUFACTURER_REPORTED",
             "source_field": provider_field,
+            "source_dataset_version": None,
+            "retrieved_at": timestamp,
             "unit": "lb" if name == "curb_weight_lb" else ("provider_reported" if name == "gvwr" else None),
         }
     required = ("make", "model", "model_year")
@@ -158,7 +166,6 @@ def parse_vpic_payload(requested_vin: str, payload: dict, *, requested_at: str |
         {key: value for key, value in row.items() if key not in ("VIN", "SuggestedVIN")}
     ]
     canonical = json.dumps(redacted_payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-    timestamp = requested_at or datetime.now(timezone.utc).isoformat()
     return VpicProfile(
         status=status,
         provider=VPIC_PROVIDER,
@@ -180,7 +187,7 @@ class VpicClient:
 
     def __init__(self, *, timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
                  fetcher: Callable | None = None):
-        if not isinstance(timeout_seconds, (int, float)) or not 0.1 <= timeout_seconds <= 30:
+        if not isinstance(timeout_seconds, (int, float)) or not 0.1 <= timeout_seconds <= 3.0:
             raise ValueError("INVALID_VPIC_TIMEOUT")
         self.timeout_seconds = float(timeout_seconds)
         self._fetcher = fetcher or self._fetch
@@ -192,11 +199,13 @@ class VpicClient:
         with opener.open(request, timeout=timeout) as response:
             return response.status, response.headers.get("Content-Type", ""), response.read(MAX_RESPONSE_BYTES + 1)
 
-    def decode(self, vin: str, *, requested_at: str | None = None) -> VpicProfile:
+    def decode(self, vin: str, *, requested_at: str | None = None, checksum_applicability: str = "AUTO") -> VpicProfile:
         requested_at = requested_at or datetime.now(timezone.utc).isoformat()
-        validation = validate_vin(vin)
+        validation = validate_vin(vin, checksum_applicability=checksum_applicability)
         if not validation.ok or validation.normalization_changed or validation.vin != vin:
             raise VpicDecodeError("VIN_VALIDATION_FAILED")
+        if len(validation.vin) < 17:
+            raise VpicDecodeError("VIN_LENGTH_NOT_SUPPORTED_BY_VPIC")
         url = VPIC_ENDPOINT + validation.vin + "?format=json"
         try:
             status, content_type, body = self._fetcher(url, self.timeout_seconds)
@@ -214,4 +223,4 @@ class VpicClient:
             payload = json.loads(bytes(body).decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError):
             raise VpicDecodeError("INVALID_PROVIDER_RESPONSE") from None
-        return parse_vpic_payload(vin, payload, requested_at=requested_at)
+        return parse_vpic_payload(vin, payload, requested_at=requested_at, checksum_applicability=checksum_applicability)

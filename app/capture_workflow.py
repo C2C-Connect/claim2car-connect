@@ -178,14 +178,14 @@ class CaptureWorkflow:
 
     # --- vehicle identification -------------------------------------------
 
-    def record_vehicle(self, actor: str, vin_input) -> None:
+    def record_vehicle(self, actor: str, vin_input, *, checksum_applicability: str = "AUTO") -> None:
         """VIN guard with uncertainty handling: failures are recorded and
         require recapture; nothing is repaired. A valid VIN may be corrected
         (re-recorded) before capture begins, per m1-v1 retake semantics."""
         if not isinstance(actor, str) or not actor.strip():
             raise WorkflowError("INVALID_ACTOR")
         self._require_state("consented", "vehicle_identified")
-        report = validate_vin(vin_input)
+        report = validate_vin(vin_input, checksum_applicability=checksum_applicability)
         if not report.ok:
             self.uncertainties.append(
                 UncertaintyRecord(
@@ -199,12 +199,17 @@ class CaptureWorkflow:
         self._emit(
             "VEHICLE_RECORDED",
             actor,
-            "VIN format and check digit verified",
+            "VIN format and applicable checksum status verified",
             {
                 "vin": report.vin,
                 "raw_input_retained": report.raw_vin,
                 "normalization_changed": report.normalization_changed,
                 "scope": report.scope,
+                "vin_validation_status": report.validation_status,
+                "vin_checksum_status": report.checksum_status,
+                "vin_checksum_applicability": checksum_applicability,
+                "vin_applicability_source": report.applicability_source,
+                "vin_provenance": "OPERATOR_CAPTURE_ENTRY",
             },
         )
 

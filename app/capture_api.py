@@ -129,22 +129,24 @@ class ConsentQueuePurgeAckRequest(BaseModel):
         extra = 'forbid'
 
 class VehicleReferenceRequest(BaseModel):
-    request_id: UUID
-    vin: StrictStr = Field(min_length=17, max_length=17)
-    class Config:
-        extra = 'forbid'
+    """Bind an operator-entered VIN to the incident without automatic repair.
 
-class VehicleDecodeConsentRequest(BaseModel):
+    AUTO applies the North-American check digit only where applicable;
+    PRE_1981 is an explicit operator assertion for historical VINs.
+    """
     request_id: UUID
-    accepted: StrictBool
-    scope: StrictStr = Field(min_length=1, max_length=64)
-    disclosure_version: StrictStr = Field(min_length=1, max_length=64)
+    vin: StrictStr = Field(min_length=5, max_length=17)
+    checksum_applicability: StrictStr = "AUTO"
+    operator_body_class: StrictStr | None = None
     class Config:
         extra = 'forbid'
 
 class VehicleProfileRequest(BaseModel):
+    """Persist the server-side vPIC result against the same VIN basis and class observation."""
     request_id: UUID
-    vin: StrictStr = Field(min_length=17, max_length=17)
+    vin: StrictStr = Field(min_length=5, max_length=17)
+    checksum_applicability: StrictStr = "AUTO"
+    operator_body_class: StrictStr | None = None
     class Config:
         extra = 'forbid'
 
@@ -657,32 +659,21 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
         @api.post('/v1/capture-sessions/{session_id}/vehicle-reference')
         def record_vehicle(session_id: UUID, body: VehicleReferenceRequest, authorization: str = Depends(authorize)):
             return invoke_evidence(evidence.record_vehicle, authorization, session_id,
-                                   request_id=body.request_id, vin=body.vin)
+                                   request_id=body.request_id, vin=body.vin, checksum_applicability=body.checksum_applicability, operator_body_class=body.operator_body_class)
 
-        @api.post('/v1/capture-sessions/{session_id}/vehicle-decode-consent')
-        def record_vehicle_decode_consent(session_id: UUID, body: VehicleDecodeConsentRequest,
-                                           authorization: str = Depends(authorize)):
+        @api.post('/v1/vehicle-decode-preview')
+        def preview_vehicle_decode(body: VehicleProfileRequest, authorization: str = Depends(authorize)):
             return invoke_evidence(
-                evidence.record_vehicle_decode_consent, authorization, session_id,
-                request_id=body.request_id, accepted=body.accepted, scope=body.scope,
-                disclosure_version=body.disclosure_version,
+                evidence.preview_vehicle_profile, authorization,
+                vin=body.vin, checksum_applicability=body.checksum_applicability, operator_body_class=body.operator_body_class, decoder=_vpic_client,
             )
-
-        @api.get('/v1/vehicle-decode-disclosure')
-        def vehicle_decode_disclosure(authorization: str = Depends(authorize)):
-            path = Path(__file__).resolve().parents[1] / 'contracts' / 'vehicle-decode-disclosure-v1.json'
-            try:
-                disclosure = json.loads(path.read_text(encoding='utf-8'))
-            except (OSError, ValueError):
-                _fail(503, 'VEHICLE_DECODE_DISCLOSURE_UNAVAILABLE')
-            return JSONResponse(disclosure, headers=dict(NO_STORE_HEADERS))
 
         @api.post('/v1/capture-sessions/{session_id}/vehicle-profile')
         def decode_vehicle_profile(session_id: UUID, body: VehicleProfileRequest,
                                    authorization: str = Depends(authorize)):
             return invoke_evidence(
                 evidence.decode_vehicle_profile, authorization, session_id,
-                request_id=body.request_id, vin=body.vin, decoder=_vpic_client,
+                request_id=body.request_id, vin=body.vin, checksum_applicability=body.checksum_applicability, operator_body_class=body.operator_body_class, decoder=_vpic_client,
             )
 
         @api.post('/v1/capture-sessions/{session_id}/artifacts')

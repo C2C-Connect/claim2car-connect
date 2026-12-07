@@ -49,6 +49,11 @@ def test_valid_response_is_source_attributed_and_never_physics_ready():
     assert profile.attributes["make"]["value"] == "HONDA"
     assert profile.attributes["model_year"]["value"] == 2003
     assert profile.attributes["make"]["source"] == "NHTSA_VPIC"
+    assert profile.attributes["make"]["assertion_type"] == "MANUFACTURER_REPORTED"
+    assert profile.to_dict()["data_classification"] == "MANUFACTURER_REPORTED"
+    assert profile.to_dict()["identity_proof_status"] == "NOT_ESTABLISHED"
+    assert profile.attributes["make"]["source_dataset_version"] is None
+    assert profile.attributes["make"]["retrieved_at"] == "2026-11-18T12:00:00+00:00"
     assert profile.attributes["curb_weight_lb"]["status"] == "UNAVAILABLE"
     assert profile.attributes["gvwr"]["value"] == "CLASS 1: 6,000 lb or less"
     assert profile.physics_input_eligibility == "NOT_ESTABLISHED"
@@ -61,6 +66,32 @@ def test_valid_response_is_source_attributed_and_never_physics_ready():
     }
     canonical = json.dumps(redacted, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     assert profile.response_sha256 == hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+
+
+def test_non_na_wmi_vin_is_format_validated_without_na_checksum():
+    vin = "JH4KA7561PC008269"
+    row = provider_row(VIN=vin)
+    profile = parse_vpic_payload(vin, {"Count": 1, "Results": [row]})
+    assert profile.status == "DECODED"
+    assert profile.to_dict()["enrichment_status"] == "DECODED_LIVE"
+
+def test_explicit_pre_1981_override_is_preserved_through_vpic_client():
+    historical_standard_length = "1HGCM82633A004353"  # wrong NA check digit by design
+    calls = []
+
+    def fetch(url, timeout):
+        calls.append((url, timeout))
+        return 200, "application/json; charset=utf-8", json.dumps(
+            payload(VIN=historical_standard_length)
+        ).encode()
+
+    profile = VpicClient(fetcher=fetch).decode(
+        historical_standard_length, checksum_applicability="PRE_1981"
+    )
+    assert profile.status == "DECODED"
+    assert calls and calls[0][1] == 3.0
 
 
 def test_missing_fields_are_unknown_not_filled_from_defaults():
@@ -100,9 +131,12 @@ def test_transport_uses_only_fixed_nhtsa_endpoint_and_bounded_timeout():
         calls.append((url, timeout))
         return 200, "application/json; charset=utf-8", json.dumps(payload()).encode()
 
-    profile = VpicClient(timeout_seconds=4, fetcher=fetch).decode(VIN)
+    profile = VpicClient(fetcher=fetch).decode(VIN)
     assert profile.status == "DECODED"
-    assert calls == [(VPIC_ENDPOINT + VIN + "?format=json", 4.0)]
+    assert profile.to_dict()["enrichment_status"] == "DECODED_LIVE"
+    assert calls == [(VPIC_ENDPOINT + VIN + "?format=json", 3.0)]
+    with pytest.raises(ValueError, match="INVALID_VPIC_TIMEOUT"):
+        VpicClient(timeout_seconds=3.1, fetcher=fetch)
 
 
 @pytest.mark.parametrize(

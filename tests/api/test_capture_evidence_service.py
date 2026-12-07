@@ -231,7 +231,7 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         self.assertFalse(readiness["sealed"])
         self.assertFalse(readiness["review_recorded"])
 
-    def test_owner_consent_and_keyed_vin_reference_never_store_raw_vin(self):
+    def test_owner_consent_and_vehicle_event_retain_validated_vin_with_hmac_provenance(self):
         self.service.record_consent(
             "owner-token", self.session_id, request_id=UUID(int=3),
             accepted=True, scope="capture_review",
@@ -241,9 +241,36 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
             "operator-token", self.session_id, request_id=UUID(int=4), vin=vin,
         )
         self.assertEqual(len(result["vin_hmac_sha256"]), 64)
-        self.assertNotIn(vin, json.dumps(self.sessions.conn.appended))
+        vehicle_event = self.sessions.conn.appended[-1][2]
+        self.assertEqual(vehicle_event["vin"], vin)
+        self.assertEqual(vehicle_event["vin_validation_status"], "ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED")
+        self.assertEqual(vehicle_event["vin_checksum_status"], "PASS")
+        self.assertEqual(vehicle_event["vin_validation_scope"], "format-and-check-digit-only")
+        self.assertEqual(vehicle_event["vin_provenance"], "OPERATOR_CAPTURE_ENTRY")
         self.assertEqual([event[0] for event in self.sessions.conn.appended],
                          ["CONSENT_RECORDED", "VEHICLE_RECORDED"])
+
+    def test_public_vpic_preview_is_available_before_owner_capture_consent_and_is_not_persisted(self):
+        from app.vehicle_intelligence.vpic import VpicClient
+
+        calls = []
+        row = {
+            "VIN": "1HGCM82633A004352", "ErrorCode": "0", "SuggestedVIN": "",
+            "Make": "HONDA", "Model": "Accord", "ModelYear": "2003",
+            "BodyClass": "Sedan",
+        }
+        decoder = VpicClient(fetcher=lambda *args: (
+            calls.append(args) or (200, "application/json", json.dumps({"Count": 1, "Results": [row]}).encode())
+        ))
+        result = self.service.preview_vehicle_profile(
+            "operator-token", vin="1HGCM82633A004352", decoder=decoder,
+        )
+        self.assertEqual(result["status"], "DECODED")
+        self.assertEqual(result["attributes"]["body_class"]["value"], "Sedan")
+        self.assertEqual(result["vin_validation_status"], "ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED")
+        self.assertFalse(result["persisted_to_incident"])
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(self.sessions.conn.appended, [])
 
     def test_persistent_claim_consent_binds_one_owner_identity(self):
         self.sessions.scope = "persistent-claim-case"
@@ -470,6 +497,17 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         self.service.record_vehicle(
             "operator-token", self.session_id, request_id=UUID(int=31), vin="1HGCM82633A004352",
         )
+        profile = SimpleNamespace(to_dict=lambda: {
+            "status": "DECODED", "enrichment_status": "DECODED_LIVE",
+            "provider": "NHTSA_VPIC", "provider_api": "DecodeVinValuesExtended",
+            "requested_at": "2026-12-07T00:00:00+00:00", "response_sha256": "a" * 64,
+            "decode_error_code": None, "attributes": {},
+            "physics_input_eligibility": "NOT_ESTABLISHED",
+        })
+        self.service.decode_vehicle_profile(
+            "operator-token", self.session_id, request_id=UUID(int=809),
+            vin="1HGCM82633A004352", decoder=SimpleNamespace(decode=lambda _vin: profile),
+        )
         for index, slot in enumerate(CANONICAL_SLOTS, start=1):
             original = ("synthetic-image:" + slot).encode("ascii")
             self.service.register_artifact(
@@ -486,6 +524,8 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
             "operator-token", self.session_id, request_id=UUID(int=33),
         )
         self.assertEqual(len(sealed["manifest_digest"]), 64)
+        self.assertEqual(sealed["vehicle_identity"]["vin"], "1HGCM82633A004352")
+        self.assertEqual(sealed["vehicle_identity"]["vin_validation_status"], "ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED")
         queue = self.service.list_review_queue("reviewer-token")
         self.assertEqual(queue[0]["session_id"], self.session_id)
         self.assertEqual(len(queue[0]["artifacts"]), len(CANONICAL_SLOTS))
@@ -493,10 +533,15 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         self.assertEqual(details["session_id"], self.session_id)
         self.assertEqual(details["manifest_digest"], sealed["manifest_digest"])
         self.assertEqual(len(details["artifacts"]), len(CANONICAL_SLOTS))
+        self.assertTrue(details["vehicle_identity"]["vin_recorded"])
+        self.assertEqual(details["vehicle_identity"]["vin_validation_status"], "ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED")
+        self.assertEqual(details["vehicle_identity"]["vin_provenance"], "OPERATOR_CAPTURE_ENTRY")
+        self.assertNotIn("vin", details["vehicle_identity"])
+        self.assertNotIn("1HGCM82633A004352", repr(details))
+        self.assertNotIn("vin_hmac_sha256", details["vehicle_profile"])
         self.assertEqual(
             {item["slot"] for item in details["artifacts"]}, set(CANONICAL_SLOTS)
         )
-        self.assertNotIn("1HGCM82633A004352", json.dumps(details))
 
         first_slot = CANONICAL_SLOTS[0]
         first_artifact = UUID(int=201)
@@ -517,6 +562,45 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         self.assertEqual(review["manifest_digest"], sealed["manifest_digest"])
         self.assertEqual(self.sessions.conn.appended[-1][1], "reviewer-1")
 
+
+    def test_historical_vin_and_operator_body_class_fallback_are_preserved(self):
+        class DecoderMustNotRun:
+            def decode(self, *_args, **_kwargs):
+                raise AssertionError("pre-1981 VIN must not be sent to vPIC")
+
+        vin = "1AB23456"
+        preview = self.service.preview_vehicle_profile(
+            "operator-token", vin=vin, checksum_applicability="PRE_1981",
+            operator_body_class="PICKUP", decoder=DecoderMustNotRun(),
+        )
+        self.assertEqual(preview["enrichment_status"], "OPERATOR_SELECTED")
+        self.assertEqual(preview["vin_validation_status"], "FORMAT_VALIDATED_CHECKSUM_NOT_APPLICABLE")
+        self.assertEqual(preview["vin_checksum_status"], "NOT_APPLICABLE")
+        self.assertEqual(preview["attributes"]["body_class"]["value"], "PICKUP")
+        self.assertEqual(preview["attributes"]["body_class"]["source"], "OPERATOR_SELECTED")
+        self.assertEqual(preview["attributes"]["body_class"]["assertion_type"], "OPERATOR_OBSERVATION")
+
+        self.service.record_consent(
+            "owner-token", self.session_id, request_id=UUID(int=810),
+            accepted=True, scope="capture_review",
+        )
+        recorded = self.service.record_vehicle(
+            "operator-token", self.session_id, request_id=UUID(int=811), vin=vin,
+            checksum_applicability="PRE_1981", operator_body_class="PICKUP",
+        )
+        self.assertEqual(recorded["vin"], vin)
+        self.assertEqual(recorded["vin_checksum_status"], "NOT_APPLICABLE")
+        self.assertEqual(recorded["operator_body_class"], "PICKUP")
+
+        persisted = self.service.decode_vehicle_profile(
+            "operator-token", self.session_id, request_id=UUID(int=812), vin=vin,
+            checksum_applicability="PRE_1981", operator_body_class="PICKUP",
+            decoder=DecoderMustNotRun(),
+        )
+        self.assertEqual(persisted["enrichment_status"], "OPERATOR_SELECTED")
+        self.assertTrue(persisted["persisted_to_incident"])
+        self.assertEqual(persisted["attributes"]["body_class"]["source"], "OPERATOR_SELECTED")
+        self.assertEqual(persisted["attributes"]["body_class"]["assertion_type"], "OPERATOR_OBSERVATION")
 
     def test_audited_capture_exception_must_be_resolved_before_quality_or_seal(self):
         slots = resolve_capture_protocol(DEFAULT_CAPTURE_PROTOCOL).slots

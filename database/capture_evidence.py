@@ -54,7 +54,10 @@ class OriginalArtifactDeletionPending(OSError):
         super().__init__(str(detail))
 
 DISCLOSURE_VERSION = "disclosure-v1"
-VEHICLE_DECODE_DISCLOSURE_VERSION = "vehicle-decode-disclosure-v1"
+OPERATOR_BODY_CLASSES = frozenset({
+    "SEDAN", "SUV_CROSSOVER", "PICKUP", "VAN_MINIVAN", "COUPE",
+    "HATCHBACK", "WAGON", "MOTORCYCLE", "COMMERCIAL_OTHER",
+})
 
 
 class CaptureEvidenceService:
@@ -125,22 +128,100 @@ class CaptureEvidenceService:
         return (actor, latest) if latest["accepted"] is True else None
 
     @staticmethod
+    def _vehicle_record_payload_valid(payload):
+        if type(payload) is not dict:
+            return False
+        legacy_shape = {"request_id", "vin_hmac_sha256", "disclosure_version", "recorded_by_role"}
+        current_v1_shape = legacy_shape | {
+            "vin", "vin_validation_status", "vin_checksum_status",
+            "vin_validation_scope", "vin_provenance",
+        }
+        current_v2_shape = current_v1_shape | {
+            "vin_checksum_applicability", "vin_applicability_source",
+        }
+        operator_shape = current_v2_shape | {"operator_body_class", "vehicle_class_source"}
+        if set(payload) not in (legacy_shape, current_v1_shape, current_v2_shape, operator_shape):
+            return False
+        if (payload.get("disclosure_version") != DISCLOSURE_VERSION
+                or payload.get("recorded_by_role") not in ("operator", "supervisor")
+                or not isinstance(payload.get("vin_hmac_sha256"), str)
+                or re.fullmatch(r"[0-9a-f]{64}", payload["vin_hmac_sha256"]) is None):
+            return False
+        try:
+            UUID(payload["request_id"])
+        except (ValueError, TypeError, AttributeError, KeyError):
+            return False
+        if set(payload) == legacy_shape:
+            return True
+        vin = payload.get("vin")
+        if not isinstance(vin, str) or re.fullmatch(r"[A-HJ-NPR-Z0-9]{5,17}", vin) is None:
+            return False
+        if payload.get("vin_provenance") != "OPERATOR_CAPTURE_ENTRY":
+            return False
+        applicability = payload.get("vin_checksum_applicability", "AUTO")
+        if applicability not in ("AUTO", "PRE_1981"):
+            return False
+        try:
+            validity = validate_vin(vin, checksum_applicability=applicability)
+        except (TypeError, ValueError):
+            return False
+        if (not validity.ok or validity.normalization_changed or validity.vin != vin
+                or payload.get("vin_validation_status") != validity.validation_status
+                or payload.get("vin_checksum_status") != validity.checksum_status
+                or payload.get("vin_validation_scope") != validity.scope):
+            return False
+        if set(payload) in (current_v2_shape, operator_shape):
+            if payload.get("vin_applicability_source") != validity.applicability_source:
+                return False
+        elif applicability != "AUTO" or validity.applicability_source != "AUTO_NA_WMI":
+            return False
+        if set(payload) == operator_shape:
+            selected = payload.get("operator_body_class")
+            source = payload.get("vehicle_class_source")
+            if not ((selected is None and source == "NOT_SELECTED")
+                    or (selected in OPERATOR_BODY_CLASSES and source == "OPERATOR_SELECTED")):
+                return False
+        return True
+
+    @staticmethod
     def _has_valid_vehicle_reference(history, consent):
         if consent is None:
             return False
         consent_id = "consent:" + consent[1]["request_id"]
         consent_index = next((i for i, item in enumerate(history) if item[3] == consent_id), -1)
-        for index, (kind, _actor, payload, _event_id) in enumerate(history):
-            if index <= consent_index or kind != "VEHICLE_RECORDED":
+        return any(
+            index > consent_index and kind == "VEHICLE_RECORDED"
+            and CaptureEvidenceService._vehicle_record_payload_valid(payload)
+            for index, (kind, _actor, payload, _event_id) in enumerate(history)
+        )
+
+    @staticmethod
+    def _vehicle_identity(history, consent):
+        if consent is None:
+            return None
+        consent_id = "consent:" + consent[1]["request_id"]
+        consent_index = next((i for i, item in enumerate(history) if item[3] == consent_id), -1)
+        for index in range(len(history) - 1, consent_index, -1):
+            kind, _actor, payload, event_id = history[index]
+            if kind != "VEHICLE_RECORDED" or not CaptureEvidenceService._vehicle_record_payload_valid(payload):
                 continue
-            if (type(payload) is dict
-                    and set(payload) == {"request_id", "vin_hmac_sha256", "disclosure_version", "recorded_by_role"}
-                    and payload["disclosure_version"] == DISCLOSURE_VERSION
-                    and payload["recorded_by_role"] in ("operator", "supervisor")
-                    and isinstance(payload["vin_hmac_sha256"], str)
-                    and re.fullmatch(r"[0-9a-f]{64}", payload["vin_hmac_sha256"])):
-                return True
-        return False
+            if "vin" not in payload:
+                continue
+            return {
+                "vin": payload["vin"],
+                "vin_validation_status": payload["vin_validation_status"],
+                "vin_checksum_status": payload["vin_checksum_status"],
+                "vin_validation_scope": payload["vin_validation_scope"],
+                "vin_checksum_applicability": payload.get("vin_checksum_applicability", "AUTO"),
+                "vin_applicability_source": payload.get("vin_applicability_source", "AUTO_NA_WMI"),
+                "vin_provenance": payload["vin_provenance"],
+                "operator_body_class": payload.get("operator_body_class"),
+                "vehicle_class_source": payload.get("vehicle_class_source", "NOT_SELECTED"),
+                "vin_hmac_sha256": payload["vin_hmac_sha256"],
+                "source_event_id": event_id,
+                "recorded_by_role": payload.get("recorded_by_role"),
+            }
+        return None
 
     @staticmethod
     def _last_capture_event(history):
@@ -156,25 +237,6 @@ class CaptureEvidenceService:
             "ARTIFACT_INTEGRITY_FAILURE_RECORDED",
         }
         return next((item for item in reversed(history) if item[0] not in sidecar), None)
-
-    @staticmethod
-    def _vehicle_decode_consent_state(history, capture_consent):
-        if capture_consent is None:
-            return None
-        events = [(actor, payload) for kind, actor, payload, _ in history
-                  if kind == "VEHICLE_DECODE_CONSENT_RECORDED"]
-        if not events:
-            return None
-        actor, latest = events[-1]
-        required = {"accepted", "owner_actor_id", "disclosure_version", "scope", "request_id"}
-        if (type(latest) is not dict or set(latest) != required
-                or type(latest.get("accepted")) is not bool
-                or latest.get("owner_actor_id") != actor
-                or actor != capture_consent[0]
-                or latest.get("disclosure_version") != VEHICLE_DECODE_DISCLOSURE_VERSION
-                or latest.get("scope") != "nhtsa_vpic_decode"):
-            raise CaptureSessionConflict("UNSUPPORTED_VEHICLE_DECODE_CONSENT_HISTORY")
-        return (actor, latest) if latest["accepted"] is True else None
 
     def evidence_readiness(self, authorization, session_id):
         """Return the server-authoritative consent/VIN gate before local evidence is queued."""
@@ -787,113 +849,145 @@ class CaptureEvidenceService:
             ) from None
         return deleted, pending
 
-    def record_vehicle_decode_consent(self, authorization, session_id, *, request_id, accepted, scope, disclosure_version):
-        session_id = self._session_id(session_id)
-        request_id = self._request_id(request_id)
-        if (type(accepted) is not bool or scope != "nhtsa_vpic_decode"
-                or disclosure_version != VEHICLE_DECODE_DISCLOSURE_VERSION):
-            raise ValueError("INVALID_VEHICLE_DECODE_CONSENT")
-        with self.sessions._authorized(authorization) as (conn, actor):
-            if actor.actor_role != "owner":
-                raise CaptureAuthorizationError("OWNER_IDENTITY_REQUIRED")
-            _session, history = self._history(conn, actor, session_id, creator_required=False)
-            capture_consent = self._consent_state(history)
-            if capture_consent is None or capture_consent[0] != actor.actor_id:
-                raise CaptureAuthorizationError("ACTIVE_CAPTURE_OWNER_CONSENT_REQUIRED")
-            event_id = "vehicle-decode-consent:" + request_id
-            payload = {
-                "accepted": accepted,
-                "owner_actor_id": actor.actor_id,
-                "disclosure_version": VEHICLE_DECODE_DISCLOSURE_VERSION,
-                "scope": scope,
-                "request_id": request_id,
+    def preview_vehicle_profile(self, authorization, *, vin, decoder, checksum_applicability="AUTO", operator_body_class=None):
+        """Decode public manufacturer specifications before owner incident consent.
+
+        This is a non-persisting lookup. The operator must be authenticated,
+        the VIN must pass strict validation, and the returned attributes remain
+        provider-reported. The VIN/profile are persisted to the incident only
+        after the owner accepts the ordinary capture disclosure.
+        """
+        from app.vehicle_intelligence.vpic import VpicDecodeError
+
+        if not isinstance(vin, str) or not vin.isascii():
+            raise ValueError("INVALID_VIN")
+        if operator_body_class is not None and operator_body_class not in OPERATOR_BODY_CLASSES:
+            raise ValueError("INVALID_OPERATOR_BODY_CLASS")
+        validity = validate_vin(vin, checksum_applicability=checksum_applicability)
+        if not validity.ok or validity.normalization_changed or validity.vin != vin:
+            raise ValueError("VIN_VALIDATION_FAILED")
+        with self.sessions._authorized(authorization) as (_conn, actor):
+            if actor.actor_role not in ("operator", "supervisor"):
+                raise CaptureAuthorizationError("OPERATOR_IDENTITY_REQUIRED")
+        try:
+            if len(vin) < 17:
+                raise VpicDecodeError("VIN_LENGTH_NOT_SUPPORTED_BY_VPIC")
+            profile = (
+                decoder.decode(vin, checksum_applicability=checksum_applicability)
+                if checksum_applicability == "PRE_1981" else decoder.decode(vin)
+            )
+            result = profile.to_dict()
+        except VpicDecodeError as error:
+            result = {
+                "status": "ERROR", "enrichment_status": "UNAVAILABLE",
+                "provider": "NHTSA_VPIC",
+                "provider_api": "DecodeVinValuesExtended",
+                "requested_at": datetime.now(timezone.utc).isoformat(),
+                "response_sha256": None, "decode_error_code": error.code,
+                "attributes": {}, "physics_input_eligibility": "NOT_ESTABLISHED",
             }
-            replayed = False
-            for kind, _event_actor, old, old_id in history:
-                if old_id == event_id:
-                    if kind == "VEHICLE_DECODE_CONSENT_RECORDED" and old == payload:
-                        replayed = True
-                        break
-                    raise CaptureSessionConflict("IDEMPOTENCY_CONFLICT")
-            if not replayed:
-                self._append(
-                    conn, actor, session_id, history, event_id=event_id,
-                    kind="VEHICLE_DECODE_CONSENT_RECORDED",
-                    reason="owner vehicle-decoding consent state recorded",
-                    payload=payload,
-                )
-            if not accepted:
-                conn.execute(
-                    "SELECT faos.revoke_vehicle_decode_profiles(%s::uuid,%s::text,%s::text)",
-                    (actor.tenant_id, session_id, actor.actor_id),
-                )
+        if operator_body_class is not None:
+            result["operator_selected_body_class"] = {
+                "value": operator_body_class, "source": "OPERATOR_SELECTED",
+                "assertion_type": "OPERATOR_OBSERVATION", "status": "OPERATOR_SELECTED",
+                "retrieved_at": datetime.now(timezone.utc).isoformat(),
+            }
+            if not (result.get("attributes") or {}).get("body_class", {}).get("value"):
+                result.setdefault("attributes", {})["body_class"] = {
+                    "value": operator_body_class, "status": "OPERATOR_SELECTED",
+                    "source": "OPERATOR_SELECTED", "assertion_type": "OPERATOR_OBSERVATION",
+                    "source_field": None, "source_dataset_version": None,
+                    "retrieved_at": result.get("requested_at"),
+                    "unit": None,
+                }
+                if result.get("enrichment_status") == "UNAVAILABLE":
+                    result["enrichment_status"] = "OPERATOR_SELECTED"
         return {
-            "session_id": session_id, "accepted": accepted,
-            "scope": scope, "disclosure_version": VEHICLE_DECODE_DISCLOSURE_VERSION,
-            "replayed": replayed,
+            **result,
+            "vin_validation_status": validity.validation_status,
+            "vin_checksum_status": validity.checksum_status,
+            "vin_validation_scope": validity.scope,
+            "vin_checksum_applicability": checksum_applicability,
+            "vin_applicability_source": validity.applicability_source,
+            "vin_provenance": "OPERATOR_CAPTURE_ENTRY",
+            "persisted_to_incident": False,
         }
 
-    def decode_vehicle_profile(self, authorization, session_id, *, request_id, vin, decoder):
-        """Decode only after separate owner opt-in; persist normalized provider data only.
-
-        The keyed VIN digest is checked both before and after the network call.
-        Consent is re-read under the session lock before persistence so a
-        concurrent withdrawal cannot commit a newly returned profile.
-        """
+    def decode_vehicle_profile(self, authorization, session_id, *, request_id, vin, decoder, checksum_applicability="AUTO", operator_body_class=None):
+        """Persist public NHTSA manufacturer specifications against the consented incident VIN."""
         from app.vehicle_intelligence.vpic import VpicDecodeError
 
         session_id = self._session_id(session_id)
         request_id = self._request_id(request_id)
         if not isinstance(vin, str) or not vin.isascii():
             raise ValueError("INVALID_VIN")
-        validity = validate_vin(vin)
+        if operator_body_class is not None and operator_body_class not in OPERATOR_BODY_CLASSES:
+            raise ValueError("INVALID_OPERATOR_BODY_CLASS")
+        validity = validate_vin(vin, checksum_applicability=checksum_applicability)
         if not validity.ok or validity.normalization_changed or validity.vin != vin:
             raise ValueError("VIN_VALIDATION_FAILED")
         vin_digest = hmac.new(self._vin_pepper, vin.upper().encode("ascii"), hashlib.sha256).hexdigest()
+        event_id = "vehicle-profile:" + request_id
 
-        def authorized_source(conn, actor, history):
-            capture_consent = self._consent_state(history)
-            decode_consent = self._vehicle_decode_consent_state(history, capture_consent)
-            if capture_consent is None or decode_consent is None:
-                raise CaptureAuthorizationError("ACTIVE_VEHICLE_DECODE_CONSENT_REQUIRED")
-            row = conn.execute(
-                "SELECT vehicle_id FROM faos.vehicle_identity_sources "
-                "WHERE tenant_id=%s AND source_session_id=%s "
-                "AND owner_actor_id=%s AND vin_hmac_sha256=%s AND source_status='ACTIVE'",
-                (actor.tenant_id, session_id, capture_consent[0], vin_digest),
-            ).fetchone()
-            if row is None:
-                raise CaptureSessionConflict("ACTIVE_CONSENTED_VEHICLE_IDENTITY_REQUIRED")
-            return str(row[0])
+        def authorized_vehicle(history):
+            consent = self._consent_state(history)
+            if consent is None:
+                raise CaptureAuthorizationError("ACTIVE_CAPTURE_OWNER_CONSENT_REQUIRED")
+            identity = self._vehicle_identity(history, consent)
+            if identity is None or identity["vin"] != vin or identity["vin_hmac_sha256"] != vin_digest:
+                raise CaptureSessionConflict("ACTIVE_CAPTURE_VEHICLE_IDENTITY_REQUIRED")
+            if identity["vin_checksum_applicability"] != checksum_applicability:
+                raise CaptureSessionConflict("VIN_CHECKSUM_APPLICABILITY_MISMATCH")
+            if identity.get("operator_body_class") != operator_body_class:
+                raise CaptureSessionConflict("OPERATOR_BODY_CLASS_MISMATCH")
+            return identity
 
         with self.sessions._authorized(authorization) as (conn, actor):
             if actor.actor_role not in ("operator", "supervisor"):
                 raise CaptureAuthorizationError("OPERATOR_IDENTITY_REQUIRED")
             _session, history = self._history(conn, actor, session_id, creator_required=True)
-            vehicle_id = authorized_source(conn, actor, history)
-            prior = conn.execute(
-                "SELECT vehicle_id,source_session_id,decode_status,provider,provider_api,requested_at,"
-                "response_sha256,decode_error_code,attributes_json FROM faos.vehicle_decode_snapshots "
-                "WHERE tenant_id=%s AND request_id=%s",
-                (actor.tenant_id, request_id),
-            ).fetchone()
-            if prior is not None:
-                if str(prior[0]) != vehicle_id or prior[1] != session_id:
-                    raise CaptureSessionConflict("IDEMPOTENCY_CONFLICT")
-                return {
-                    "session_id": session_id, "vehicle_id": vehicle_id,
-                    "status": prior[2], "provider": prior[3], "provider_api": prior[4],
-                    "requested_at": prior[5].isoformat(), "response_sha256": prior[6],
-                    "decode_error_code": prior[7], "attributes": prior[8] or {},
-                    "replayed": True, "physics_input_eligibility": "NOT_ESTABLISHED",
-                }
+            identity = authorized_vehicle(history)
+            for kind, _event_actor, old, old_id in history:
+                if old_id == event_id:
+                    if kind != "VEHICLE_PROFILE_DECODED" or type(old) is not dict:
+                        raise CaptureSessionConflict("IDEMPOTENCY_CONFLICT")
+                    if old.get("vin_hmac_sha256") != vin_digest:
+                        raise CaptureSessionConflict("IDEMPOTENCY_CONFLICT")
+                    return {
+                        "session_id": session_id,
+                        "status": old.get("decode_status"),
+                        "enrichment_status": old.get("enrichment_status", "UNAVAILABLE"),
+                        "provider": old.get("provider"),
+                        "provider_api": old.get("provider_api"),
+                        "requested_at": old.get("requested_at"),
+                        "response_sha256": old.get("response_sha256"),
+                        "decode_error_code": old.get("decode_error_code"),
+                        "attributes": old.get("attributes") or {},
+                        "physics_input_eligibility": "NOT_ESTABLISHED",
+                        "vin_validation_status": identity["vin_validation_status"],
+                        "vin_checksum_status": identity["vin_checksum_status"],
+                        "vin_validation_scope": identity["vin_validation_scope"],
+                        "vin_checksum_applicability": identity["vin_checksum_applicability"],
+                        "vin_applicability_source": identity["vin_applicability_source"],
+                        "vin_provenance": identity["vin_provenance"],
+                        "operator_body_class": identity.get("operator_body_class"),
+                        "vehicle_class_source": identity.get("vehicle_class_source"),
+                        "persisted_to_incident": True,
+                        "replayed": True,
+                    }
 
         try:
-            profile = decoder.decode(vin)
+            if len(vin) < 17:
+                raise VpicDecodeError("VIN_LENGTH_NOT_SUPPORTED_BY_VPIC")
+            profile = (
+                decoder.decode(vin, checksum_applicability=checksum_applicability)
+                if checksum_applicability == "PRE_1981" else decoder.decode(vin)
+            )
             profile_data = profile.to_dict()
         except VpicDecodeError as error:
             profile_data = {
-                "status": "ERROR", "provider": "NHTSA_VPIC",
+                "status": "ERROR", "enrichment_status": "UNAVAILABLE",
+                "provider": "NHTSA_VPIC",
                 "provider_api": "DecodeVinValuesExtended",
                 "requested_at": datetime.now(timezone.utc).isoformat(),
                 "response_sha256": None, "decode_error_code": error.code,
@@ -901,72 +995,77 @@ class CaptureEvidenceService:
                 "physics_input_eligibility": "NOT_ESTABLISHED",
             }
 
+        if operator_body_class is not None:
+            profile_data["operator_selected_body_class"] = {
+                "value": operator_body_class, "source": "OPERATOR_SELECTED",
+                "assertion_type": "OPERATOR_OBSERVATION", "status": "OPERATOR_SELECTED",
+                "retrieved_at": profile_data.get("requested_at"),
+            }
+            if not (profile_data.get("attributes") or {}).get("body_class", {}).get("value"):
+                profile_data.setdefault("attributes", {})["body_class"] = {
+                    "value": operator_body_class, "status": "OPERATOR_SELECTED",
+                    "source": "OPERATOR_SELECTED", "assertion_type": "OPERATOR_OBSERVATION",
+                    "source_field": None, "source_dataset_version": None,
+                    "retrieved_at": profile_data.get("requested_at"),
+                    "unit": None,
+                }
+                if profile_data.get("enrichment_status") == "UNAVAILABLE":
+                    profile_data["enrichment_status"] = "OPERATOR_SELECTED"
         with self.sessions._authorized(authorization) as (conn, actor):
             if actor.actor_role not in ("operator", "supervisor"):
                 raise CaptureAuthorizationError("OPERATOR_IDENTITY_REQUIRED")
             _session, history = self._history(conn, actor, session_id, creator_required=True)
-            current_vehicle_id = authorized_source(conn, actor, history)
-            if current_vehicle_id != vehicle_id:
+            current_identity = authorized_vehicle(history)
+            if current_identity["source_event_id"] != identity["source_event_id"]:
                 raise CaptureSessionConflict("VEHICLE_IDENTITY_CHANGED_DURING_DECODE")
-            prior = conn.execute(
-                "SELECT vehicle_id,source_session_id,decode_status,provider,provider_api,requested_at,"
-                "response_sha256,decode_error_code,attributes_json FROM faos.vehicle_decode_snapshots "
-                "WHERE tenant_id=%s AND request_id=%s",
-                (actor.tenant_id, request_id),
-            ).fetchone()
-            if prior is not None:
-                if str(prior[0]) != vehicle_id or prior[1] != session_id:
-                    raise CaptureSessionConflict("IDEMPOTENCY_CONFLICT")
-                return {
-                    "session_id": session_id, "vehicle_id": vehicle_id,
-                    "status": prior[2], "provider": prior[3], "provider_api": prior[4],
-                    "requested_at": prior[5].isoformat(), "response_sha256": prior[6],
-                    "decode_error_code": prior[7], "attributes": prior[8] or {},
-                    "replayed": True, "physics_input_eligibility": "NOT_ESTABLISHED",
-                }
-            requested_at = profile_data["requested_at"]
-            attributes = profile_data.get("attributes") or {}
-            attributes_json = json.dumps(attributes, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-            event_id = "vehicle-profile:" + request_id
-            event_payload = {
-                "request_id": request_id, "vehicle_id": vehicle_id,
-                "provider": profile_data["provider"], "provider_api": profile_data["provider_api"],
+            payload = {
+                "request_id": request_id,
+                "vin_hmac_sha256": vin_digest,
+                "vin_validation_status": current_identity["vin_validation_status"],
+                "vin_checksum_status": current_identity["vin_checksum_status"],
+                "vin_validation_scope": current_identity["vin_validation_scope"],
+                "vin_checksum_applicability": current_identity["vin_checksum_applicability"],
+                "vin_applicability_source": current_identity["vin_applicability_source"],
+                "vin_provenance": current_identity["vin_provenance"],
+                "lookup_basis": "PUBLIC_MANUFACTURER_SPECIFICATIONS",
+                "provider": profile_data["provider"],
+                "provider_api": profile_data["provider_api"],
+                "requested_at": profile_data["requested_at"],
                 "decode_status": profile_data["status"],
+                "enrichment_status": profile_data.get("enrichment_status", "UNAVAILABLE"),
                 "response_sha256": profile_data.get("response_sha256"),
                 "decode_error_code": profile_data.get("decode_error_code"),
-                "disclosure_version": VEHICLE_DECODE_DISCLOSURE_VERSION,
+                "attributes": profile_data.get("attributes") or {},
+                "operator_selected_body_class": profile_data.get("operator_selected_body_class"),
+                "physics_input_eligibility": "NOT_ESTABLISHED",
             }
-            outcome = conn.execute(
-                "SELECT faos.record_vehicle_decode_snapshot("
-                "%s::uuid,%s::uuid,%s::text,%s::uuid,%s::text,%s::text,%s::timestamptz,"
-                "%s::text,%s::text,%s::text,%s::jsonb,%s::text,%s::text)",
-                (
-                    actor.tenant_id, vehicle_id, session_id, request_id,
-                    profile_data["provider"], profile_data["provider_api"], requested_at,
-                    profile_data.get("response_sha256"), profile_data["status"],
-                    profile_data.get("decode_error_code"), attributes_json, actor.actor_id,
-                    vin_digest,
-                ),
-            ).fetchone()[0]
-            if outcome != "ACCEPTED":
-                raise CaptureSessionConflict("VEHICLE_PROFILE_SNAPSHOT_NOT_ACCEPTED")
             self._append(
                 conn, actor, session_id, history, event_id=event_id,
                 kind="VEHICLE_PROFILE_DECODED",
-                reason="consented NHTSA vPIC vehicle profile result recorded",
-                payload=event_payload,
+                reason="public NHTSA vPIC manufacturer specification result recorded",
+                payload=payload,
             )
         return {
-            "session_id": session_id, "vehicle_id": vehicle_id,
-            **profile_data, "replayed": False,
+            "session_id": session_id,
+            **profile_data,
+            "vin_validation_status": current_identity["vin_validation_status"],
+            "vin_checksum_status": current_identity["vin_checksum_status"],
+            "vin_validation_scope": current_identity["vin_validation_scope"],
+            "vin_checksum_applicability": current_identity["vin_checksum_applicability"],
+            "vin_applicability_source": current_identity["vin_applicability_source"],
+            "vin_provenance": current_identity["vin_provenance"],
+            "persisted_to_incident": True,
+            "replayed": False,
         }
 
-    def record_vehicle(self, authorization, session_id, *, request_id, vin):
+    def record_vehicle(self, authorization, session_id, *, request_id, vin, checksum_applicability="AUTO", operator_body_class=None):
         session_id = self._session_id(session_id)
         request_id = self._request_id(request_id)
         if not isinstance(vin, str) or not vin.isascii():
             raise ValueError("INVALID_VIN")
-        validity = validate_vin(vin)
+        if operator_body_class is not None and operator_body_class not in OPERATOR_BODY_CLASSES:
+            raise ValueError("INVALID_OPERATOR_BODY_CLASS")
+        validity = validate_vin(vin, checksum_applicability=checksum_applicability)
         if not validity.ok or validity.normalization_changed or validity.vin != vin:
             raise ValueError("VIN_VALIDATION_FAILED")
         vin_digest = hmac.new(self._vin_pepper, vin.upper().encode("ascii"), hashlib.sha256).hexdigest()
@@ -977,20 +1076,55 @@ class CaptureEvidenceService:
             _session, history = self._history(conn, actor, session_id, creator_required=True)
             if self._consent_state(history) is None:
                 raise CaptureSessionConflict("ACTIVE_OWNER_CONSENT_REQUIRED")
-            payload = {"request_id": request_id, "vin_hmac_sha256": vin_digest,
-                       "disclosure_version": DISCLOSURE_VERSION, "recorded_by_role": actor.actor_role}
+            payload = {
+                "request_id": request_id,
+                "vin": vin,
+                "vin_hmac_sha256": vin_digest,
+                "vin_validation_status": validity.validation_status,
+                "vin_checksum_status": validity.checksum_status,
+                "vin_validation_scope": validity.scope,
+                "vin_checksum_applicability": checksum_applicability,
+                "vin_applicability_source": validity.applicability_source,
+                "vin_provenance": "OPERATOR_CAPTURE_ENTRY",
+                "operator_body_class": operator_body_class,
+                "vehicle_class_source": "OPERATOR_SELECTED" if operator_body_class is not None else "NOT_SELECTED",
+                "disclosure_version": DISCLOSURE_VERSION,
+                "recorded_by_role": actor.actor_role,
+            }
             if any(kind == "ARTIFACT_REGISTERED" for kind, *_ in history):
                 raise CaptureSessionConflict("VEHICLE_ORDER_VIOLATION")
             for kind, _event_actor, old, old_id in history:
                 if old_id == event_id:
                     if kind == "VEHICLE_RECORDED" and old == payload:
-                        return {"session_id": session_id, "vin_hmac_sha256": vin_digest, "replayed": True}
+                        return {
+                            "session_id": session_id, "vin": vin,
+                            "vin_validation_status": validity.validation_status,
+                            "vin_checksum_status": validity.checksum_status,
+                            "vin_validation_scope": validity.scope,
+                            "vin_checksum_applicability": checksum_applicability,
+                            "vin_applicability_source": validity.applicability_source,
+                            "vin_provenance": "OPERATOR_CAPTURE_ENTRY",
+                            "operator_body_class": operator_body_class,
+                            "vehicle_class_source": "OPERATOR_SELECTED" if operator_body_class is not None else "NOT_SELECTED",
+                            "vin_hmac_sha256": vin_digest, "replayed": True,
+                        }
                     raise CaptureSessionConflict("IDEMPOTENCY_CONFLICT")
             if any(kind == "VEHICLE_RECORDED" for kind, *_ in history):
                 raise CaptureSessionConflict("VEHICLE_REFERENCE_ALREADY_RECORDED")
             self._append(conn, actor, session_id, history, event_id=event_id,
-                         kind="VEHICLE_RECORDED", reason="keyed vehicle reference recorded", payload=payload)
-        return {"session_id": session_id, "vin_hmac_sha256": vin_digest, "replayed": False}
+                         kind="VEHICLE_RECORDED", reason="validated VIN and keyed vehicle reference recorded", payload=payload)
+        return {
+            "session_id": session_id, "vin": vin,
+            "vin_validation_status": validity.validation_status,
+            "vin_checksum_status": validity.checksum_status,
+            "vin_validation_scope": validity.scope,
+            "vin_checksum_applicability": checksum_applicability,
+            "vin_applicability_source": validity.applicability_source,
+            "vin_provenance": "OPERATOR_CAPTURE_ENTRY",
+            "operator_body_class": operator_body_class,
+            "vehicle_class_source": "OPERATOR_SELECTED" if operator_body_class is not None else "NOT_SELECTED",
+            "vin_hmac_sha256": vin_digest, "replayed": False,
+        }
 
     def register_artifact(self, authorization, session_id, *, request_id, artifact_id, slot,
                           payload_base64, sha256_hex, mime_type=None):
@@ -1220,12 +1354,23 @@ class CaptureEvidenceService:
             if last_capture_event is None or last_capture_event[0] != "QUALITY_RECORDED":
                 raise CaptureSessionConflict("QUALITY_REVIEW_REQUIRED_BEFORE_SEAL")
             manifest = self._verified_manifest(actor, session_id, history, _session.capture_protocol_version)
+            vehicle_identity = self._vehicle_identity(history, self._consent_state(history))
+            vehicle_profile_event = next((
+                item for item in reversed(history)
+                if item[0] == "VEHICLE_PROFILE_DECODED" and type(item[2]) is dict
+            ), None)
+            vehicle_profile = (
+                {key: value for key, value in vehicle_profile_event[2].items() if key != "vin_hmac_sha256"}
+                if vehicle_profile_event and type(vehicle_profile_event[2]) is dict else None
+            )
             payload = {
                 "schema_version": "0.1",
                 "request_id": request_id,
                 "manifest_digest": manifest.digest(),
                 "shot_list_version": manifest.shot_list_version,
                 "artifact_ids": [entry.artifact_id for entry in manifest.entries],
+                "vehicle_identity": vehicle_identity,
+                "vehicle_profile": vehicle_profile,
             }
             self._append(conn, actor, session_id, history, event_id=event_id,
                          kind="MANIFEST_SEALED", reason="verified original-byte manifest sealed", payload=payload)
@@ -1306,10 +1451,25 @@ class CaptureEvidenceService:
                 if last_capture_event is None or last_capture_event[0] != "MANIFEST_SEALED" or self._consent_state(history) is None:
                     continue
                 seal_payload = last_capture_event[2]
+                legacy_seal_fields = {"schema_version", "request_id", "manifest_digest", "shot_list_version", "artifact_ids"}
+                enriched_seal_fields = legacy_seal_fields | {"vehicle_identity", "vehicle_profile"}
                 if (type(seal_payload) is not dict
-                        or set(seal_payload) != {"schema_version", "request_id", "manifest_digest", "shot_list_version", "artifact_ids"}
+                        or set(seal_payload) not in (legacy_seal_fields, enriched_seal_fields)
                         or not isinstance(seal_payload.get("manifest_digest"), str)):
                     raise CaptureSessionConflict("UNSUPPORTED_SEAL_HISTORY")
+                if set(seal_payload) == enriched_seal_fields:
+                    expected_identity = self._vehicle_identity(history, self._consent_state(history))
+                    expected_profile_event = next((
+                        item for item in reversed(history)
+                        if item[0] == "VEHICLE_PROFILE_DECODED" and type(item[2]) is dict
+                    ), None)
+                    expected_profile = (
+                        {key: value for key, value in expected_profile_event[2].items() if key != "vin_hmac_sha256"}
+                        if expected_profile_event else None
+                    )
+                    if (seal_payload.get("vehicle_identity") != expected_identity
+                            or seal_payload.get("vehicle_profile") != expected_profile):
+                        raise CaptureSessionConflict("SEALED_VEHICLE_PROVENANCE_MISMATCH")
                 # Verify the sealed originals before exposing reviewer-safe metadata.
                 manifest = self._verified_manifest(actor, session_id, history, _session.capture_protocol_version)
                 self._register_manifest_root(
@@ -1455,6 +1615,26 @@ class CaptureEvidenceService:
                         else str(review_time[0]) if review_time else None
                     ),
                 }
+            source_vehicle_identity = self._vehicle_identity(history, self._consent_state(history))
+            vehicle_identity = None if source_vehicle_identity is None else {
+                "vin_recorded": isinstance(source_vehicle_identity.get("vin"), str),
+                "vin_validation_status": source_vehicle_identity.get("vin_validation_status"),
+                "vin_checksum_status": source_vehicle_identity.get("vin_checksum_status"),
+                "vin_validation_scope": source_vehicle_identity.get("vin_validation_scope"),
+                "vin_checksum_applicability": source_vehicle_identity.get("vin_checksum_applicability"),
+                "vin_applicability_source": source_vehicle_identity.get("vin_applicability_source"),
+                "vin_provenance": source_vehicle_identity.get("vin_provenance"),
+                "operator_body_class": source_vehicle_identity.get("operator_body_class"),
+                "vehicle_class_source": source_vehicle_identity.get("vehicle_class_source"),
+            }
+            vehicle_profile_event = next((
+                item for item in reversed(history)
+                if item[0] == "VEHICLE_PROFILE_DECODED" and type(item[2]) is dict
+            ), None)
+            vehicle_profile = (
+                {key: value for key, value in vehicle_profile_event[2].items() if key != "vin_hmac_sha256"}
+                if vehicle_profile_event and type(vehicle_profile_event[2]) is dict else None
+            )
             revisions = [
                 item[2].get("report_revision", 0) for item in history
                 if item[0] == "DAMAGE_ASSESSMENT_REPORT_GENERATED" and type(item[2]) is dict
@@ -1466,6 +1646,8 @@ class CaptureEvidenceService:
                 "shot_list_version": manifest.shot_list_version,
                 "capture_protocol_version": session.capture_protocol_version,
                 "consent_recorded": True,
+                "vehicle_identity": vehicle_identity,
+                "vehicle_profile": vehicle_profile,
                 "review": review_details,
                 "next_report_revision": max((value for value in revisions if type(value) is int), default=0) + 1,
                 "artifacts": [

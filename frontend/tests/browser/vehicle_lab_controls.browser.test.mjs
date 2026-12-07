@@ -32,8 +32,8 @@ try {
     if (path === "/api/v1/claim-cases" && request.method() === "POST") { claimId = JSON.parse(request.postData() || "{}").claim_id; return json(201,{scope:"persistent-claim-case",claim_id:claimId,capture_session_id:sessionId,created:true}); }
     if (path.endsWith("/consent") && request.method() === "POST") return json(201,{accepted:true});
     if (path.endsWith("/vehicle-reference") && request.method() === "POST") return json(201,{recorded:true});
-    if (path === "/api/v1/vehicle-decode-disclosure" && request.method() === "GET") return json(200,{disclosure_version:"test-disclosure-v1"});
-    if (path.endsWith("/vehicle-decode-consent") && request.method() === "POST") return json(201,{accepted:true});
+    if (path === "/api/v1/vehicle-decode-preview" && request.method() === "POST") return json(200,{status:"DECODED",provider:"NHTSA_VPIC",provider_api:"DecodeVinValuesExtended",requested_at:"2026-12-06T12:00:00Z",response_sha256:"a".repeat(64),attributes:{model_year:{value:2003},make:{value:"HONDA"},model:{value:"Accord"},body_class:{value:"Sedan"}},physics_input_eligibility:"NOT_ESTABLISHED",vin_validation_status:"ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED",vin_checksum_status:"PASS",vin_validation_scope:"format-and-check-digit-only",vin_provenance:"OPERATOR_CAPTURE_ENTRY",persisted_to_incident:false});
+
     if (path.endsWith("/artifacts") && request.method() === "POST") {
       const body=JSON.parse(request.postData()||"{}");
       return json(200,{request_id:body.request_id,artifact_id:body.artifact_id,slot:body.slot,sha256:body.sha256,byte_length:68,replayed:false,
@@ -84,16 +84,18 @@ try {
   assert.match(await page.locator("#capture-paused-status").textContent(),/Capture active/);
   assert.equal(requests.filter(x=>x.path.endsWith("/pause")&&x.method==="POST").length,1);
   assert.equal(requests.filter(x=>x.path.endsWith("/resume")&&x.method==="POST").length,1);
-  await page.locator("#owner-capture-token").fill(ownerToken);
-  await page.locator("#owner-capture-consent").check();
-  await page.locator("#record-capture-consent").click();
-  await page.waitForFunction(() => document.querySelector("#record-capture-consent").disabled === true);
   await page.locator("#vin-entry").fill("1HGCM82633A004352");
-  await page.locator("#decode-consent").check();
-  await page.locator("#decode-owner-token").fill(ownerToken);
   await page.locator("#decode-vin").click();
   try { await page.waitForFunction(() => document.querySelector("#inspection-panel").hidden === false, {timeout:10000}); }
-  catch(error){ throw new Error("Inspection panel did not activate. Backend status: "+await page.locator("#backend-status").textContent()+"; VIN status: "+await page.locator("#vin-message").textContent()+"; requests: "+JSON.stringify(requests)+"; page errors: "+JSON.stringify(errors)+"; console errors: "+JSON.stringify(consoleErrors)+"; failed requests: "+JSON.stringify(failedRequests)+"; "+error.message); }
+  catch(error){ throw new Error("Public NHTSA preview did not activate before owner consent. Backend status: "+await page.locator("#backend-status").textContent()+"; VIN status: "+await page.locator("#vin-message").textContent()+"; requests: "+JSON.stringify(requests)+"; page errors: "+JSON.stringify(errors)+"; console errors: "+JSON.stringify(consoleErrors)+"; failed requests: "+JSON.stringify(failedRequests)+"; "+error.message); }
+  assert.equal(requests.filter(x=>x.path.endsWith("/vehicle-reference")&&x.method==="POST").length,0,"VIN preview is not persisted before owner capture consent");
+  assert.equal(requests.filter(x=>x.path.endsWith("/vehicle-profile")&&x.method==="POST").length,0,"profile snapshot is not persisted before owner capture consent");
+  await page.locator("#owner-capture-token").fill(ownerToken);
+  await page.locator("#owner-capture-consent").check();
+  const persistedProfileRequest = page.waitForRequest(request => request.url().includes("/vehicle-profile") && request.method() === "POST");
+  await page.locator("#record-capture-consent").click();
+  await persistedProfileRequest;
+  await page.waitForFunction(() => document.querySelector("#record-capture-consent").disabled === true);
   assert.equal(await pause.isVisible(),true);
   assert.equal(await resume.isVisible(),false);
   assert.equal(requests.filter(x=>x.path.endsWith("/evidence-readiness")).length,4,"readiness refreshed after session, pause, resume, and profile");
