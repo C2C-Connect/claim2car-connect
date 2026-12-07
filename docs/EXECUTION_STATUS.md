@@ -47,7 +47,7 @@ These results establish the worker's source implementation and synthetic integra
 ### Ordered M1 execution
 
 1. Complete PR #220 verification: exact-head CI, migration execution, VIN/vPIC tests, body-class fallback, reviewer redaction, and collision link/revocation projection. Merge only after all required checks pass.
-2. Build operator capture and offline sync as one integrated frozen 12-v1 slice: terminal slot outcomes, encrypted local persistence, per-artifact idempotency, resumable uploads, defined conflict/clock-skew behavior, and visible pending/uploading/synced/failed queue status. The `PENDING_ENRICHMENT` queue state is not yet implemented in this PR.
+2. Build operator capture and offline sync as one integrated frozen 12-v1 slice: terminal slot outcomes, encrypted local persistence, per-artifact idempotency, resumable uploads, defined conflict/clock-skew behavior, and visible pending/uploading/synced/failed queue status. The `PENDING_ENRICHMENT` queue state and idempotent server-authoritative enrichment on sync are not yet implemented; the current profile endpoint performs the server decode during consented incident persistence.
 3. Add evidence-guarded completion and immutable complete/incomplete sealing; enforce consent/authority permissions, quality gates, and tenant/role isolation at the server/data layer.
 4. Connect reviewer and dealer decisions to the exact sealed packet, then emit an idempotent append-only payout-obligation event. Live disbursement remains disabled pending settled commercial terms.
 5. Establish persistent OCI staging early and deploy each integrated increment as viable: PostgreSQL/PostGIS, original-evidence storage, backup/restore, and supervised deletion worker.
