@@ -429,6 +429,9 @@ class EvidenceSpineService:
                     if existing[0] == "EVIDENCE_SPINE_REVIEW_RECORDED" and existing[2] == payload:
                         return {"session_id": session_id, **payload, "replayed": True}
                     raise CaptureSessionConflict("IDEMPOTENCY_CONFLICT")
+                prior_review = self._review_event(history, verified["seal_event_id"])
+                if prior_review is not None:
+                    raise CaptureSessionConflict("EVIDENCE_SPINE_REVIEW_ALREADY_RECORDED")
                 self.evidence._append(
                     conn, actor, session_id, history, event_id=event_id,
                     kind="EVIDENCE_SPINE_REVIEW_RECORDED",
