@@ -213,8 +213,8 @@ class CollisionLifecycleStore:
             row = conn.execute(
                 "SELECT l.collision_id,l.vehicle_id,l.relationship,l.linked_by,l.linked_at,"
                 "v.vin_source,v.vin_validation_status,l.source_session_id,l.source_event_id,"
-                "COALESCE(src.source_status,'REVOKED'),v.vin,v.vin_checksum_status,"
-                "v.vin_validation_scope,v.vin_provenance,"
+                "COALESCE(src.source_status,'REVOKED'),v.vin_hmac_sha256 IS NOT NULL,"
+                "v.vin_checksum_status,v.vin_validation_scope,v.vin_provenance,"
                 "v.vin_checksum_applicability,v.vin_applicability_source "
                 "FROM faos.collision_vehicle_links l "
                 "JOIN faos.vehicles v ON v.tenant_id=l.tenant_id AND v.vehicle_id=l.vehicle_id "
@@ -232,7 +232,7 @@ class CollisionLifecycleStore:
                 "linked_at": row[4].isoformat(), "vin_source": row[5],
                 "vin_validation_status": row[6], "source_session_id": row[7],
                 "source_event_id": row[8], "source_consent_status": row[9],
-                "vin": row[10], "vin_checksum_status": row[11],
+                "vin_recorded": bool(row[10]), "vin_checksum_status": row[11],
                 "vin_validation_scope": row[12], "vin_provenance": row[13],
                 "vin_checksum_applicability": row[14], "vin_applicability_source": row[15],
                 "created": outcome == "ACCEPTED",
@@ -272,7 +272,8 @@ class CollisionLifecycleStore:
                 "v.vin_source,v.vin_validation_status,"
                 "l.source_session_id,l.source_event_id,COALESCE(src.source_status,'REVOKED'),"
                 "profile.decode_status,profile.provider,profile.requested_at,profile.attributes_json,"
-                "v.vin,v.vin_checksum_status,v.vin_validation_scope,v.vin_provenance,"
+                "v.vin_hmac_sha256 IS NOT NULL,v.vin_checksum_status,"
+                "v.vin_validation_scope,v.vin_provenance,"
                 "v.vin_checksum_applicability,v.vin_applicability_source "
                 "FROM faos.collision_vehicle_links l "
                 "JOIN faos.collision_lifecycle_records r "
@@ -306,7 +307,7 @@ class CollisionLifecycleStore:
                 "vehicle_profile_status": row[10] or "NOT_DECODED",
                 "vehicle_profile_provider": row[11],
                 "vehicle_profile_decoded_at": row[12].isoformat() if row[12] else None,
-                "vehicle_profile": row[13], "vin": row[14],
+                "vehicle_profile": row[13], "vin_recorded": bool(row[14]),
                 "vin_checksum_status": row[15], "vin_validation_scope": row[16],
                 "vin_provenance": row[17],
                 "vin_checksum_applicability": row[18], "vin_applicability_source": row[19],
