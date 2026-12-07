@@ -115,76 +115,93 @@ class CaptureSessionIntegration(unittest.TestCase):
             (self.f.tenants[0],case.capture_session_id)).fetchone()[0], 1)
 
     def test_collision_vehicle_registry_keeps_hmac_provenance_but_not_raw_vin_and_revokes(self):
-        claim_id, collision_id, vehicle_id = str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4())
-        case = self.claim_cases.create(self.auth(), claim_id=claim_id, request_id=str(uuid.uuid4()))
         collisions = CollisionLifecycleStore(self.store)
-        collisions.create(self.auth(), collision_id=collision_id, request_id=str(uuid.uuid4()))
-        collisions.link_claim(
-            self.auth(), collision_id=collision_id, claim_id=claim_id, request_id=str(uuid.uuid4())
+        cases = (
+            ('1HGCM82633A004352', 'AUTO', 'ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED',
+             'PASS', 'format-and-check-digit-only', 'AUTO_NA_WMI'),
+            ('JH4KA7561PC008269', 'AUTO', 'FORMAT_VALIDATED_CHECKSUM_NOT_APPLICABLE',
+             'NOT_APPLICABLE', 'format-only-checksum-not-applicable', 'AUTO_NON_NA_WMI'),
+            ('1AB23456', 'PRE_1981', 'FORMAT_VALIDATED_CHECKSUM_NOT_APPLICABLE',
+             'NOT_APPLICABLE', 'format-only-checksum-not-applicable', 'OPERATOR_PRE_1981'),
         )
-
         with tempfile.TemporaryDirectory() as root:
             service = CaptureEvidenceService(self.store, OriginalByteStore(root), 'P' * 43)
-            service.record_consent(
-                self.owner_auth(), case.capture_session_id, request_id=uuid.uuid4(),
-                accepted=True, scope='capture_review',
-            )
-            service.record_vehicle(
-                self.auth(), case.capture_session_id, request_id=uuid.uuid4(),
-                vin='1HGCM82633A004352',
-            )
-            linked = collisions.link_vehicle_from_capture(
-                self.auth(), collision_id=collision_id, claim_id=claim_id,
-                vehicle_id=vehicle_id, request_id=str(uuid.uuid4()),
-            )
-            self.assertTrue(linked['vin_recorded'])
-            self.assertEqual(linked['vin_validation_status'], 'ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED')
-            self.assertEqual(linked['vin_checksum_status'], 'PASS')
-            self.assertEqual(linked['vin_checksum_applicability'], 'AUTO')
-            self.assertNotIn('vin', linked)
-            self.assertNotIn('vin_hmac_sha256', linked)
+            for vin, applicability, status, checksum, scope, source in cases:
+                with self.subTest(vin=vin, applicability=applicability):
+                    claim_id, collision_id, vehicle_id = (
+                        str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4())
+                    )
+                    case = self.claim_cases.create(
+                        self.auth(), claim_id=claim_id, request_id=str(uuid.uuid4())
+                    )
+                    collisions.create(
+                        self.auth(), collision_id=collision_id, request_id=str(uuid.uuid4())
+                    )
+                    collisions.link_claim(
+                        self.auth(), collision_id=collision_id, claim_id=claim_id,
+                        request_id=str(uuid.uuid4()),
+                    )
+                    service.record_consent(
+                        self.owner_auth(), case.capture_session_id, request_id=uuid.uuid4(),
+                        accepted=True, scope='capture_review',
+                    )
+                    service.record_vehicle(
+                        self.auth(), case.capture_session_id, request_id=uuid.uuid4(),
+                        vin=vin, checksum_applicability=applicability,
+                    )
+                    linked = collisions.link_vehicle_from_capture(
+                        self.auth(), collision_id=collision_id, claim_id=claim_id,
+                        vehicle_id=vehicle_id, request_id=str(uuid.uuid4()),
+                    )
+                    self.assertTrue(linked['vin_recorded'])
+                    self.assertEqual(linked['vin_validation_status'], status)
+                    self.assertEqual(linked['vin_checksum_status'], checksum)
+                    self.assertEqual(linked['vin_checksum_applicability'], applicability)
+                    self.assertEqual(linked['vin_applicability_source'], source)
+                    self.assertNotIn('vin', linked)
+                    self.assertNotIn('vin_hmac_sha256', linked)
 
-            registry = self.f.seed.execute(
-                'SELECT vin,vin_hmac_sha256,vin_validation_status,vin_checksum_status,'
-                'vin_validation_scope,vin_provenance,vin_checksum_applicability,vin_applicability_source '
-                'FROM faos.vehicles WHERE tenant_id=%s AND vehicle_id=%s',
-                (self.f.tenants[0], vehicle_id),
-            ).fetchone()
-            self.assertIsNone(registry[0], 'RAW_VIN_MUST_NOT_ENTER_CLR_REGISTRY')
-            self.assertIsNotNone(registry[1])
-            self.assertEqual(registry[2], 'ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED')
-            self.assertEqual(registry[3], 'PASS')
-            self.assertEqual(registry[4], 'format-and-check-digit-only')
-            self.assertEqual(registry[5], 'OPERATOR_CAPTURE_ENTRY')
-            self.assertEqual(registry[6], 'AUTO')
-            self.assertEqual(registry[7], 'AUTO_NA_WMI')
+                    registry = self.f.seed.execute(
+                        'SELECT vin,vin_hmac_sha256,vin_validation_status,vin_checksum_status,'
+                        'vin_validation_scope,vin_provenance,vin_checksum_applicability,vin_applicability_source '
+                        'FROM faos.vehicles WHERE tenant_id=%s AND vehicle_id=%s',
+                        (self.f.tenants[0], vehicle_id),
+                    ).fetchone()
+                    self.assertIsNone(registry[0], 'RAW_VIN_MUST_NOT_ENTER_CLR_REGISTRY')
+                    self.assertIsNotNone(registry[1])
+                    self.assertEqual(registry[2], status)
+                    self.assertEqual(registry[3], checksum)
+                    self.assertEqual(registry[4], scope)
+                    self.assertEqual(registry[5], 'OPERATOR_CAPTURE_ENTRY')
+                    self.assertEqual(registry[6], applicability)
+                    self.assertEqual(registry[7], source)
 
-            listed = collisions.list_vehicles(self.auth(), collision_id)
-            self.assertEqual(len(listed), 1)
-            self.assertTrue(listed[0]['vin_recorded'])
-            self.assertNotIn('vin', listed[0])
+                    listed = collisions.list_vehicles(self.auth(), collision_id)
+                    self.assertEqual(len(listed), 1)
+                    self.assertTrue(listed[0]['vin_recorded'])
+                    self.assertNotIn('vin', listed[0])
 
-            service.record_consent(
-                self.owner_auth(), case.capture_session_id, request_id=uuid.uuid4(),
-                accepted=False, scope='capture_review',
-            )
-            revoked = self.f.seed.execute(
-                'SELECT vin,vin_hmac_sha256,vin_validation_status,vin_checksum_status,'
-                'vin_validation_scope,vin_provenance,vin_checksum_applicability,vin_applicability_source '
-                'FROM faos.vehicles WHERE tenant_id=%s AND vehicle_id=%s',
-                (self.f.tenants[0], vehicle_id),
-            ).fetchone()
-            self.assertIsNone(revoked[0])
-            self.assertIsNone(revoked[1])
-            self.assertEqual(revoked[2], 'UNVERIFIED')
-            self.assertEqual(revoked[3], 'UNVERIFIED')
-            self.assertEqual(revoked[4], 'unverified')
-            self.assertEqual(revoked[5], 'UNVERIFIED')
-            self.assertEqual(revoked[6], 'UNVERIFIED')
-            self.assertEqual(revoked[7], 'UNVERIFIED')
-            listed_after = collisions.list_vehicles(self.auth(), collision_id)
-            self.assertFalse(listed_after[0]['vin_recorded'])
-            self.assertEqual(listed_after[0]['source_consent_status'], 'REVOKED')
+                    service.record_consent(
+                        self.owner_auth(), case.capture_session_id, request_id=uuid.uuid4(),
+                        accepted=False, scope='capture_review',
+                    )
+                    revoked = self.f.seed.execute(
+                        'SELECT vin,vin_hmac_sha256,vin_validation_status,vin_checksum_status,'
+                        'vin_validation_scope,vin_provenance,vin_checksum_applicability,vin_applicability_source '
+                        'FROM faos.vehicles WHERE tenant_id=%s AND vehicle_id=%s',
+                        (self.f.tenants[0], vehicle_id),
+                    ).fetchone()
+                    self.assertIsNone(revoked[0])
+                    self.assertIsNone(revoked[1])
+                    self.assertEqual(revoked[2], 'UNVERIFIED')
+                    self.assertEqual(revoked[3], 'UNVERIFIED')
+                    self.assertEqual(revoked[4], 'unverified')
+                    self.assertEqual(revoked[5], 'UNVERIFIED')
+                    self.assertEqual(revoked[6], 'UNVERIFIED')
+                    self.assertEqual(revoked[7], 'UNVERIFIED')
+                    listed_after = collisions.list_vehicles(self.auth(), collision_id)
+                    self.assertFalse(listed_after[0]['vin_recorded'])
+                    self.assertEqual(listed_after[0]['source_consent_status'], 'REVOKED')
 
     def test_persistent_claim_capture_completes_original_evidence_and_review_path(self):
         claim_id = str(uuid.uuid4())
