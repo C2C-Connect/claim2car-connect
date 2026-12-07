@@ -133,7 +133,7 @@ class CaptureEvidenceService:
             if index <= consent_index or kind != "VEHICLE_RECORDED":
                 continue
             legacy_shape = {"request_id", "vin_hmac_sha256", "disclosure_version", "recorded_by_role"}
-            current_shape = legacy_shape | {"vin", "vin_validation_status", "vin_checksum_status", "vin_validation_scope", "vin_provenance"}
+            current_shape = legacy_shape | {"vin", "vin_validation_status", "vin_checksum_status", "vin_validation_scope", "vin_provenance", "vin_checksum_applicability", "vin_applicability_source"}
             if (type(payload) is dict
                     and set(payload) in (legacy_shape, current_shape)
                     and payload["disclosure_version"] == DISCLOSURE_VERSION
@@ -142,11 +142,20 @@ class CaptureEvidenceService:
                     and re.fullmatch(r"[0-9a-f]{64}", payload["vin_hmac_sha256"])
                     and (set(payload) == legacy_shape or (
                         isinstance(payload.get("vin"), str)
-                        and re.fullmatch(r"[A-HJ-NPR-Z0-9]{17}", payload["vin"])
-                        and payload.get("vin_validation_status") == "ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED"
-                        and payload.get("vin_checksum_status") == "PASS"
-                        and payload.get("vin_validation_scope") == "format-and-check-digit-only"
+                        and re.fullmatch(r"[A-HJ-NPR-Z0-9]{5,17}", payload["vin"])
                         and payload.get("vin_provenance") == "OPERATOR_CAPTURE_ENTRY"
+                        and payload.get("vin_checksum_applicability") in ("AUTO", "PRE_1981")
+                        and (
+                            (payload.get("vin_validation_status") == "ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED"
+                             and payload.get("vin_checksum_status") == "PASS"
+                             and payload.get("vin_validation_scope") == "format-and-check-digit-only"
+                             and payload.get("vin_applicability_source") == "AUTO_NA_WMI")
+                            or
+                            (payload.get("vin_validation_status") == "FORMAT_VALIDATED_CHECKSUM_NOT_APPLICABLE"
+                             and payload.get("vin_checksum_status") == "NOT_APPLICABLE"
+                             and payload.get("vin_validation_scope") == "format-only-checksum-not-applicable"
+                             and payload.get("vin_applicability_source") in ("AUTO_NON_NA_WMI", "OPERATOR_PRE_1981"))
+                        )
                     ))):
                 return True
         return False
@@ -162,11 +171,20 @@ class CaptureEvidenceService:
             if kind != "VEHICLE_RECORDED" or type(payload) is not dict:
                 continue
             if (isinstance(payload.get("vin"), str)
-                    and re.fullmatch(r"[A-HJ-NPR-Z0-9]{17}", payload["vin"])
-                    and payload.get("vin_validation_status") == "ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED"
-                    and payload.get("vin_checksum_status") == "PASS"
-                    and payload.get("vin_validation_scope") == "format-and-check-digit-only"
+                    and re.fullmatch(r"[A-HJ-NPR-Z0-9]{5,17}", payload["vin"])
                     and payload.get("vin_provenance") == "OPERATOR_CAPTURE_ENTRY"
+                    and payload.get("vin_checksum_applicability") in ("AUTO", "PRE_1981")
+                    and (
+                        (payload.get("vin_validation_status") == "ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED"
+                         and payload.get("vin_checksum_status") == "PASS"
+                         and payload.get("vin_validation_scope") == "format-and-check-digit-only"
+                         and payload.get("vin_applicability_source") == "AUTO_NA_WMI")
+                        or
+                        (payload.get("vin_validation_status") == "FORMAT_VALIDATED_CHECKSUM_NOT_APPLICABLE"
+                         and payload.get("vin_checksum_status") == "NOT_APPLICABLE"
+                         and payload.get("vin_validation_scope") == "format-only-checksum-not-applicable"
+                         and payload.get("vin_applicability_source") in ("AUTO_NON_NA_WMI", "OPERATOR_PRE_1981"))
+                    )
                     and isinstance(payload.get("vin_hmac_sha256"), str)
                     and re.fullmatch(r"[0-9a-f]{64}", payload["vin_hmac_sha256"])):
                 return {
@@ -174,6 +192,8 @@ class CaptureEvidenceService:
                     "vin_validation_status": payload["vin_validation_status"],
                     "vin_checksum_status": payload["vin_checksum_status"],
                     "vin_validation_scope": payload["vin_validation_scope"],
+                    "vin_checksum_applicability": payload["vin_checksum_applicability"],
+                    "vin_applicability_source": payload["vin_applicability_source"],
                     "vin_provenance": payload["vin_provenance"],
                     "vin_hmac_sha256": payload["vin_hmac_sha256"],
                     "source_event_id": event_id,
@@ -807,7 +827,7 @@ class CaptureEvidenceService:
             ) from None
         return deleted, pending
 
-    def preview_vehicle_profile(self, authorization, *, vin, decoder):
+    def preview_vehicle_profile(self, authorization, *, vin, decoder, checksum_applicability="AUTO"):
         """Decode public manufacturer specifications before owner incident consent.
 
         This is a non-persisting lookup. The operator must be authenticated,
@@ -819,14 +839,19 @@ class CaptureEvidenceService:
 
         if not isinstance(vin, str) or not vin.isascii():
             raise ValueError("INVALID_VIN")
-        validity = validate_vin(vin)
+        validity = validate_vin(vin, checksum_applicability=checksum_applicability)
         if not validity.ok or validity.normalization_changed or validity.vin != vin:
             raise ValueError("VIN_VALIDATION_FAILED")
         with self.sessions._authorized(authorization) as (_conn, actor):
             if actor.actor_role not in ("operator", "supervisor"):
                 raise CaptureAuthorizationError("OPERATOR_IDENTITY_REQUIRED")
         try:
-            profile = decoder.decode(vin)
+            if len(vin) < 17:
+                raise VpicDecodeError("VIN_LENGTH_NOT_SUPPORTED_BY_VPIC")
+            profile = (
+                decoder.decode(vin, checksum_applicability=checksum_applicability)
+                if checksum_applicability == "PRE_1981" else decoder.decode(vin)
+            )
             result = profile.to_dict()
         except VpicDecodeError as error:
             result = {
@@ -839,14 +864,16 @@ class CaptureEvidenceService:
             }
         return {
             **result,
-            "vin_validation_status": "ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED",
-            "vin_checksum_status": "PASS",
-            "vin_validation_scope": "format-and-check-digit-only",
+            "vin_validation_status": validity.validation_status,
+            "vin_checksum_status": validity.checksum_status,
+            "vin_validation_scope": validity.scope,
+            "vin_checksum_applicability": checksum_applicability,
+            "vin_applicability_source": validity.applicability_source,
             "vin_provenance": "OPERATOR_CAPTURE_ENTRY",
             "persisted_to_incident": False,
         }
 
-    def decode_vehicle_profile(self, authorization, session_id, *, request_id, vin, decoder):
+    def decode_vehicle_profile(self, authorization, session_id, *, request_id, vin, decoder, checksum_applicability="AUTO"):
         """Persist public NHTSA manufacturer specifications against the consented incident VIN."""
         from app.vehicle_intelligence.vpic import VpicDecodeError
 
@@ -854,7 +881,7 @@ class CaptureEvidenceService:
         request_id = self._request_id(request_id)
         if not isinstance(vin, str) or not vin.isascii():
             raise ValueError("INVALID_VIN")
-        validity = validate_vin(vin)
+        validity = validate_vin(vin, checksum_applicability=checksum_applicability)
         if not validity.ok or validity.normalization_changed or validity.vin != vin:
             raise ValueError("VIN_VALIDATION_FAILED")
         vin_digest = hmac.new(self._vin_pepper, vin.upper().encode("ascii"), hashlib.sha256).hexdigest()
@@ -898,7 +925,12 @@ class CaptureEvidenceService:
                     }
 
         try:
-            profile = decoder.decode(vin)
+            if len(vin) < 17:
+                raise VpicDecodeError("VIN_LENGTH_NOT_SUPPORTED_BY_VPIC")
+            profile = (
+                decoder.decode(vin, checksum_applicability=checksum_applicability)
+                if checksum_applicability == "PRE_1981" else decoder.decode(vin)
+            )
             profile_data = profile.to_dict()
         except VpicDecodeError as error:
             profile_data = {
@@ -924,6 +956,8 @@ class CaptureEvidenceService:
                 "vin_validation_status": current_identity["vin_validation_status"],
                 "vin_checksum_status": current_identity["vin_checksum_status"],
                 "vin_validation_scope": current_identity["vin_validation_scope"],
+                "vin_checksum_applicability": current_identity["vin_checksum_applicability"],
+                "vin_applicability_source": current_identity["vin_applicability_source"],
                 "vin_provenance": current_identity["vin_provenance"],
                 "lookup_basis": "PUBLIC_MANUFACTURER_SPECIFICATIONS",
                 "provider": profile_data["provider"],
@@ -951,12 +985,12 @@ class CaptureEvidenceService:
             "replayed": False,
         }
 
-    def record_vehicle(self, authorization, session_id, *, request_id, vin):
+    def record_vehicle(self, authorization, session_id, *, request_id, vin, checksum_applicability="AUTO"):
         session_id = self._session_id(session_id)
         request_id = self._request_id(request_id)
         if not isinstance(vin, str) or not vin.isascii():
             raise ValueError("INVALID_VIN")
-        validity = validate_vin(vin)
+        validity = validate_vin(vin, checksum_applicability=checksum_applicability)
         if not validity.ok or validity.normalization_changed or validity.vin != vin:
             raise ValueError("VIN_VALIDATION_FAILED")
         vin_digest = hmac.new(self._vin_pepper, vin.upper().encode("ascii"), hashlib.sha256).hexdigest()
@@ -971,9 +1005,11 @@ class CaptureEvidenceService:
                 "request_id": request_id,
                 "vin": vin,
                 "vin_hmac_sha256": vin_digest,
-                "vin_validation_status": "ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED",
-                "vin_checksum_status": "PASS",
-                "vin_validation_scope": "format-and-check-digit-only",
+                "vin_validation_status": validity.validation_status,
+                "vin_checksum_status": validity.checksum_status,
+                "vin_validation_scope": validity.scope,
+                "vin_checksum_applicability": checksum_applicability,
+                "vin_applicability_source": validity.applicability_source,
                 "vin_provenance": "OPERATOR_CAPTURE_ENTRY",
                 "disclosure_version": DISCLOSURE_VERSION,
                 "recorded_by_role": actor.actor_role,
@@ -985,9 +1021,11 @@ class CaptureEvidenceService:
                     if kind == "VEHICLE_RECORDED" and old == payload:
                         return {
                             "session_id": session_id, "vin": vin,
-                            "vin_validation_status": "ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED",
-                            "vin_checksum_status": "PASS",
-                            "vin_validation_scope": "format-and-check-digit-only",
+                            "vin_validation_status": validity.validation_status,
+                            "vin_checksum_status": validity.checksum_status,
+                            "vin_validation_scope": validity.scope,
+                            "vin_checksum_applicability": checksum_applicability,
+                            "vin_applicability_source": validity.applicability_source,
                             "vin_provenance": "OPERATOR_CAPTURE_ENTRY",
                             "vin_hmac_sha256": vin_digest, "replayed": True,
                         }
@@ -998,9 +1036,11 @@ class CaptureEvidenceService:
                          kind="VEHICLE_RECORDED", reason="validated VIN and keyed vehicle reference recorded", payload=payload)
         return {
             "session_id": session_id, "vin": vin,
-            "vin_validation_status": "ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED",
-            "vin_checksum_status": "PASS",
-            "vin_validation_scope": "format-and-check-digit-only",
+            "vin_validation_status": validity.validation_status,
+            "vin_checksum_status": validity.checksum_status,
+            "vin_validation_scope": validity.scope,
+            "vin_checksum_applicability": checksum_applicability,
+            "vin_applicability_source": validity.applicability_source,
             "vin_provenance": "OPERATOR_CAPTURE_ENTRY",
             "vin_hmac_sha256": vin_digest, "replayed": False,
         }
