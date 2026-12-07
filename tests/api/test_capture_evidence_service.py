@@ -497,6 +497,17 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         self.service.record_vehicle(
             "operator-token", self.session_id, request_id=UUID(int=31), vin="1HGCM82633A004352",
         )
+        profile = SimpleNamespace(to_dict=lambda: {
+            "status": "DECODED", "enrichment_status": "DECODED_LIVE",
+            "provider": "NHTSA_VPIC", "provider_api": "DecodeVinValuesExtended",
+            "requested_at": "2026-12-07T00:00:00+00:00", "response_sha256": "a" * 64,
+            "decode_error_code": None, "attributes": {},
+            "physics_input_eligibility": "NOT_ESTABLISHED",
+        })
+        self.service.decode_vehicle_profile(
+            "operator-token", self.session_id, request_id=UUID(int=809),
+            vin="1HGCM82633A004352", decoder=SimpleNamespace(decode=lambda _vin: profile),
+        )
         for index, slot in enumerate(CANONICAL_SLOTS, start=1):
             original = ("synthetic-image:" + slot).encode("ascii")
             self.service.register_artifact(
@@ -526,6 +537,8 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         self.assertEqual(details["vehicle_identity"]["vin_validation_status"], "ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED")
         self.assertEqual(details["vehicle_identity"]["vin_provenance"], "OPERATOR_CAPTURE_ENTRY")
         self.assertNotIn("vin", details["vehicle_identity"])
+        self.assertNotIn("1HGCM82633A004352", repr(details))
+        self.assertNotIn("vin_hmac_sha256", details["vehicle_profile"])
         self.assertEqual(
             {item["slot"] for item in details["artifacts"]}, set(CANONICAL_SLOTS)
         )
