@@ -65,6 +65,15 @@ def test_valid_response_is_source_attributed_and_never_physics_ready():
     assert profile.response_sha256 == hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
+
+
+def test_non_na_wmi_vin_is_format_validated_without_na_checksum():
+    vin = "JH4KA7561PC008269"
+    row = provider_row(VIN=vin)
+    profile = parse_vpic_payload(vin, {"Count": 1, "Results": [row]})
+    assert profile.status == "DECODED"
+    assert profile.to_dict()["enrichment_status"] == "DECODED_LIVE"
+
 def test_missing_fields_are_unknown_not_filled_from_defaults():
     profile = parse_vpic_payload(VIN, payload(Make="", Model="", ModelYear=""))
     assert profile.status == "PARTIAL"
