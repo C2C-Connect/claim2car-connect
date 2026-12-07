@@ -462,7 +462,8 @@ function updateSpineSealButton(readiness=activeReadiness) {
   if (!button) return;
   const artifacts = Array.isArray(readiness?.registered_artifacts) ? readiness.registered_artifacts : [];
   const eligible = Boolean(activeSession) && artifacts.length === 1 && pendingEvidenceCount === 0
-    && navigator.onLine && !spineSealed && !readiness?.sealed;
+    && navigator.onLine && Boolean(readiness?.consent_active) && Boolean(readiness?.vehicle_reference_present)
+    && !spineSealed && !readiness?.sealed;
   button.disabled = !eligible;
   button.textContent = spineSealed ? "One original sealed" : artifacts.length === 1
     ? "Seal one verified original" : "Capture exactly one original to enable single-item seal";
@@ -740,6 +741,111 @@ async function refreshQueue() {
     }
   } catch (error) { $("review-queue").textContent = error.message; }
 }
+async function renderReviewSession(sessionId, root) {
+  const record = await api(`/api/v1/review-sessions/${encodeURIComponent(sessionId)}`);
+  root.replaceChildren();
+  const single = record.seal_type === "SINGLE_ARTIFACT";
+  const heading = document.createElement("h4");
+  heading.textContent = single ? "Single-artifact evidence · 12-v1 incomplete" : "Sealed evidence manifest";
+  const digest = document.createElement("p");
+  digest.className = "fine";
+  digest.textContent = single ? "Evidence digest · " + record.evidence_digest : "Manifest digest · " + record.manifest_digest;
+  const provenance = document.createElement("p");
+  provenance.className = "fine";
+  provenance.textContent = single
+    ? "Consent event " + record.consent_event_id + " · " + record.disclosure_version
+      + " · protocol " + record.capture_protocol_version + " · consented " + record.consent_recorded_at
+      + " · sealed " + record.sealed_at
+    : "Capture protocol · " + (record.capture_protocol_version || record.shot_list_version || "unknown");
+  root.append(heading,digest,provenance);
+
+  for (const artifact of record.artifacts || []) {
+    const row = document.createElement("article");
+    row.className = "review-artifact";
+    const title = document.createElement("strong");
+    title.textContent = artifact.slot;
+    const meta = document.createElement("p");
+    meta.className = "fine";
+    meta.textContent = artifact.byte_length.toLocaleString() + " bytes · expected SHA-256 " + artifact.sha256;
+    const status = document.createElement("p");
+    status.className = "fine";
+    row.append(title,meta,status);
+    try {
+      const response = await fetch(`/api/v1/review-sessions/${encodeURIComponent(sessionId)}/artifacts/${encodeURIComponent(artifact.artifact_id)}`, {
+        headers:authHeaders(),cache:"no-store",
+      });
+      if (!response.ok) throw new Error("ARTIFACT_RETRIEVAL_FAILED_" + response.status);
+      const bytes = await response.arrayBuffer();
+      if (!crypto.subtle?.digest) throw new Error("BROWSER_SHA256_UNAVAILABLE");
+      const digestBytes = await crypto.subtle.digest("SHA-256",bytes);
+      const actualHash = Array.from(new Uint8Array(digestBytes),value=>value.toString(16).padStart(2,"0")).join("");
+      if (actualHash !== artifact.sha256) throw new Error("RETRIEVED_ORIGINAL_SHA256_MISMATCH");
+      status.textContent = "Original retrieved · independent browser SHA-256 match";
+      const blob = new Blob([bytes],{type:artifact.mime_type || "application/octet-stream"});
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url; link.download = "claim2car-" + artifact.slot; link.textContent = "Open / download original";
+      row.append(link);
+      if ((artifact.mime_type || "").startsWith("image/")) {
+        const image = document.createElement("img");
+        image.src = url; image.alt = "Retrieved original evidence " + artifact.slot; image.loading = "lazy";
+        row.append(image);
+      }
+    } catch (error) {
+      status.textContent = error.message;
+      status.classList.add("error");
+    }
+    root.append(row);
+  }
+
+  if (record.review) {
+    const summary = document.createElement("p");
+    summary.className = "message";
+    summary.textContent = "Decision recorded · " + record.review.disposition + " · reviewer "
+      + record.review.actor_id + " · " + record.review.reviewed_at + " · event " + record.review.event_id;
+    root.append(summary);
+    if (record.review.reason) {
+      const reason = document.createElement("p"); reason.className = "fine";
+      reason.textContent = "Reviewer rationale · " + record.review.reason; root.append(reason);
+    }
+    return;
+  }
+
+  const decision = document.createElement("section");
+  decision.className = "review-decision";
+  const disposition = document.createElement("select");
+  for (const [value,label] of [["NOTE_ONLY","Note only"],["HUMAN_QC_REQUIRED","Human QC required"]]) {
+    const option = document.createElement("option"); option.value = value; option.textContent = label; disposition.append(option);
+  }
+  const reason = document.createElement("textarea"); reason.placeholder = "Required review rationale"; reason.maxLength = 1000;
+  const submit = document.createElement("button"); submit.className = "primary"; submit.textContent = "Record attributable review decision";
+  const outcome = document.createElement("p"); outcome.className = "fine";
+  submit.addEventListener("click",async()=>{
+    if (!reason.value.trim()) { outcome.textContent = "A review rationale is required."; return; }
+    submit.disabled = true;
+    try {
+      const result = await api(`/api/v1/capture-sessions/${encodeURIComponent(sessionId)}/review`,{
+        method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({request_id:uuid(),disposition:disposition.value,reason:reason.value.trim()}),
+      });
+      outcome.textContent = "Decision event recorded · " + (result.evidence_digest || result.manifest_digest || "server acknowledged");
+      await renderReviewSession(sessionId,root);
+    } catch(error) { outcome.textContent = error.message; submit.disabled = false; }
+  });
+  decision.append(disposition,reason,submit,outcome);
+  root.append(decision);
+}
+async function openReviewSession(event) {
+  event.preventDefault();
+  const sessionId = $("review-session-id").value.trim();
+  const root = $("review-session-result");
+  root.replaceChildren();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sessionId)) {
+    root.textContent = "Enter a valid capture session UUID."; return;
+  }
+  try { await renderReviewSession(sessionId,root); }
+  catch(error) { root.textContent = error.message; }
+}
 $("connect").addEventListener("click",connect);
 $("disconnect").addEventListener("click",disconnect);
 $("new-case").addEventListener("click",createCase);
@@ -767,5 +873,6 @@ $("owner-session-id").addEventListener("input",()=>{
 $("sync-pending-evidence").addEventListener("click",()=>{ void retryPendingEvidence(); });
 window.addEventListener("online",()=>{ if(activeSession && token) void retryPendingEvidence(); });
 $("refresh-queue").addEventListener("click",refreshQueue);
+$("review-session-lookup-form").addEventListener("submit",openReviewSession);
 $("access-token").addEventListener("keydown",e=>{if(e.key==="Enter")connect();});
 buildSlots();
