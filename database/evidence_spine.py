@@ -65,12 +65,17 @@ class EvidenceSpineService:
 
     def has_spine_only(self, authorization, session_id):
         session_id = self.evidence._session_id(session_id)
-        with self.evidence.sessions._authorized(authorization) as (conn, actor):
-            _session, history = self.evidence._history(
-                conn, actor, session_id, creator_required=False,
-            )
-            full_manifest = any(kind == "MANIFEST_SEALED" for kind, *_ in history)
-            return not full_manifest and self._seal_event(history) is not None
+        try:
+            with self.evidence.sessions._authorized(authorization) as (conn, actor):
+                _session, history = self.evidence._history(
+                    conn, actor, session_id, creator_required=False,
+                )
+                full_manifest = any(kind == "MANIFEST_SEALED" for kind, *_ in history)
+                return not full_manifest and self._seal_event(history) is not None
+        except CaptureSessionNotFound:
+            # Let the canonical capture service return its normal not-found
+            # response. In particular, do not turn cross-tenant probes into 500s.
+            return False
 
     def get_status(self, authorization, session_id):
         session_id = self.evidence._session_id(session_id)
