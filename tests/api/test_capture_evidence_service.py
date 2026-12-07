@@ -522,8 +522,10 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         self.assertEqual(details["session_id"], self.session_id)
         self.assertEqual(details["manifest_digest"], sealed["manifest_digest"])
         self.assertEqual(len(details["artifacts"]), len(CANONICAL_SLOTS))
-        self.assertEqual(details["vehicle_identity"]["vin"], "1HGCM82633A004352")
+        self.assertTrue(details["vehicle_identity"]["vin_recorded"])
+        self.assertEqual(details["vehicle_identity"]["vin_validation_status"], "ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED")
         self.assertEqual(details["vehicle_identity"]["vin_provenance"], "OPERATOR_CAPTURE_ENTRY")
+        self.assertNotIn("vin", details["vehicle_identity"])
         self.assertEqual(
             {item["slot"] for item in details["artifacts"]}, set(CANONICAL_SLOTS)
         )
