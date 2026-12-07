@@ -863,10 +863,6 @@ class CaptureEvidenceService:
             raise ValueError("INVALID_VIN")
         if operator_body_class is not None and operator_body_class not in OPERATOR_BODY_CLASSES:
             raise ValueError("INVALID_OPERATOR_BODY_CLASS")
-        if operator_body_class is not None and operator_body_class not in OPERATOR_BODY_CLASSES:
-            raise ValueError("INVALID_OPERATOR_BODY_CLASS")
-        if operator_body_class is not None and operator_body_class not in OPERATOR_BODY_CLASSES:
-            raise ValueError("INVALID_OPERATOR_BODY_CLASS")
         validity = validate_vin(vin, checksum_applicability=checksum_applicability)
         if not validity.ok or validity.normalization_changed or validity.vin != vin:
             raise ValueError("VIN_VALIDATION_FAILED")
@@ -896,7 +892,7 @@ class CaptureEvidenceService:
                 "status": "OPERATOR_SELECTED",
                 "retrieved_at": datetime.now(timezone.utc).isoformat(),
             }
-            if result.get("enrichment_status") == "UNAVAILABLE":
+            if not (result.get("attributes") or {}).get("body_class", {}).get("value"):
                 result.setdefault("attributes", {})["body_class"] = {
                     "value": operator_body_class, "status": "OPERATOR_SELECTED",
                     "source": "OPERATOR_SELECTED", "source_field": None,
@@ -904,7 +900,8 @@ class CaptureEvidenceService:
                     "retrieved_at": result.get("requested_at"),
                     "unit": None,
                 }
-                result["enrichment_status"] = "OPERATOR_SELECTED"
+                if result.get("enrichment_status") == "UNAVAILABLE":
+                    result["enrichment_status"] = "OPERATOR_SELECTED"
         return {
             **result,
             "vin_validation_status": validity.validation_status,
@@ -937,6 +934,10 @@ class CaptureEvidenceService:
             identity = self._vehicle_identity(history, consent)
             if identity is None or identity["vin"] != vin or identity["vin_hmac_sha256"] != vin_digest:
                 raise CaptureSessionConflict("ACTIVE_CAPTURE_VEHICLE_IDENTITY_REQUIRED")
+            if identity["vin_checksum_applicability"] != checksum_applicability:
+                raise CaptureSessionConflict("VIN_CHECKSUM_APPLICABILITY_MISMATCH")
+            if identity.get("operator_body_class") != operator_body_class:
+                raise CaptureSessionConflict("OPERATOR_BODY_CLASS_MISMATCH")
             return identity
 
         with self.sessions._authorized(authorization) as (conn, actor):
@@ -992,7 +993,7 @@ class CaptureEvidenceService:
                 "status": "OPERATOR_SELECTED",
                 "retrieved_at": profile_data.get("requested_at"),
             }
-            if profile_data.get("enrichment_status") == "UNAVAILABLE":
+            if not (profile_data.get("attributes") or {}).get("body_class", {}).get("value"):
                 profile_data.setdefault("attributes", {})["body_class"] = {
                     "value": operator_body_class, "status": "OPERATOR_SELECTED",
                     "source": "OPERATOR_SELECTED", "source_field": None,
@@ -1000,7 +1001,8 @@ class CaptureEvidenceService:
                     "retrieved_at": profile_data.get("requested_at"),
                     "unit": None,
                 }
-                profile_data["enrichment_status"] = "OPERATOR_SELECTED"
+                if profile_data.get("enrichment_status") == "UNAVAILABLE":
+                    profile_data["enrichment_status"] = "OPERATOR_SELECTED"
         with self.sessions._authorized(authorization) as (conn, actor):
             if actor.actor_role not in ("operator", "supervisor"):
                 raise CaptureAuthorizationError("OPERATOR_IDENTITY_REQUIRED")
@@ -1053,6 +1055,8 @@ class CaptureEvidenceService:
         request_id = self._request_id(request_id)
         if not isinstance(vin, str) or not vin.isascii():
             raise ValueError("INVALID_VIN")
+        if operator_body_class is not None and operator_body_class not in OPERATOR_BODY_CLASSES:
+            raise ValueError("INVALID_OPERATOR_BODY_CLASS")
         validity = validate_vin(vin, checksum_applicability=checksum_applicability)
         if not validity.ok or validity.normalization_changed or validity.vin != vin:
             raise ValueError("VIN_VALIDATION_FAILED")
