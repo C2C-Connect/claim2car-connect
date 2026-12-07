@@ -272,7 +272,7 @@ class CollisionLifecycleStore:
                 "v.vin_source,v.vin_validation_status,"
                 "l.source_session_id,l.source_event_id,COALESCE(src.source_status,'REVOKED'),"
                 "profile.decode_status,profile.provider,profile.requested_at,profile.attributes_json,"
-                "v.vin_hmac_sha256 IS NOT NULL,v.vin_checksum_status,"
+                "profile.operator_selected_body_class,v.vin_hmac_sha256 IS NOT NULL,v.vin_checksum_status,"
                 "v.vin_validation_scope,v.vin_provenance,"
                 "v.vin_checksum_applicability,v.vin_applicability_source "
                 "FROM faos.collision_vehicle_links l "
@@ -307,10 +307,10 @@ class CollisionLifecycleStore:
                 "vehicle_profile_status": row[10] or "NOT_DECODED",
                 "vehicle_profile_provider": row[11],
                 "vehicle_profile_decoded_at": row[12].isoformat() if row[12] else None,
-                "vehicle_profile": row[13], "vin_recorded": bool(row[14]),
-                "vin_checksum_status": row[15], "vin_validation_scope": row[16],
-                "vin_provenance": row[17],
-                "vin_checksum_applicability": row[18], "vin_applicability_source": row[19],
+                "vehicle_profile": row[13], "vehicle_profile_operator_selection": row[14],
+                "vin_recorded": bool(row[15]), "vin_checksum_status": row[16],
+                "vin_validation_scope": row[17], "vin_provenance": row[18],
+                "vin_checksum_applicability": row[19], "vin_applicability_source": row[20],
                 "created": False,
             } for row in rows]
 
