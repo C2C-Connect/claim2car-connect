@@ -578,6 +578,47 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         self.assertIn("CONSENT_ARTIFACT_DELETION_ATTEMPT_RECORDED", deletion_events)
         self.assertIn("CONSENT_ARTIFACT_DELETION_RETRY_SCHEDULED", deletion_events)
 
+    def test_persistent_claim_case_rejects_server_bound_unconfirmed_consent(self):
+        disclosure, disclosure_sha256 = load_disclosure_contract()
+        request_id = str(UUID(int=903))
+        consent_payload = {
+            "request_id": request_id,
+            "accepted": True,
+            "owner_actor_id": self.owner.actor_id,
+            "disclosure_version": disclosure["disclosure_version"],
+            "scope": "capture_review",
+            "capture_protocol_version": DEFAULT_CAPTURE_PROTOCOL,
+            "disclosure_sha256": disclosure_sha256,
+            "disclosure_acknowledgement": "SERVER_BOUND_UNCONFIRMED",
+        }
+        history = [(
+            "CONSENT_RECORDED", self.owner.actor_id, consent_payload,
+            "consent:" + request_id,
+        )]
+        session = CaptureSession(
+            self.session_id, str(self.tenant), self.operator.actor_id,
+            "2026-11-08T00:00:00+00:00", True, "persistent-claim-case",
+            str(UUID(int=78)), None, DEFAULT_CAPTURE_PROTOCOL,
+        )
+        with patch.object(self.service, "_history", return_value=(session, history)):
+            readiness = self.service.evidence_readiness("operator-token", self.session_id)
+            self.assertFalse(readiness["consent_active"])
+            self.assertFalse(readiness["consent_binding_valid"])
+            self.assertFalse(readiness["capture_allowed"])
+            with self.assertRaisesRegex(CaptureSessionConflict, "CAPTURE_DISCLOSURE_ACKNOWLEDGEMENT_REQUIRED"):
+                self.service.record_vehicle(
+                    "operator-token", self.session_id, request_id=UUID(int=904),
+                    vin="1HGCM82633A004352",
+                )
+            original = b"synthetic-original"
+            with self.assertRaisesRegex(CaptureSessionConflict, "CAPTURE_DISCLOSURE_ACKNOWLEDGEMENT_REQUIRED"):
+                self.service.register_artifact(
+                    "operator-token", self.session_id, request_id=UUID(int=905),
+                    artifact_id=UUID(int=906), slot="front",
+                    payload_base64=base64.b64encode(original).decode("ascii"),
+                    sha256_hex=hashlib.sha256(original).hexdigest(),
+                )
+
     def test_full_manifest_seal_rejects_consent_bound_to_another_protocol(self):
         disclosure, disclosure_sha256 = load_disclosure_contract()
         request_id = str(UUID(int=901))
