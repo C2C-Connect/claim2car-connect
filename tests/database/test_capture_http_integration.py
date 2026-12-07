@@ -193,7 +193,7 @@ class CaptureHttpIntegration(unittest.TestCase):
                     self.assertEqual(collision_vehicle.json()["vin_checksum_applicability"], "AUTO")
                     self.assertEqual(collision_vehicle.json()["vin_applicability_source"], "AUTO_NA_WMI")
 
-                                        provider_row = {
+                    provider_row = {
                         "VIN": "1HGCM82633A004352", "ErrorCode": "0", "SuggestedVIN": "",
                         "Make": "HONDA", "Model": "Accord", "ModelYear": "2003",
                         "Trim": "EX", "BodyClass": "Sedan", "VehicleType": "PASSENGER CAR",
