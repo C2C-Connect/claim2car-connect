@@ -1233,7 +1233,14 @@ class CaptureEvidenceService:
             if last_capture_event is None or last_capture_event[0] != "QUALITY_RECORDED":
                 raise CaptureSessionConflict("QUALITY_REVIEW_REQUIRED_BEFORE_SEAL")
             manifest = self._verified_manifest(actor, session_id, history, _session.capture_protocol_version)
-            vehicle_identity = self._vehicle_identity(history, self._consent_state(history))
+            source_vehicle_identity = self._vehicle_identity(history, self._consent_state(history))
+            vehicle_identity = None if source_vehicle_identity is None else {
+                "vin_recorded": isinstance(source_vehicle_identity.get("vin"), str),
+                "vin_validation_status": source_vehicle_identity.get("vin_validation_status"),
+                "vin_checksum_status": source_vehicle_identity.get("vin_checksum_status"),
+                "vin_validation_scope": source_vehicle_identity.get("vin_validation_scope"),
+                "vin_provenance": source_vehicle_identity.get("vin_provenance"),
+            }
             vehicle_profile_event = next((
                 item for item in reversed(history)
                 if item[0] == "VEHICLE_PROFILE_DECODED" and type(item[2]) is dict
