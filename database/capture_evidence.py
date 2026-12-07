@@ -1428,9 +1428,11 @@ class CaptureEvidenceService:
             consent = self._consent_state(history)
             if consent is None:
                 raise CaptureSessionConflict("ACTIVE_OWNER_CONSENT_REQUIRED")
-            if (_session.scope == "persistent-claim-case"
-                    and consent[1].get("disclosure_acknowledgement") != "CLIENT_ACKNOWLEDGED"):
-                raise CaptureSessionConflict("CAPTURE_DISCLOSURE_ACKNOWLEDGEMENT_REQUIRED")
+            if _session.scope == "persistent-claim-case":
+                if consent[1].get("capture_protocol_version") != _session.capture_protocol_version:
+                    raise CaptureSessionConflict("CONSENT_CAPTURE_PROTOCOL_BINDING_REQUIRED")
+                if consent[1].get("disclosure_acknowledgement") != "CLIENT_ACKNOWLEDGED":
+                    raise CaptureSessionConflict("CAPTURE_DISCLOSURE_ACKNOWLEDGEMENT_REQUIRED")
             for kind, seal_actor, old, old_id in history:
                 if old_id == event_id:
                     if kind == "MANIFEST_SEALED" and type(old) is dict:
