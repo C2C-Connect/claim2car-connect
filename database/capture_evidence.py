@@ -1043,6 +1043,7 @@ class CaptureEvidenceService:
             consent = self._consent_state(history)
             if consent is None:
                 raise CaptureAuthorizationError("ACTIVE_CAPTURE_OWNER_CONSENT_REQUIRED")
+            self._require_claim_case_consent_binding(_session, consent)
             identity = self._vehicle_identity(history, consent)
             if identity is None or identity["vin"] != vin or identity["vin_hmac_sha256"] != vin_digest:
                 raise CaptureSessionConflict("ACTIVE_CAPTURE_VEHICLE_IDENTITY_REQUIRED")
