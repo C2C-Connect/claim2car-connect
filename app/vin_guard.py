@@ -85,6 +85,8 @@ def validate_vin(input_value, *, checksum_applicability="AUTO"):
         return _not_applicable(raw, vin, "OPERATOR_PRE_1981")
     if len(vin) != 17:
         return _fail("INVALID_LENGTH", raw, vin)
+    if vin[0] == "0":
+        return _fail("INVALID_WMI_REGION", raw, vin)
     if vin[0] not in NA_WMI_PREFIXES:
         return _not_applicable(raw, vin, "AUTO_NON_NA_WMI")
     total = sum(
