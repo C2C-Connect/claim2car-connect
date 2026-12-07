@@ -19,7 +19,7 @@ from database.financial_ledger import PersistentFinancialLedger
 from database.journal import tenant_transaction
 from backend.app.anchor.ledger import PartnerAcceptanceRecord
 from app.artifact_storage import ArtifactKey, ArtifactNotFound, OriginalByteStore
-from database.capture_evidence import CaptureEvidenceService
+from database.capture_evidence import CaptureEvidenceService, load_disclosure_contract
 from app.evidence_manifest import CANONICAL_SLOTS, LEGACY_CANONICAL_SLOTS
 from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL, HISTORICAL_16_V1_CAPTURE_PROTOCOL, FAOS_CAPTURE_PROTOCOL, LEGACY_CAPTURE_PROTOCOL, resolve_capture_protocol
 
@@ -210,8 +210,12 @@ class CaptureSessionIntegration(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             byte_store = OriginalByteStore(root)
             service = CaptureEvidenceService(self.store, byte_store, 'P'*43)
+            disclosure, disclosure_sha256 = load_disclosure_contract()
             service.record_consent(self.owner_auth(), case.capture_session_id,
-                request_id=uuid.uuid4(), accepted=True, scope='capture_review')
+                request_id=uuid.uuid4(), accepted=True, scope='capture_review',
+                capture_protocol_version=LEGACY_CAPTURE_PROTOCOL,
+                disclosure_version=disclosure['disclosure_version'],
+                disclosure_sha256=disclosure_sha256)
             service.record_vehicle(self.auth(), case.capture_session_id,
                 request_id=uuid.uuid4(), vin='1HGCM82633A004352')
             originals = {}
