@@ -463,7 +463,7 @@ function updateSpineSealButton(readiness=activeReadiness) {
   const artifacts = Array.isArray(readiness?.registered_artifacts) ? readiness.registered_artifacts : [];
   const eligible = Boolean(activeSession) && artifacts.length === 1 && pendingEvidenceCount === 0
     && navigator.onLine && Boolean(readiness?.consent_active) && Boolean(readiness?.vehicle_reference_present)
-    && !spineSealed && !readiness?.sealed;
+    && readiness?.capture_allowed !== false && !spineSealed && !readiness?.sealed;
   button.disabled = !eligible;
   button.textContent = spineSealed ? "One original sealed" : artifacts.length === 1
     ? "Seal one verified original" : "Capture exactly one original to enable single-item seal";
