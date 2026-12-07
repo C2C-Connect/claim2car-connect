@@ -175,16 +175,28 @@ def main():
     manifest_digest = sealed["manifest_digest"]
 
     details = json_request(base, "GET", f"/v1/review-sessions/{session_id}", reviewer, expected=200)
-    if details.get("manifest_digest") != manifest_digest or len(details.get("artifacts", [])) != len(SLOTS):
-        raise RuntimeError("Reviewer manifest or artifact count does not match sealed 16-slot capture.")
+    if (details.get("manifest_digest") != manifest_digest
+            or details.get("capture_protocol_version") != "claims2car-12-v1"
+            or len(details.get("artifacts", [])) != 12
+            or {item.get("slot") for item in details.get("artifacts", [])} != set(SLOTS)):
+        raise RuntimeError("Reviewer manifest does not contain the exact frozen 12-v1 slot set.")
     for artifact_id, (_slot, expected_bytes, expected_digest) in originals.items():
         raw, _ = request(base, "GET", f"/v1/review-sessions/{session_id}/artifacts/{artifact_id}", reviewer)
         if raw != expected_bytes or hashlib.sha256(raw).hexdigest() != expected_digest:
             raise RuntimeError("Reviewer original-byte retrieval or SHA-256 mismatch.")
 
-    json_request(base, "POST", f"/v1/capture-sessions/{session_id}/review", reviewer,
-                 {"request_id": rid(), "disposition": "NOTE_ONLY",
-                  "reason": "Synthetic staging acceptance only; not a real claim review."}, 200)
+    decision = json_request(
+        base, "POST", f"/v1/capture-sessions/{session_id}/review", reviewer,
+        {"request_id": rid(), "disposition": "NOTE_ONLY",
+         "reason": "Synthetic staging acceptance only; not a real claim review."}, 200,
+    )
+    reviewed = json_request(base, "GET", f"/v1/review-sessions/{session_id}", reviewer, expected=200)
+    review = reviewed.get("review") or {}
+    if (review.get("disposition") != "NOTE_ONLY" or not review.get("event_id")
+            or not review.get("actor_id") or not review.get("reviewed_at")):
+        raise RuntimeError("Reviewer decision is missing attributable actor, event ID, or server timestamp.")
+    if review.get("event_id") != decision.get("event_id") and decision.get("event_id"):
+        raise RuntimeError("Reviewer decision event ID differs between write and read paths.")
 
     if not args.skip_container_restart:
         restarted = subprocess.run(["podman", "restart", "claim2car-app"], capture_output=True, text=True, timeout=120)
@@ -194,6 +206,12 @@ def main():
         details_after = json_request(base, "GET", f"/v1/review-sessions/{session_id}", reviewer, expected=200)
         if details_after.get("manifest_digest") != manifest_digest:
             raise RuntimeError("Manifest digest changed or did not survive runtime restart.")
+        review_after = details_after.get("review") or {}
+        if (review_after.get("event_id") != review.get("event_id")
+                or review_after.get("actor_id") != review.get("actor_id")
+                or review_after.get("reviewed_at") != review.get("reviewed_at")
+                or review_after.get("disposition") != "NOTE_ONLY"):
+            raise RuntimeError("Attributable reviewer decision did not survive application restart.")
         for artifact_id, (_slot, expected_bytes, expected_digest) in originals.items():
             raw, _ = request(base, "GET", f"/v1/review-sessions/{session_id}/artifacts/{artifact_id}", reviewer)
             if raw != expected_bytes or hashlib.sha256(raw).hexdigest() != expected_digest:
@@ -223,8 +241,14 @@ def main():
         "synthetic_only": True,
         "capture_protocol": "claims2car-12-v1",
         "slots_uploaded": len(SLOTS),
+        "slot_hashes": {slot: digest for _artifact_id, (slot, _raw, digest) in originals.items()},
         "manifest_sha256": manifest_digest,
+        "reviewer_decision": {
+            "event_id": review["event_id"], "actor_id": review["actor_id"],
+            "disposition": review["disposition"], "reviewed_at": review["reviewed_at"],
+        },
         "restart_verified": not args.skip_container_restart,
+        "reviewer_decision_restart_verified": not args.skip_container_restart,
         "reviewer_retrieval_verified": True,
         "tamper_rejection_verified": True,
         "consent_withdrawal_deletion_verified": True,
