@@ -1463,7 +1463,10 @@ class CaptureEvidenceService:
                         item for item in reversed(history)
                         if item[0] == "VEHICLE_PROFILE_DECODED" and type(item[2]) is dict
                     ), None)
-                    expected_profile = expected_profile_event[2] if expected_profile_event else None
+                    expected_profile = (
+                        {key: value for key, value in expected_profile_event[2].items() if key != "vin_hmac_sha256"}
+                        if expected_profile_event else None
+                    )
                     if (seal_payload.get("vehicle_identity") != expected_identity
                             or seal_payload.get("vehicle_profile") != expected_profile):
                         raise CaptureSessionConflict("SEALED_VEHICLE_PROVENANCE_MISMATCH")
