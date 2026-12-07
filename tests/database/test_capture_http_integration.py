@@ -130,10 +130,18 @@ class CaptureHttpIntegration(unittest.TestCase):
                     self.assertFalse(preview.json()["persisted_to_incident"])
                     self.assertEqual(len(preview_calls), 1)
 
+                    disclosure_response = client.get("/v1/capture-disclosure", headers=operator_headers)
+                    self.assertEqual(disclosure_response.status_code, 200, disclosure_response.text)
+                    disclosure = disclosure_response.json()
                     consent = client.post(
                         f"/v1/capture-sessions/{session_id}/consent",
                         headers=owner_headers,
-                        json={"request_id": str(uuid.uuid4()), "accepted": True, "scope": "capture_review"},
+                        json={
+                            "request_id": str(uuid.uuid4()), "accepted": True, "scope": "capture_review",
+                            "capture_protocol_version": created.json()["capture_protocol_version"],
+                            "disclosure_version": disclosure["disclosure_version"],
+                            "disclosure_sha256": disclosure["sha256"],
+                        },
                     )
                     self.assertEqual(consent.status_code, 200, consent.text)
 
