@@ -1,4 +1,4 @@
-"""Unit tests for 14-gate acceptance, 39 migrations, and versioned manifest-root binding."""
+"""Unit tests for 14-gate acceptance, 40 migrations, and versioned manifest-root binding."""
 import unittest
 
 from verify_gates import (
@@ -76,6 +76,7 @@ class ExecutableGateVerifierTests(unittest.TestCase):
             '0037_damage_assessment_reports_and_derived_deletion.sql',
             '0038_derived_report_event_kind_compatibility.sql',
             '0039_public_vpic_and_vin_retention.sql',
+            '0040_single_artifact_evidence_spine.sql',
         ]
         selectors = (
             'test_candidate_manifest.CandidateManifestTests.test_added_migration_detected',
@@ -125,7 +126,7 @@ class ExecutableGateVerifierTests(unittest.TestCase):
             "tested_checkout_commit": "checkout",
             "migration_inventory": [
                 (f"{number:04d}_migration.sql", "0" * 64)
-                for number in range(1, 40)
+                for number in range(1, 41)
             ],
         }
         context = {
