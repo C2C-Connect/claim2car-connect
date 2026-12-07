@@ -578,6 +578,34 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         self.assertIn("CONSENT_ARTIFACT_DELETION_ATTEMPT_RECORDED", deletion_events)
         self.assertIn("CONSENT_ARTIFACT_DELETION_RETRY_SCHEDULED", deletion_events)
 
+    def test_full_manifest_seal_rejects_consent_bound_to_another_protocol(self):
+        disclosure, disclosure_sha256 = load_disclosure_contract()
+        request_id = str(UUID(int=901))
+        consent_payload = {
+            "request_id": request_id,
+            "accepted": True,
+            "owner_actor_id": self.owner.actor_id,
+            "disclosure_version": disclosure["disclosure_version"],
+            "scope": "capture_review",
+            "capture_protocol_version": "claims2car-16-v1",
+            "disclosure_sha256": disclosure_sha256,
+            "disclosure_acknowledgement": "CLIENT_ACKNOWLEDGED",
+        }
+        history = [(
+            "CONSENT_RECORDED", self.owner.actor_id, consent_payload,
+            "consent:" + request_id,
+        )]
+        session = CaptureSession(
+            self.session_id, str(self.tenant), self.operator.actor_id,
+            "2026-11-08T00:00:00+00:00", True, "persistent-claim-case",
+            str(UUID(int=77)), None, DEFAULT_CAPTURE_PROTOCOL,
+        )
+        with patch.object(self.service, "_history", return_value=(session, history)):
+            with self.assertRaisesRegex(CaptureSessionConflict, "CONSENT_CAPTURE_PROTOCOL_BINDING_REQUIRED"):
+                self.service.seal_capture(
+                    "operator-token", self.session_id, request_id=UUID(int=902),
+                )
+
     def test_quality_is_advisory_then_integrity_seal_and_human_review(self):
         self.service.record_consent(
             "owner-token", self.session_id, request_id=UUID(int=30),
