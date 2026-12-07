@@ -19,7 +19,7 @@
       <div class="eyebrow">OWNER TEST PROTOTYPE · VEHICLE INTELLIGENCE</div>
       <h1>Know the vehicle.<br><span>Document what happened.</span></h1>
       <p class="hero-copy">Scan or enter a VIN, retrieve manufacturer-reported vehicle details, document visible condition, and generate a reviewable Claim2Car report.</p>
-      <div class="prototype-notice"><strong>Prototype boundary:</strong> VIN decoding uses the public NHTSA vPIC service after your explicit consent. Damage observations in this build are recorded by you; automated damage recognition and repair-cost prediction are not yet enabled. A connected session uploads original evidence bytes to the authenticated Claim2Car evidence service only after owner consent. Without a connected session, this lab cannot proceed with vehicle decoding or evidence capture.</div>
+      <div class="prototype-notice"><strong>Prototype boundary — not the canonical M1 field workflow:</strong> VIN validation and public NHTSA vPIC manufacturer-specification lookup occur after operator VIN entry and do not require owner capture consent. Owner consent is still required before the VIN/profile is persisted to the incident and before evidence capture. Damage observations in this build are recorded by you; automated damage recognition and repair-cost prediction are not enabled. This connected prototype cannot complete offline capture or sync recovery. Returned vPIC attributes are manufacturer-reported, not physical measurements or proof of identity.</div>
     </section>
 
     <section class="panel lab-panel" id="backend-panel">
@@ -32,7 +32,7 @@
       <div id="owner-consent-panel" hidden>
         <label for="owner-capture-token">Owner consent token</label>
         <input id="owner-capture-token" type="password" autocomplete="off" placeholder="Owner token issued for this case">
-        <label class="check-row lab-consent"><input id="owner-capture-consent" type="checkbox"><span>I authorize this capture session to record vehicle photographs and related condition evidence for review. This consent is distinct from optional VIN decoding consent.</span></label>
+        <label class="check-row lab-consent"><input id="owner-capture-consent" type="checkbox"><span>I authorize this capture session to persist the incident VIN/profile and record vehicle photographs and related condition evidence for review. Public vPIC preview is a separate manufacturer-specification lookup and does not require this capture consent.</span></label>
         <button id="record-capture-consent" class="button secondary" type="button">Record owner capture consent</button>
       </div>
       <div class="capture-control-row">
