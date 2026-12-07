@@ -9,8 +9,10 @@ import json
 import os
 import re
 import subprocess
+import struct
 import sys
 import time
+import zlib
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -55,6 +57,22 @@ atexit.register(cleanup_synthetic_consent)
 
 def rid():
     return str(uuid.uuid4())
+
+
+def synthetic_png(session_id: str, slot: str) -> bytes:
+    """Build a valid deterministic 1x1 RGB PNG for synthetic staging only."""
+    pixel = hashlib.sha256((session_id + ":" + slot).encode("utf-8")).digest()[:3]
+
+    def chunk(kind: bytes, payload: bytes) -> bytes:
+        checksum = zlib.crc32(kind + payload) & 0xFFFFFFFF
+        return struct.pack(">I", len(payload)) + kind + payload + struct.pack(">I", checksum)
+
+    return (
+        b"\\x89PNG\\r\\n\\x1a\\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(b"\\x00" + pixel))
+        + chunk(b"IEND", b"")
+    )
 
 
 def request(base, method, path, token, body=None, expected=200):
@@ -162,12 +180,12 @@ def main():
     originals = {}
     for slot in SLOTS:
         artifact_id = rid()
-        raw = ("CLAIM2CAR-SYNTHETIC-STAGING:" + session_id + ":" + slot).encode("ascii")
+        raw = synthetic_png(session_id, slot)
         digest = hashlib.sha256(raw).hexdigest()
         originals[artifact_id] = (slot, raw, digest)
         json_request(base, "POST", f"/v1/capture-sessions/{session_id}/artifacts", operator,
                      {"request_id": rid(), "artifact_id": artifact_id, "slot": slot,
-                      "payload_base64": base64.b64encode(raw).decode("ascii"), "sha256": digest}, 200)
+                      "payload_base64": base64.b64encode(raw).decode("ascii"), "sha256": digest, "mime_type": "image/png"}, 200)
     json_request(base, "POST", f"/v1/capture-sessions/{session_id}/quality", operator,
                  {"request_id": rid(), "results": {slot: True for slot in SLOTS}}, 200)
     sealed = json_request(base, "POST", f"/v1/capture-sessions/{session_id}/seal", operator,
