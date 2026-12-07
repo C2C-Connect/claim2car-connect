@@ -103,9 +103,33 @@ def test_vin_report_is_immutable_and_weights_frozen():
 
 
 def test_vin_pass_is_not_decoded_identity():
-    r = validate_vin("0" * 17)
-    assert r.ok and r.scope == "format-and-check-digit-only"
+    r = validate_vin("JH4KA7561PC008269")
+    assert r.ok and r.reason == "CHECKSUM_NOT_APPLICABLE"
+    assert r.scope == "format-only-checksum-not-applicable"
+    assert r.checksum_status == "NOT_APPLICABLE"
+    assert r.validation_status == "FORMAT_VALIDATED_CHECKSUM_NOT_APPLICABLE"
+    assert r.applicability_source == "AUTO_NON_NA_WMI"
     assert not hasattr(r, "make") and not hasattr(r, "model")
+
+
+def test_pre_1981_historical_vin_requires_explicit_applicability():
+    historical = "1AB23456"
+    assert validate_vin(historical).reason == "INVALID_LENGTH"
+    report = validate_vin(historical, checksum_applicability="PRE_1981")
+    assert report.ok and report.reason == "CHECKSUM_NOT_APPLICABLE"
+    assert report.vin == historical
+    assert report.checksum_status == "NOT_APPLICABLE"
+    assert report.applicability_source == "OPERATOR_PRE_1981"
+
+
+def test_non_na_17_character_vin_does_not_use_na_check_digit():
+    report = validate_vin("JH4KA7561PC008269")
+    assert report.ok and report.checksum_status == "NOT_APPLICABLE"
+    assert report.applicability_source == "AUTO_NON_NA_WMI"
+
+
+def test_invalid_zero_wmi_region_is_rejected():
+    assert validate_vin("0HGCM82633A004352").reason == "INVALID_WMI_REGION"
 
 
 # --- disclosure gate ---------------------------------------------------------
