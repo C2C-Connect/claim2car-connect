@@ -109,7 +109,11 @@ def test_value_preserving_substitution_keeps_vin_valid(data):
     vin = data.draw(st.sampled_from(VALID_VINS))
     pos = data.draw(st.integers(min_value=0, max_value=16))
     assume(pos != 8)  # the check digit is compared literally (0-9 or X), not by value
-    same_value = [c for c in LEGAL_CHARS if c != vin[pos] and char_value(c) == char_value(vin[pos])]
+    same_value = [
+        c for c in LEGAL_CHARS
+        if c != vin[pos] and char_value(c) == char_value(vin[pos])
+        and (pos != 0 or c in "12345")
+    ]
     assume(same_value)  # positions holding digits 0/9 have no letter twin
     replacement = data.draw(st.sampled_from(same_value))
     mutated = vin[:pos] + replacement + vin[pos + 1:]
