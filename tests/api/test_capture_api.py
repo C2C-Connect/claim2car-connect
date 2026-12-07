@@ -97,7 +97,13 @@ class CaptureRouteTests(unittest.TestCase):
             'relationship': 'INVOLVED', 'linked_by': 'test-actor',
             'linked_at': '2026-11-18T00:00:00+00:00',
             'vin_source': 'CONSENTED_CAPTURE_SESSION',
-            'vin_validation_status': 'CAPTURE_GATE_VALIDATED',
+            'vin_validation_status': 'ISO_3779_FORMAT_AND_CHECK_DIGIT_VALIDATED',
+            'vin': '1HGCM82633A004352',
+            'vin_checksum_status': 'PASS',
+            'vin_validation_scope': 'format-and-check-digit-only',
+            'vin_provenance': 'OPERATOR_CAPTURE_ENTRY',
+            'vin_checksum_applicability': 'AUTO',
+            'vin_applicability_source': 'AUTO_NA_WMI',
             'source_session_id': str(UUID(int=63)),
             'source_event_id': 'vehicle:' + str(UUID(int=64)),
             'source_consent_status': 'ACTIVE',
@@ -124,6 +130,10 @@ class CaptureRouteTests(unittest.TestCase):
         self.assertEqual(linked.json()['vehicle_id'], vehicle_id)
         self.assertEqual(linked.json()['vin_source'], 'CONSENTED_CAPTURE_SESSION')
         self.assertEqual(linked.json()['source_consent_status'], 'ACTIVE')
+        self.assertEqual(linked.json()['vin'], '1HGCM82633A004352')
+        self.assertEqual(linked.json()['vin_checksum_status'], 'PASS')
+        self.assertEqual(linked.json()['vin_checksum_applicability'], 'AUTO')
+        self.assertEqual(linked.json()['vin_applicability_source'], 'AUTO_NA_WMI')
         self.assertNotIn('vin_hmac_sha256', linked.json())
         self.assertEqual(opened.status_code, 200, opened.text)
         self.assertEqual(opened.json()['vehicles'][0]['vehicle_id'], vehicle_id)
