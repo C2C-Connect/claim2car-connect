@@ -134,6 +134,13 @@ class CaptureHttpIntegration(unittest.TestCase):
                     disclosure_response = client.get("/v1/capture-disclosure", headers=operator_headers)
                     self.assertEqual(disclosure_response.status_code, 200, disclosure_response.text)
                     disclosure = disclosure_response.json()
+                    consent_context = client.get(
+                        f"/v1/capture-sessions/{session_id}/consent-context", headers=owner_headers,
+                    )
+                    self.assertEqual(consent_context.status_code, 200, consent_context.text)
+                    self.assertEqual(consent_context.json()["capture_protocol_version"], DEFAULT_CAPTURE_PROTOCOL)
+                    self.assertEqual(consent_context.json()["disclosure_version"], disclosure["disclosure_version"])
+                    self.assertEqual(consent_context.json()["disclosure_sha256"], disclosure["sha256"])
                     consent = client.post(
                         f"/v1/capture-sessions/{session_id}/consent",
                         headers=owner_headers,
