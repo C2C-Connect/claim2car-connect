@@ -147,7 +147,7 @@ async function persistIncidentVehicle(){
   const model=attrs.model?.value||"Model unavailable";
   const year=attrs.model_year?.value||"Year unavailable";
   const enrichment=profile.enrichment_status||"UNAVAILABLE";const classSource=attrs.body_class?.source|| (state.operatorBodyClass?"OPERATOR_SELECTED":"UNAVAILABLE");const decodeSummary=enrichment==="UNAVAILABLE"?"NHTSA vPIC unavailable; no manufacturer specifications inferred.":enrichment==="OPERATOR_SELECTED"?"NHTSA vPIC unavailable; operator-selected body class retained.":"NHTSA vPIC manufacturer-reported specifications retrieved.";
-  message("vin-status","VIN "+profile.vin_validation_status+" ("+profile.vin_checksum_status+"). "+decodeSummary+" Vehicle: "+year+" "+make+" "+model+" · "+bodyClass+" ["+classSource+"]. Manufacturer specifications are not physical measurements.");
+  message("vin-status","VIN "+profile.vin_validation_status+" ("+profile.vin_checksum_status+"). "+decodeSummary+" Vehicle: "+year+" "+make+" "+model+" · "+bodyClass+" ["+classSource+"]. Manufacturer specifications are not physical measurements or proof of identity.");
   renderCaptureSlots();show("capture-panel");
 }
 byId("record-vin").addEventListener("click",async()=>{
@@ -176,7 +176,7 @@ byId("record-vin").addEventListener("click",async()=>{
     }else{
       const classSource=attrs.body_class?.source||(operatorBodyClass?"OPERATOR_SELECTED":"UNAVAILABLE");
       const operatorNote=operatorBodyClass?" Operator-selected class "+operatorBodyClass+" is retained separately from manufacturer-reported specifications.":"";
-      message("vin-status","VIN validation: "+checked.validationStatus+" ("+checked.checksumStatus+"). Public NHTSA vPIC decode: "+year+" "+make+" "+model+" · "+bodyClass+" ["+classSource+"]. Manufacturer-reported attributes and operator observations remain separately attributed."+operatorNote+" Owner consent is still required before incident persistence and evidence capture.");
+      message("vin-status","VIN validation: "+checked.validationStatus+" ("+checked.checksumStatus+"). Public NHTSA vPIC decode: "+year+" "+make+" "+model+" · "+bodyClass+" ["+classSource+"]. Manufacturer-reported attributes and operator observations remain separately attributed; neither is a physical measurement or proof of identity."+operatorNote+" Owner consent is still required before incident persistence and evidence capture.");
     }
   }catch(error){message("vin-status",error.message,true);}
 });
