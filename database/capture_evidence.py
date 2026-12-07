@@ -141,7 +141,7 @@ class CaptureEvidenceService:
             return None
         actor, latest = consents[-1]
         legacy_fields = {"accepted", "owner_actor_id", "disclosure_version", "scope", "request_id"}
-        bound_fields = legacy_fields | {"capture_protocol_version", "disclosure_sha256"}
+        bound_fields = legacy_fields | {"capture_protocol_version", "disclosure_sha256", "disclosure_acknowledgement"}
         if (type(latest) is not dict or set(latest) not in (legacy_fields, bound_fields)
                 or type(latest.get("accepted")) is not bool or latest.get("owner_actor_id") != actor):
             raise CaptureSessionConflict("UNSUPPORTED_CONSENT_HISTORY")
@@ -155,7 +155,8 @@ class CaptureEvidenceService:
             if (not isinstance(latest["capture_protocol_version"], str)
                     or not latest["capture_protocol_version"]
                     or not isinstance(latest["disclosure_sha256"], str)
-                    or latest["disclosure_sha256"] != expected_digest):
+                    or latest["disclosure_sha256"] != expected_digest
+                    or latest["disclosure_acknowledgement"] not in ("CLIENT_ACKNOWLEDGED", "SERVER_BOUND_UNCONFIRMED")):
                 raise CaptureSessionConflict("CONSENT_DISCLOSURE_BINDING_MISMATCH")
         return (actor, latest) if latest["accepted"] is True else None
 
@@ -528,6 +529,9 @@ class CaptureEvidenceService:
                 raise CaptureAuthorizationError("OWNER_IDENTITY_REQUIRED")
             _session, history = self._history(conn, actor, session_id, creator_required=False)
             document, expected_disclosure_sha256 = load_disclosure_contract()
+            client_acknowledged = all(value is not None for value in (
+                capture_protocol_version, disclosure_version, disclosure_sha256,
+            ))
             capture_protocol_version = capture_protocol_version or _session.capture_protocol_version
             disclosure_version = disclosure_version or document["disclosure_version"]
             disclosure_sha256 = disclosure_sha256 or expected_disclosure_sha256
@@ -549,6 +553,9 @@ class CaptureEvidenceService:
                 "disclosure_version": disclosure_version,
                 "disclosure_sha256": disclosure_sha256,
                 "capture_protocol_version": capture_protocol_version,
+                "disclosure_acknowledgement": (
+                    "CLIENT_ACKNOWLEDGED" if client_acknowledged else "SERVER_BOUND_UNCONFIRMED"
+                ),
                 "scope": scope,
                 "request_id": request_id,
             }
@@ -1386,8 +1393,12 @@ class CaptureEvidenceService:
                 raise CaptureSessionConflict("CAPTURE_SESSION_PAUSED")
             if self._active_capture_exceptions(history):
                 raise CaptureSessionConflict("UNRESOLVED_CAPTURE_EXCEPTIONS")
-            if self._consent_state(history) is None:
+            consent = self._consent_state(history)
+            if consent is None:
                 raise CaptureSessionConflict("ACTIVE_OWNER_CONSENT_REQUIRED")
+            if (_session.scope == "persistent-claim-case"
+                    and consent[1].get("disclosure_acknowledgement") != "CLIENT_ACKNOWLEDGED"):
+                raise CaptureSessionConflict("CAPTURE_DISCLOSURE_ACKNOWLEDGEMENT_REQUIRED")
             for kind, seal_actor, old, old_id in history:
                 if old_id == event_id:
                     if kind == "MANIFEST_SEALED" and type(old) is dict:
