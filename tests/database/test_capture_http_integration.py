@@ -266,11 +266,75 @@ class CaptureHttpIntegration(unittest.TestCase):
                     jpeg_buffer = BytesIO()
                     Image.new("RGB", (64, 64), (128, 132, 136)).save(jpeg_buffer, format="JPEG")
                     valid_jpeg = jpeg_buffer.getvalue()
-                    for index, slot in enumerate(CANONICAL_SLOTS):
-                        raw = valid_jpeg if index == 0 else ("synthetic-http-original:" + slot).encode("ascii")
+
+                    # M1-A: prove one required original end-to-end before expanding
+                    # the same canonical session to the complete frozen 12-v1 set.
+                    first_slot = CANONICAL_SLOTS[0]
+                    first_mime_artifact_id = str(uuid.uuid4())
+                    originals[first_mime_artifact_id] = valid_jpeg
+                    first_upload = client.post(
+                        f"/v1/capture-sessions/{session_id}/artifacts",
+                        headers=operator_headers,
+                        json={
+                            "request_id": str(uuid.uuid4()),
+                            "artifact_id": first_mime_artifact_id,
+                            "slot": first_slot,
+                            "payload_base64": base64.b64encode(valid_jpeg).decode("ascii"),
+                            "sha256": hashlib.sha256(valid_jpeg).hexdigest(),
+                            "mime_type": "image/jpeg",
+                        },
+                    )
+                    self.assertEqual(first_upload.status_code, 200, first_upload.text)
+                    self.assertEqual(first_upload.json()["mime_type"], "image/jpeg")
+                    self.assertTrue(first_upload.json()["mime_type_signature_verified"])
+
+                    spine_seal = client.post(
+                        f"/v1/capture-sessions/{session_id}/evidence-spine-seal",
+                        headers=operator_headers,
+                        json={"request_id": str(uuid.uuid4()), "artifact_id": first_mime_artifact_id},
+                    )
+                    self.assertEqual(spine_seal.status_code, 200, spine_seal.text)
+                    self.assertTrue(spine_seal.json()["server_sha256_verified"])
+                    self.assertFalse(spine_seal.json()["full_manifest_complete"])
+                    self.assertEqual(spine_seal.json()["completeness"], "ONE_REQUIRED_SLOT_OF_12")
+                    self.assertEqual(spine_seal.json()["sha256"], hashlib.sha256(valid_jpeg).hexdigest())
+
+                    spine_details = client.get(
+                        f"/v1/review-sessions/{session_id}", headers={"Authorization": self.db.reviewer_auth()},
+                    )
+                    self.assertEqual(spine_details.status_code, 200, spine_details.text)
+                    self.assertEqual(spine_details.json()["seal_type"], "SINGLE_ARTIFACT")
+                    self.assertFalse(spine_details.json()["full_manifest_complete"])
+                    self.assertEqual(len(spine_details.json()["artifacts"]), 1)
+                    spine_original = client.get(
+                        f"/v1/review-sessions/{session_id}/artifacts/{first_mime_artifact_id}",
+                        headers={"Authorization": self.db.reviewer_auth()},
+                    )
+                    self.assertEqual(spine_original.status_code, 200, spine_original.text)
+                    self.assertEqual(spine_original.content, valid_jpeg)
+                    self.assertEqual(hashlib.sha256(spine_original.content).hexdigest(), spine_seal.json()["sha256"])
+                    spine_decision = client.post(
+                        f"/v1/capture-sessions/{session_id}/review",
+                        headers={"Authorization": self.db.reviewer_auth()},
+                        json={
+                            "request_id": str(uuid.uuid4()), "disposition": "NOTE_ONLY",
+                            "reason": "Synthetic first-spine verification; not a real claim decision.",
+                        },
+                    )
+                    self.assertEqual(spine_decision.status_code, 200, spine_decision.text)
+                    spine_reviewed = client.get(
+                        f"/v1/review-sessions/{session_id}", headers={"Authorization": self.db.reviewer_auth()},
+                    )
+                    self.assertEqual(spine_reviewed.status_code, 200, spine_reviewed.text)
+                    self.assertEqual(spine_reviewed.json()["review"]["actor_id"], "capture-actor-reviewer")
+                    self.assertEqual(spine_reviewed.json()["review"]["disposition"], "NOTE_ONLY")
+                    self.assertFalse(spine_reviewed.json()["full_manifest_complete"])
+
+                    # Expand the already-proven session to all remaining required
+                    # 12-v1 slots; the one-slot seal remains a separate immutable event.
+                    for index, slot in enumerate(CANONICAL_SLOTS[1:], start=1):
+                        raw = ("synthetic-http-original:" + slot).encode("ascii")
                         artifact_id = str(uuid.uuid4())
-                        if index == 0:
-                            first_mime_artifact_id = artifact_id
                         originals[artifact_id] = raw
                         upload_body = {
                             "request_id": str(uuid.uuid4()),
@@ -279,17 +343,12 @@ class CaptureHttpIntegration(unittest.TestCase):
                             "payload_base64": base64.b64encode(raw).decode("ascii"),
                             "sha256": hashlib.sha256(raw).hexdigest(),
                         }
-                        if index == 0:
-                            upload_body["mime_type"] = "image/jpeg"
                         uploaded = client.post(
                             f"/v1/capture-sessions/{session_id}/artifacts",
                             headers=operator_headers,
                             json=upload_body,
                         )
                         self.assertEqual(uploaded.status_code, 200, f"{slot}: {uploaded.text}")
-                        if index == 0:
-                            self.assertEqual(uploaded.json()["mime_type"], "image/jpeg")
-                            self.assertTrue(uploaded.json()["mime_type_signature_verified"])
 
                     quality = client.post(
                         f"/v1/capture-sessions/{session_id}/quality",
