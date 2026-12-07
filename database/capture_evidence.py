@@ -608,15 +608,15 @@ class CaptureEvidenceService:
                         "SELECT faos.revoke_vehicle_decode_profiles(%s::uuid,%s::text,%s::text)",
                         (actor.tenant_id, session_id, actor.actor_id),
                     )
-        consent_time_row = conn.execute(
-            "SELECT occurred_at FROM faos.events WHERE tenant_id=%s AND session_id=%s AND event_id=%s",
-            (actor.tenant_id, session_id, event_id),
-        ).fetchone()
-        consented_at_value = consent_time_row[0] if consent_time_row else None
-        consented_at = (
-            consented_at_value.isoformat() if hasattr(consented_at_value, "isoformat")
-            else consented_at_value
-        )
+            consent_time_row = conn.execute(
+                "SELECT occurred_at FROM faos.events WHERE tenant_id=%s AND session_id=%s AND event_id=%s",
+                (actor.tenant_id, session_id, event_id),
+            ).fetchone()
+            consented_at_value = consent_time_row[0] if consent_time_row else None
+            consented_at = (
+                consented_at_value.isoformat() if hasattr(consented_at_value, "isoformat")
+                else consented_at_value
+            )
         if accepted:
             deleted = pending = derived_deleted = derived_pending = 0
         else:
