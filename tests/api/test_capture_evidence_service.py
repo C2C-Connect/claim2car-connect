@@ -350,9 +350,11 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
         self.assertEqual(reviewed["review"]["disposition"], "NOTE_ONLY")
         self.assertFalse(reviewed["full_manifest_complete"])
 
-    def test_single_artifact_spine_rejects_server_derived_unacknowledged_disclosure(self):
-        self.sessions.scope = "persistent-claim-case"
-        self.sessions.claim_id = str(UUID(int=78))
+    def test_single_artifact_spine_rejects_preexisting_server_bound_unacknowledged_disclosure(self):
+        # Simulate a legacy/pre-hardening record written while the session
+        # was a controlled test, then presented as a persistent claim case.
+        # New persistent sessions cannot create these records.
+        self.sessions.scope = "controlled-test"
         self.sessions.protocol_version = DEFAULT_CAPTURE_PROTOCOL
         self.sessions.conn = FakeConnection(DEFAULT_CAPTURE_PROTOCOL)
         self.service.record_consent(
@@ -363,7 +365,7 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
             "operator-token", self.session_id, request_id=UUID(int=911),
             vin="1HGCM82633A004352",
         )
-        raw = b"\xff\xd8\xffunacknowledged-disclosure"
+        raw = b"\\xff\\xd8\\xffunacknowledged-disclosure"
         artifact_id = str(UUID(int=912))
         self.service.register_artifact(
             "operator-token", self.session_id, request_id=UUID(int=913),
@@ -371,11 +373,14 @@ class CaptureEvidenceServiceTests(unittest.TestCase):
             payload_base64=base64.b64encode(raw).decode("ascii"),
             sha256_hex=hashlib.sha256(raw).hexdigest(), mime_type="image/jpeg",
         )
+        self.sessions.scope = "persistent-claim-case"
+        self.sessions.claim_id = str(UUID(int=78))
         with self.assertRaisesRegex(CaptureSessionConflict, "CAPTURE_DISCLOSURE_ACKNOWLEDGEMENT_REQUIRED"):
             EvidenceSpineService(self.service).seal(
                 "operator-token", self.session_id,
                 request_id=UUID(int=914), artifact_id=artifact_id,
             )
+
 
     def test_declined_or_withdrawn_consent_blocks_vehicle_recording(self):
         self.service.record_consent(
