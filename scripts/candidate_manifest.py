@@ -109,3 +109,5 @@ if __name__ == '__main__':
         if args.second is None:
             parser.error('compare requires two manifests')
         compare(json.loads(Path(args.first).read_text()), json.loads(Path(args.second).read_text()))
+
+REQUIRED += ['authority_migrations/0041_vehicle_recall_enrichment_event.sql', 'app/vehicle_intelligence/recalls.py', 'tests/vehicle_intelligence/test_recalls.py']
