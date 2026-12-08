@@ -382,16 +382,25 @@ class IncidentDocumentService:
 
     @staticmethod
     def _active_document_consent(history, session, document_type):
-        consents = [
-            (actor, payload) for kind, actor, payload, _ in history
+        capture_consent_positions = [
+            index for index, event in enumerate(history)
+            if event[0] == "CONSENT_RECORDED"
+        ]
+        if not capture_consent_positions:
+            return False
+        latest_capture_consent = capture_consent_positions[-1]
+        document_consents = [
+            (index, actor, payload)
+            for index, (kind, actor, payload, _) in enumerate(history)
             if kind == "INCIDENT_DOCUMENT_CONSENT_RECORDED"
             and type(payload) is dict and payload.get("document_type") == document_type
         ]
-        if not consents:
+        if not document_consents or document_consents[-1][0] <= latest_capture_consent:
             return False
-        actor, payload = consents[-1]
+        _, actor, payload = document_consents[-1]
         return (
-            actor == session.owner_actor_id
+            IncidentDocumentService._active_capture_consent(history, session)
+            and actor == session.owner_actor_id
             and payload.get("owner_actor_id") == session.owner_actor_id
             and payload.get("accepted") is True
             and payload.get("scope") == "incident_document:" + document_type
