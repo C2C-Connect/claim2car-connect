@@ -37,7 +37,7 @@ def _confidence(block):
 
 def _match_label(line):
     for field, label in _LABEL_ENTRIES:
-        pattern = r"^\\s*" + re.escape(label) + r"\\s*(?:[:#-]\\s*)?(.*?)\\s*$"
+        pattern = r"^\s*" + re.escape(label) + r"\s*(?:[:#-]\s*)?(.*?)\s*$"
         match = re.match(pattern, line, flags=re.IGNORECASE)
         if match:
             return field, match.group(1).strip(" :-#")
