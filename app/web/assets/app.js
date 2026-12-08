@@ -410,6 +410,25 @@ async function submitIncidentIntake() {
     message("incident-message",result.replayed ? "Existing incident details confirmed." : "Structured incident details saved.");
   } catch(error) { message("incident-message",error.message,true); }
 }
+async function previewVehicleDecode() {
+  const vin = $("vin").value.trim().toUpperCase();
+  if (vin.length !== 17) return message("operator-message","Enter a 17-character VIN before requesting the public NHTSA decode.",true);
+  const status = $("vehicle-intelligence-status");
+  status.textContent = "Querying NHTSA vPIC for public manufacturer-reported specifications…";
+  try {
+    const result = await api("/api/v1/vehicle-decode-preview",{
+      method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({request_id:uuid(),vin})
+    });
+    const attrs = result.attributes || {};
+    const value = key => attrs[key]?.value ?? "Unavailable";
+    status.textContent = result.enrichment_status === "DECODED_LIVE"
+      ? `NHTSA vPIC · ${value("model_year")} ${value("make")} ${value("model")} · ${value("body_class")} · public manufacturer-reported data only; not ownership or condition verification.`
+      : `NHTSA vPIC unavailable (${result.decode_error_code || "UNAVAILABLE"}). VIN validation remains separate; no vehicle attributes were inferred.`;
+  } catch (error) {
+    status.textContent = "Public VIN decode unavailable: " + error.message;
+  }
+}
 async function recordVin() {
   const id = $("session-id").value.trim(), vin = $("vin").value.trim().toUpperCase();
   if (!id || vin.length !== 17) return message("operator-message","Enter a case ID and a 17-character VIN.",true);
@@ -418,9 +437,64 @@ async function recordVin() {
       method:"POST",headers:{"Content-Type":"application/json"},
       body:JSON.stringify({request_id:uuid(),vin})
     });
-    setCase(id); message("operator-message","Vehicle reference validated and stored as a keyed reference.");
+    setCase(id);
+    let profileStatus = "Vehicle reference saved.";
+    try {
+      const profile = await api(`/api/v1/capture-sessions/${encodeURIComponent(id)}/vehicle-profile`,{
+        method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({request_id:uuid(),vin})
+      });
+      if (profile.enrichment_status === "DECODED_LIVE") {
+        const recalls = await api(`/api/v1/capture-sessions/${encodeURIComponent(id)}/vehicle-recalls`,{
+          method:"POST",headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({request_id:uuid()})
+        });
+        profileStatus += recalls.status === "RESULTS_FOUND"
+          ? ` NHTSA model-level recall context saved: ${recalls.campaigns.length} campaign(s).`
+          : recalls.status === "NO_RESULTS_RETURNED"
+            ? " NHTSA returned no model-level recall records for the decoded make/model/year."
+            : " NHTSA recall lookup is unavailable; no recall conclusion was drawn.";
+      } else {
+        profileStatus += " vPIC specifications were unavailable; no recall query was attempted.";
+      }
+    } catch (error) {
+      profileStatus += " Vehicle enrichment was not completed: " + error.message;
+    }
+    $("vehicle-intelligence-status").textContent = profileStatus + " Recall context is not VIN applicability confirmation.";
+    message("operator-message",profileStatus);
+    await refreshEvidenceReadiness(id);
   } catch (error) { message("operator-message",error.message,true); }
 }
+async function analyzeRegisteredImages() {
+  const id = $("session-id").value.trim();
+  if (!id) return message("operator-message","Open a persistent claim-case session first.",true);
+  const button = $("analyze-registered-images");
+  button.disabled = true;
+  try {
+    const readiness = await refreshEvidenceReadiness(id);
+    const images = (readiness.registered_artifacts || []).filter(item =>
+      ["image/jpeg","image/png","image/webp"].includes(item.mime_type)
+    );
+    if (!images.length) {
+      message("operator-message","No supported registered image originals are available for descriptive analysis.",true);
+      return;
+    }
+    let completed = 0;
+    for (const artifact of images) {
+      await api(`/api/v1/capture-sessions/${encodeURIComponent(id)}/artifacts/${encodeURIComponent(artifact.artifact_id)}/quality-analysis`,{
+        method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({request_id:artifact.artifact_id})
+      });
+      completed += 1;
+    }
+    message("operator-message",`Persisted descriptive OpenCV metrics for ${completed} registered original image(s). These metrics do not establish physical dimensions, damage, or a pass/fail verdict.`);
+  } catch (error) {
+    message("operator-message","Image analysis was not completed: " + error.message,true);
+  } finally {
+    button.disabled = false;
+  }
+}
+
 function base64(bytes) {
   let binary = "";
   const chunk = 0x8000;
@@ -870,7 +944,9 @@ $("load-incident-details").addEventListener("click",refreshIncidentDetails);
 $("record-incident-consent").addEventListener("click",()=>recordIncidentConsent(true));
 $("withdraw-incident-consent").addEventListener("click",()=>recordIncidentConsent(false));
 $("submit-incident-intake").addEventListener("click",submitIncidentIntake);
+$("preview-vin-decode").addEventListener("click",previewVehicleDecode);
 $("save-vin").addEventListener("click",recordVin);
+$("analyze-registered-images").addEventListener("click",analyzeRegisteredImages);
 $("record-quality").addEventListener("click",recordQuality);
 $("seal-first-evidence").addEventListener("click",sealFirstEvidence);
 $("seal-case").addEventListener("click",sealCase);
