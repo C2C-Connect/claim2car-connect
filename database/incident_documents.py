@@ -220,7 +220,7 @@ def suggest_labeled_fields(document_type: str, text_blocks: list[dict]) -> list[
             if value:
                 candidate_value = value.strip()
                 validators = {
-                    "vehicle_year": r"\\d{4}",
+                    "vehicle_year": r"\d{4}",
                     "vehicle_vin": r"[A-HJ-NPR-Z0-9]{17}",
                     "registration_state": r"[A-Z]{2}",
                     "issuing_state": r"[A-Z]{2}",
