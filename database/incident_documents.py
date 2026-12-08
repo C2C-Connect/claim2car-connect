@@ -151,6 +151,59 @@ class PrivateOcrClient:
         }
 
 
+FIELD_PATTERNS = {
+    "insurance_card": {
+        "insurer": r"(?:insurance company|company name|insurer)\s*[:#-]?\s*(.+)",
+        "policy_number": r"(?:policy(?:\s*(?:number|no\.?|#))?|policy id)\s*[:#-]?\s*(.+)",
+        "named_insured": r"(?:named insured|insured name|insured)\s*[:#-]?\s*(.+)",
+        "effective_date": r"(?:effective date|effective)\s*[:#-]?\s*(.+)",
+        "expiration_date": r"(?:expiration date|expires|expiration)\s*[:#-]?\s*(.+)",
+        "vehicle_vin": r"(?:vehicle identification number|vin)\s*[:#-]?\s*([A-HJ-NPR-Z0-9]{5,17})",
+        "vehicle_year": r"(?:vehicle year|year)\s*[:#-]?\s*(\d{4})",
+        "vehicle_make": r"(?:vehicle make|make)\s*[:#-]?\s*(.+)",
+        "vehicle_model": r"(?:vehicle model|model)\s*[:#-]?\s*(.+)",
+    },
+    "vehicle_registration": {
+        "registered_owner": r"(?:registered owner|owner name|owner)\s*[:#-]?\s*(.+)",
+        "license_plate": r"(?:license plate|plate number|plate no\.?|plate)\s*[:#-]?\s*([A-Z0-9 -]{2,16})",
+        "registration_state": r"(?:registration state|state)\s*[:#-]?\s*([A-Z]{2})",
+        "vehicle_vin": r"(?:vehicle identification number|vin)\s*[:#-]?\s*([A-HJ-NPR-Z0-9]{5,17})",
+        "expiration_date": r"(?:expiration date|expires|expiration)\s*[:#-]?\s*(.+)",
+    },
+    "drivers_license": {
+        "full_name": r"(?:full name|name)\s*[:#-]?\s*(.+)",
+        "license_number": r"(?:driver'?s license(?: number| no\.?| #)?|license number|license no\.?|dl number)\s*[:#-]?\s*([A-Z0-9-]{3,32})",
+        "issuing_state": r"(?:issuing state|state)\s*[:#-]?\s*([A-Z]{2})",
+        "date_of_birth": r"(?:date of birth|birth date|dob)\s*[:#-]?\s*(.+)",
+        "expiration_date": r"(?:expiration date|expires|expiration)\s*[:#-]?\s*(.+)",
+        "address": r"(?:street address|address)\s*[:#-]?\s*(.+)",
+    },
+}
+CONFIRMABLE_FIELDS = {key: frozenset(value) for key, value in FIELD_PATTERNS.items()}
+
+
+def suggest_labeled_fields(document_type: str, text_blocks: list[dict]) -> list[dict]:
+    """Return label-matched OCR candidates, never verified incident facts."""
+    suggestions = []
+    patterns = FIELD_PATTERNS[document_type]
+    for block_index, block in enumerate(text_blocks):
+        for line in block["text"].splitlines():
+            candidate = " ".join(line.split())
+            if not candidate:
+                continue
+            for field_name, pattern in patterns.items():
+                match = re.search(pattern, candidate, flags=re.IGNORECASE)
+                if match and match.group(1).strip():
+                    suggestions.append({
+                        "field_name": field_name,
+                        "value": match.group(1).strip()[:256],
+                        "engine_confidence": block["confidence"],
+                        "source_block_index": block_index,
+                        "status": "UNCONFIRMED_OCR_SUGGESTION",
+                    })
+    return suggestions
+
+
 class IncidentDocumentService:
     def __init__(self, sessions: CaptureSessionStore, *, encryption_key: str,
                  encryption_key_id: str, ocr_client: PrivateOcrClient):
@@ -333,6 +386,9 @@ class IncidentDocumentService:
                 raw=raw, mime_type=mime_type, document_id=document_id,
                 session_id=session_id, document_type=document_type, side=side,
             )
+            extraction["suggested_fields"] = suggest_labeled_fields(
+                document_type, extraction["text_blocks"]
+            )
             ocr_status, ocr_engine = "OCR_COMPLETED", "PaddleOCR"
             engine_version = extraction["engine_version"]
         except DocumentOcrUnavailable:
@@ -482,8 +538,8 @@ class IncidentDocumentService:
         session_id = self._uuid(session_id, "INVALID_CAPTURE_SESSION_ID")
         document_id = self._uuid(document_id, "INVALID_DOCUMENT_ID")
         request_id = self._uuid(request_id, "INVALID_REQUEST_ID")
-        if (type(confirmed_fields) is not dict or len(confirmed_fields) > 64
-                or any(not isinstance(k, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,63}", k)
+        if (type(confirmed_fields) is not dict or len(confirmed_fields) > 32
+                or any(not isinstance(k, str)
                        or not isinstance(v, str) or len(v) > 512 or not v.isprintable()
                        for k, v in confirmed_fields.items())):
             raise ValueError("INVALID_CONFIRMED_DOCUMENT_FIELDS")
@@ -503,6 +559,8 @@ class IncidentDocumentService:
             if row is None:
                 raise CaptureSessionNotFound("INCIDENT_DOCUMENT_NOT_FOUND")
             doc_type, side, source_sha, old_nonce, old_ciphertext, key_id = row
+            if any(field_name not in CONFIRMABLE_FIELDS[doc_type] for field_name in confirmed_fields):
+                raise ValueError("UNSUPPORTED_CONFIRMED_DOCUMENT_FIELD")
             if not self._active_document_consent(history, session, doc_type):
                 raise CaptureAuthorizationError("ACTIVE_DOCUMENT_PROCESSING_CONSENT_REQUIRED")
             if key_id != self._key_id:
