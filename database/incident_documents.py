@@ -272,7 +272,7 @@ class IncidentDocumentService:
         if actor.actor_role == "owner":
             if actor.actor_id != session.owner_actor_id:
                 raise CaptureAuthorizationError("DOCUMENT_OWNER_REQUIRED")
-        elif actor.actor_role == "operator":
+        elif actor.actor_role in ("operator", "supervisor"):
             if actor.actor_id != session.created_by:
                 raise CaptureAuthorizationError("CAPTURE_AUTHORITY_DENIED")
         else:
@@ -400,7 +400,7 @@ class IncidentDocumentService:
                 raise CaptureAuthorizationError("ACTIVE_CAPTURE_OWNER_CONSENT_REQUIRED")
             if not self._active_document_consent(history, session, document_type):
                 raise CaptureAuthorizationError("ACTIVE_DOCUMENT_PROCESSING_CONSENT_REQUIRED")
-            if actor.actor_role == "operator" and session.created_by != actor.actor_id:
+            if actor.actor_role in ("operator", "supervisor") and session.created_by != actor.actor_id:
                 raise CaptureAuthorizationError("CAPTURE_AUTHORITY_DENIED")
 
         try:
@@ -615,7 +615,7 @@ class IncidentDocumentService:
             extraction["human_review"] = {
                 "reviewed_by": actor.actor_id,
                 "reviewed_at": datetime.now(timezone.utc).isoformat(),
-                "method": "OPERATOR_OR_OWNER_CONFIRMED",
+                "method": "AUTHORIZED_ACTOR_CONFIRMED",
             }
             new_nonce, new_ciphertext = self._encrypt(
                 json.dumps(extraction, ensure_ascii=False, sort_keys=True,
