@@ -157,56 +157,76 @@ class PrivateOcrClient:
 
 FIELD_PATTERNS = {
     "insurance_card": {
-        "insurer": r"(?:insurance company|company name|insurer)\s*[:#-]?\s*(.+)",
-        "policy_number": r"(?:policy(?:\s*(?:number|no\.?|#))?|policy id)\s*[:#-]?\s*(.+)",
-        "named_insured": r"(?:named insured|insured name|insured)\s*[:#-]?\s*(.+)",
-        "effective_date": r"(?:effective date|effective)\s*[:#-]?\s*(.+)",
-        "expiration_date": r"(?:expiration date|expires|expiration)\s*[:#-]?\s*(.+)",
-        "vehicle_vin": r"(?:vehicle identification number|vin)\s*[:#-]?\s*([A-HJ-NPR-Z0-9]{5,17})",
-        "vehicle_year": r"(?:vehicle year|year)\s*[:#-]?\s*(\d{4})",
-        "vehicle_make": r"(?:vehicle make|make)\s*[:#-]?\s*(.+)",
-        "vehicle_model": r"(?:vehicle model|model)\s*[:#-]?\s*(.+)",
+        "insurer": r"(?:insurance company|company name|insurer)\s*[:#-]?\s*(.*)",
+        "policy_number": r"(?:policy(?:\s*(?:number|no\.?|#))?|policy id)\s*[:#-]?\s*(.*)",
+        "named_insured": r"(?:named insured|insured name|insured)\s*[:#-]?\s*(.*)",
+        "effective_date": r"(?:effective date|effective)\s*[:#-]?\s*(.*)",
+        "expiration_date": r"(?:expiration date|expires|expiration)\s*[:#-]?\s*(.*)",
+        "vehicle_vin": r"(?:vehicle identification number|vin)\s*[:#-]?\s*([A-HJ-NPR-Z0-9]{0,17})",
+        "vehicle_year": r"(?:vehicle year|year)\s*[:#-]?\s*(\d{0,4})",
+        "vehicle_make": r"(?:vehicle make|make)\s*[:#-]?\s*(.*)",
+        "vehicle_model": r"(?:vehicle model|model)\s*[:#-]?\s*(.*)",
     },
     "vehicle_registration": {
-        "registered_owner": r"(?:registered owner|owner name|owner)\s*[:#-]?\s*(.+)",
-        "license_plate": r"(?:license plate|plate number|plate no\.?|plate)\s*[:#-]?\s*([A-Z0-9 -]{2,16})",
-        "registration_state": r"(?:registration state|state)\s*[:#-]?\s*([A-Z]{2})",
-        "vehicle_vin": r"(?:vehicle identification number|vin)\s*[:#-]?\s*([A-HJ-NPR-Z0-9]{5,17})",
-        "expiration_date": r"(?:expiration date|expires|expiration)\s*[:#-]?\s*(.+)",
+        "registered_owner": r"(?:registered owner|owner name|owner)\s*[:#-]?\s*(.*)",
+        "license_plate": r"(?:license plate|plate number|plate no\.?|plate)\s*[:#-]?\s*([A-Z0-9 -]{0,16})",
+        "registration_state": r"(?:registration state|state)\s*[:#-]?\s*([A-Z]{0,2})",
+        "vehicle_vin": r"(?:vehicle identification number|vin)\s*[:#-]?\s*([A-HJ-NPR-Z0-9]{0,17})",
+        "expiration_date": r"(?:expiration date|expires|expiration)\s*[:#-]?\s*(.*)",
     },
     "drivers_license": {
-        "full_name": r"(?:full name|name)\s*[:#-]?\s*(.+)",
-        "license_number": r"(?:driver'?s license(?: number| no\.?| #)?|license number|license no\.?|dl number)\s*[:#-]?\s*([A-Z0-9-]{3,32})",
-        "issuing_state": r"(?:issuing state|state)\s*[:#-]?\s*([A-Z]{2})",
-        "date_of_birth": r"(?:date of birth|birth date|dob)\s*[:#-]?\s*(.+)",
-        "expiration_date": r"(?:expiration date|expires|expiration)\s*[:#-]?\s*(.+)",
-        "address": r"(?:street address|address)\s*[:#-]?\s*(.+)",
+        "full_name": r"(?:full name|name)\s*[:#-]?\s*(.*)",
+        "license_number": r"(?:driver'?s license(?: number| no\.?| #)?|license number|license no\.?|dl number)\s*[:#-]?\s*([A-Z0-9-]{0,32})",
+        "issuing_state": r"(?:issuing state|state)\s*[:#-]?\s*([A-Z]{0,2})",
+        "date_of_birth": r"(?:date of birth|birth date|dob)\s*[:#-]?\s*(.*)",
+        "expiration_date": r"(?:expiration date|expires|expiration)\s*[:#-]?\s*(.*)",
+        "address": r"(?:street address|address)\s*[:#-]?\s*(.*)",
     },
 }
 CONFIRMABLE_FIELDS = {key: frozenset(value) for key, value in FIELD_PATTERNS.items()}
 
 
 def suggest_labeled_fields(document_type: str, text_blocks: list[dict]) -> list[dict]:
-    """Return label-matched OCR candidates, never verified incident facts."""
+    """Return label-matched OCR candidates, never verified incident facts.
+
+    OCR engines frequently place a printed label and its value in adjacent
+    text lines. A next-line candidate is accepted only when it is not itself
+    another recognized label; its own engine score and source block are kept.
+    """
     suggestions = []
     patterns = FIELD_PATTERNS[document_type]
+    lines = []
     for block_index, block in enumerate(text_blocks):
         for line in block["text"].splitlines():
             candidate = " ".join(line.split())
-            if not candidate:
+            if candidate:
+                lines.append((candidate, block["confidence"], block_index))
+    for line_index, (candidate, score, block_index) in enumerate(lines):
+        for field_name, pattern in patterns.items():
+            match = re.search(pattern, candidate, flags=re.IGNORECASE)
+            if not match:
                 continue
-            for field_name, pattern in patterns.items():
-                match = re.search(pattern, candidate, flags=re.IGNORECASE)
-                if match and match.group(1).strip():
-                    suggestions.append({
-                        "field_name": field_name,
-                        "value": match.group(1).strip()[:256],
-                        "engine_confidence": block["confidence"],
-                        "source_block_index": block_index,
-                        "status": "UNCONFIRMED_OCR_SUGGESTION",
-                    })
+            value = match.group(1).strip()
+            value_score, value_block_index = score, block_index
+            if not value and line_index + 1 < len(lines):
+                next_value, next_score, next_block_index = lines[line_index + 1]
+                is_next_label = any(
+                    re.search(other_pattern, next_value, flags=re.IGNORECASE)
+                    for other_pattern in patterns.values()
+                )
+                if not is_next_label:
+                    value = next_value
+                    value_score, value_block_index = next_score, next_block_index
+            if value:
+                suggestions.append({
+                    "field_name": field_name,
+                    "value": value[:256],
+                    "engine_confidence": float(value_score),
+                    "source_block_index": block_index,
+                    "value_block_index": value_block_index,
+                    "status": "UNCONFIRMED_OCR_SUGGESTION",
+                })
     return suggestions
-
 
 class IncidentDocumentService:
     def __init__(self, sessions: CaptureSessionStore, *, encryption_key: str,
