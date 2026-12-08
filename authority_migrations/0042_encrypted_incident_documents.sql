@@ -62,7 +62,8 @@ CREATE POLICY claim_case_documents_tenant_isolation ON faos.claim_case_documents
  USING (tenant_id=faos.tenant_id())
  WITH CHECK (tenant_id=faos.tenant_id());
 
-GRANT SELECT,INSERT,UPDATE,DELETE ON faos.claim_case_documents TO faos_app;
+GRANT SELECT,INSERT ON faos.claim_case_documents TO faos_app;
+GRANT UPDATE(extraction_nonce,extraction_ciphertext,encryption_key_id,review_status,reviewed_by,reviewed_at,updated_at) ON faos.claim_case_documents TO faos_app;
 GRANT SELECT,INSERT,UPDATE,DELETE ON faos.claim_case_documents TO faos_writer;
 
 -- Consent withdrawal removes encrypted source bytes and all encrypted derivatives
@@ -79,7 +80,8 @@ BEGIN
   RAISE EXCEPTION 'TENANT_CONTEXT_MISMATCH';
  END IF;
  payload:=NEW.payload_json::jsonb;
- IF NEW.kind='CONSENT_RECORDED' AND payload->>'accepted'='false' THEN
+ IF NEW.kind='CONSENT_RECORDED' AND payload->>'accepted'='false'
+    AND payload->>'scope'='capture_review' THEN
   DELETE FROM faos.claim_case_documents
    WHERE tenant_id=NEW.tenant_id AND session_id=NEW.session_id;
  ELSIF NEW.kind='INCIDENT_DOCUMENT_CONSENT_RECORDED' AND payload->>'accepted'='false' THEN
