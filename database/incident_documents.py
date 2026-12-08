@@ -505,7 +505,8 @@ class IncidentDocumentService:
                 payload={"document_id": document_id, "request_id": request_id,
                          "document_type": document_type, "side": side,
                          "source_sha256": source_sha, "source_byte_length": len(raw),
-                         "mime_type": mime_type, "encryption_key_id": self._key_id},
+                         "mime_type": mime_type, "encryption_key_id": self._key_id,
+                         "ocr_status": ocr_status},
             )
             if ocr_status == "OCR_COMPLETED":
                 self._append(
@@ -625,6 +626,15 @@ class IncidentDocumentService:
             if len(source) != length or hashlib.sha256(source).hexdigest() != source_sha:
                 raise CaptureSessionConflict("DOCUMENT_SOURCE_INTEGRITY_FAILURE")
             retry_event_id = "incident-document-ocr-retry:" + request_id
+            retry_failure_event_id = "incident-document-ocr-retry-failed:" + request_id
+            prior_failure = next((event for event in history if event[3] == retry_failure_event_id), None)
+            if prior_failure is not None:
+                if (prior_failure[0] != "INCIDENT_DOCUMENT_OCR_RETRY_FAILED"
+                        or prior_failure[1] != actor.actor_id
+                        or prior_failure[2].get("document_id") != document_id
+                        or prior_failure[2].get("source_sha256") != source_sha):
+                    raise CaptureSessionConflict("IDEMPOTENCY_CONFLICT")
+                return {"document_id": document_id, "ocr_status": "OCR_UNAVAILABLE", "replayed": True}
             prior = next((event for event in history if event[3] == retry_event_id), None)
             if prior is not None:
                 if (prior[0] != "INCIDENT_DOCUMENT_OCR_COMPLETED" or prior[1] != actor.actor_id
@@ -640,7 +650,30 @@ class IncidentDocumentService:
             extraction["suggested_fields"] = suggest_labeled_fields(
                 doc_type, extraction["text_blocks"]
             )
-        except DocumentOcrUnavailable:
+        except DocumentOcrUnavailable as error:
+            with self.sessions._authorized(authorization) as (conn, actor):
+                session, history = self._history(conn, actor, session_id)
+                self._require_actor(session, actor)
+                if not self._active_capture_consent(history, session):
+                    raise CaptureAuthorizationError("ACTIVE_CAPTURE_OWNER_CONSENT_REQUIRED")
+                if not self._active_document_consent(history, session, doc_type):
+                    raise CaptureAuthorizationError("ACTIVE_DOCUMENT_PROCESSING_CONSENT_REQUIRED")
+                current = conn.execute(
+                    "SELECT source_sha256 FROM faos.claim_case_documents "
+                    "WHERE tenant_id=%s AND session_id=%s AND document_id=%s",
+                    (actor.tenant_id, session_id, document_id),
+                ).fetchone()
+                if current is None or current[0] != source_sha:
+                    raise CaptureSessionConflict("DOCUMENT_SOURCE_CHANGED_DURING_OCR")
+                failure_event_id = "incident-document-ocr-retry-failed:" + request_id
+                self._append(
+                    conn, actor, session_id, history,
+                    event_id=failure_event_id, kind="INCIDENT_DOCUMENT_OCR_RETRY_FAILED",
+                    reason="private OCR retry failed; encrypted original retained for a later retry",
+                    payload={"document_id": document_id, "request_id": request_id,
+                             "source_sha256": source_sha,
+                             "failure_code": str(error)[:96]},
+                )
             return {"document_id": document_id, "ocr_status": "OCR_UNAVAILABLE", "replayed": False}
 
         aad_new = self._aad(actor.tenant_id, session_id, document_id, doc_type, side, source_sha, self._key_id)
