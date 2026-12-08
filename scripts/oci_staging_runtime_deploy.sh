@@ -125,7 +125,7 @@ podman exec -i "$DB_CONTAINER" psql -U postgres -d claim2car -v ON_ERROR_STOP=1 
 previous=""; [[ -f "$CONFIG/last-image-ref" ]] && previous="$(cat "$CONFIG/last-image-ref")"
 previous_ocr=""; [[ -f "$CONFIG/last-ocr-image-ref" ]] && previous_ocr="$(cat "$CONFIG/last-ocr-image-ref")"
 previous_worker=""; [[ -f "$CONFIG/last-worker-image-ref" ]] && previous_worker="$(cat "$CONFIG/last-worker-image-ref")"
-run_ocr(){ local ref="$1"; podman run -d --name "$OCR_CONTAINER" --restart=always --network "$OCR_NETWORK" --network-alias claim2car-ocr --user 10001:10001 --read-only --cap-drop=ALL --security-opt=no-new-privileges --tmpfs /tmp:rw,nosuid,nodev,noexec,size=128m,uid=10001,gid=10001 -e C2C_OCR_SERVICE_TOKEN_FILE=/run/secrets/ocr-token -v "$CONFIG/secrets/ocr-token:/run/secrets/ocr-token:ro,Z" "$ref"; }
+run_ocr(){ local ref="$1"; podman run -d --name "$OCR_CONTAINER" --restart=always --network "$OCR_NETWORK" --network-alias claim2car-ocr --user 10001:10001 --memory=4g --cpus=2 --pids-limit=256 --read-only --cap-drop=ALL --security-opt=no-new-privileges --tmpfs /tmp:rw,nosuid,nodev,noexec,size=128m,uid=10001,gid=10001 -e OMP_NUM_THREADS=2 -e OPENBLAS_NUM_THREADS=2 -e MKL_NUM_THREADS=2 -e C2C_OCR_SERVICE_TOKEN_FILE=/run/secrets/ocr-token -v "$CONFIG/secrets/ocr-token:/run/secrets/ocr-token:ro,Z" "$ref"; }
 wait_for_ocr(){
  for i in $(seq 1 60); do
   if podman exec "$OCR_CONTAINER" python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/health/live',timeout=2).read()" >/dev/null 2>&1; then return 0; fi
