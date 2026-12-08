@@ -517,6 +517,12 @@ async function showIncidentDocumentExtraction(documentId) {
     heading.textContent = "Encrypted OCR extraction · " + result.status + " · revision " + result.revision;
     const notice = document.createElement("p"); notice.className = "fine";
     notice.textContent = "Review every value. These candidates are not identity verification, proof of coverage, registration, ownership, or authenticity.";
+    const rawHeading = document.createElement("p"); rawHeading.className = "fine";
+    rawHeading.textContent = "Owner-only OCR text and confidence (unverified)";
+    const rawText = document.createElement("pre");
+    rawText.textContent = (payload.text_blocks || []).map((block, index) =>
+      index + ": " + block.text + " · " + Math.round((block.confidence || 0) * 100) + "%"
+    ).join("\\n");
     const editor = document.createElement("textarea");
     editor.rows = 10; editor.maxLength = 12000; editor.value = JSON.stringify(editable, null, 2);
     const save = document.createElement("button"); save.className = "primary";
@@ -534,7 +540,7 @@ async function showIncidentDocumentExtraction(documentId) {
         await showIncidentDocumentExtraction(documentId);
       } catch(error) { status.textContent = "Correction not saved: " + error.message; save.disabled = false; }
     });
-    root.append(heading, notice, editor, save, status);
+    root.append(heading, notice, rawHeading, rawText, editor, save, status);
   } catch(error) {
     const notice = document.createElement("p"); notice.textContent = error.message; root.append(notice);
   }
