@@ -481,7 +481,9 @@ async function refreshIncidentDocuments() {
         ocr.addEventListener("click", async () => {
           ocr.disabled = true;
           try {
-            const completed = await api(`/api/v1/capture-sessions/${encodeURIComponent(id)}/incident-documents/${encodeURIComponent(item.document_id)}/ocr`, {method:"POST"});
+            const completed = await api(`/api/v1/capture-sessions/${encodeURIComponent(id)}/incident-documents/${encodeURIComponent(item.document_id)}/ocr`, {
+              method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({request_id:uuid()})
+            });
             message("incident-document-message", "OCR completed and encrypted · revision " + completed.revision);
             await showIncidentDocumentExtraction(item.document_id);
           } catch(error) { message("incident-document-message", error.message, true); ocr.disabled = false; }
