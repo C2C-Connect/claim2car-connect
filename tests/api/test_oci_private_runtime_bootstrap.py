@@ -21,7 +21,7 @@ def test_bootstrap_credentials_and_permissions(tmp_path):
  assert "C2C_DELETION_WORKER_TENANT_ID=" in worker_env
  assert "C2C_ARTIFACT_STORAGE_ROOT=/var/lib/claim2car/evidence" in worker_env
  assert "C2C_DELETION_WORKER_DATABASE_URL" not in (out/"runtime.env").read_text()
- for name in ("C2C_INCIDENT_DOCUMENTS_ENABLED","C2C_DOCUMENT_ENCRYPTION_KEY","C2C_DOCUMENT_ENCRYPTION_KEY_ID","C2C_OCR_SERVICE_URL","C2C_OCR_SERVICE_TOKEN"):
+ for name in ("C2C_INCIDENT_DOCUMENTS_ENABLED","C2C_DOCUMENT_ENCRYPTION_KEY","C2C_DOCUMENT_ENCRYPTION_KEY_ID","C2C_DOCUMENT_ENCRYPTION_KEYS_JSON","C2C_OCR_SERVICE_URL","C2C_OCR_SERVICE_TOKEN"):
   assert f"export {name}=" in runtime_env
  assert "export C2C_INCIDENT_DOCUMENTS_ENABLED=true" in runtime_env
  assert "export C2C_OCR_SERVICE_URL=http://claim2car-ocr:8081" in runtime_env
@@ -29,6 +29,11 @@ def test_bootstrap_credentials_and_permissions(tmp_path):
  ocr_token=runtime_env.split("export C2C_OCR_SERVICE_TOKEN=",1)[1].splitlines()[0].strip("'")
  import base64
  assert len(base64.b64decode(doc_key,validate=True))==32
+ keyring_json=runtime_env.split("export C2C_DOCUMENT_ENCRYPTION_KEYS_JSON=",1)[1].splitlines()[0].strip("'")
+ keyring=json.loads(keyring_json)
+ key_id=runtime_env.split("export C2C_DOCUMENT_ENCRYPTION_KEY_ID=",1)[1].splitlines()[0]
+ assert keyring[key_id]==doc_key
+ assert all(len(base64.b64decode(value,validate=True))==32 for value in keyring.values())
  assert len(ocr_token)>=64
  assert doc_key not in (out/"capture-runtime.json").read_text()
  assert ocr_token not in (out/"capture-runtime.json").read_text()
@@ -364,6 +369,7 @@ def _oci_deploy_harness(tmp_path, image_ref, previous_ref="", fail_ready_sha="",
         "export C2C_INCIDENT_DOCUMENTS_ENABLED=true\n"
         "export C2C_DOCUMENT_ENCRYPTION_KEY=\'a2tra2tra2tra2tra2tra2tra2tra2tra2tra2tra2s=\'\n"
         "export C2C_DOCUMENT_ENCRYPTION_KEY_ID=test-key-v1\n"
+        "export C2C_DOCUMENT_ENCRYPTION_KEYS_JSON='{\"test-key-v1\":\"a2tra2tra2tra2tra2tra2tra2tra2tra2tra2tra2s=\"}'\n"
         "export C2C_OCR_SERVICE_URL=http://claim2car-ocr:8081\n"
         "export C2C_OCR_SERVICE_TOKEN=\'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\'\n"
         "export SQUARE_ENVIRONMENT=''\n"
