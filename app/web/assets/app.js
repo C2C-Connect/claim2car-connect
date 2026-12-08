@@ -522,7 +522,7 @@ async function showIncidentDocumentExtraction(documentId) {
     const rawText = document.createElement("pre");
     rawText.textContent = (payload.text_blocks || []).map((block, index) =>
       index + ": " + block.text + " · " + Math.round((block.confidence || 0) * 100) + "%"
-    ).join("\\n");
+    ).join("\n");
     const editor = document.createElement("textarea");
     editor.rows = 10; editor.maxLength = 12000; editor.value = JSON.stringify(editable, null, 2);
     const save = document.createElement("button"); save.className = "primary";
