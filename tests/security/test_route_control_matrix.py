@@ -73,6 +73,8 @@ class M1AuthenticatedRouteTests(unittest.TestCase):
                 ("/v1/capture-sessions", ("GET",)),
                 ("/v1/capture-sessions", ("POST",)),
                 ("/v1/capture-sessions/{session_id}", ("GET",)),
+                ("/v1/claim-cases/{claim_id}/destinations", ("GET",)),
+                ("/v1/claim-cases/{claim_id}/destination-selection", ("POST",)),
             },
         )
 
@@ -116,6 +118,8 @@ class M1AuthenticatedRouteTests(unittest.TestCase):
                 ("/v1/capture-sessions/{session_id}", ("GET",)),
                 ("/v1/capture-sessions/{session_id}/draft", ("GET",)),
                 ("/v1/capture-sessions/{session_id}/draft", ("PUT",)),
+                ("/v1/claim-cases/{claim_id}/destinations", ("GET",)),
+                ("/v1/claim-cases/{claim_id}/destination-selection", ("POST",)),
             },
         )
 
