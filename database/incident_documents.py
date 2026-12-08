@@ -176,12 +176,14 @@ class IncidentDocumentService:
                              reason="owner recorded separate incident document consent", payload=payload)
                 replayed = False
                 if not accepted:
-                    conn.execute(
+                    queued_deletions = conn.execute(
                         "SELECT faos.enqueue_incident_document_deletions(%s::uuid,%s::text,%s::text,%s::text)",
                         (actor.tenant_id, session_id, actor.actor_id, event_id),
-                    )
+                    ).fetchone()[0]
             return {"session_id": session_id, "accepted": accepted,
-                    "disclosure_version": DISCLOSURE_VERSION, "replayed": replayed}
+                    "disclosure_version": DISCLOSURE_VERSION, "replayed": replayed,
+                    "documents_queued_for_deletion": queued_deletions,
+                    "deletion_status": "NOT_REQUESTED" if accepted else "QUEUED_FOR_BACKGROUND_WORKER"}
 
     def upload(self, authorization, session_id, *, request_id, document_id, document_type,
                side, mime_type, original_bytes, sha256_hex):
