@@ -36,6 +36,7 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
             '0039_public_vpic_and_vin_retention.sql',
             '0040_single_artifact_evidence_spine.sql',
             '0041_vehicle_recall_enrichment_event.sql',
+            '0042_encrypted_incident_documents.sql',
         ]))
 
     def test_requires_event_contract_parity_migration(self):
@@ -83,6 +84,8 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
                 '0034_gavel_12_v1_default.sql',
             '0035_consent_withdrawal_queue_ack.sql',
                 '0036_consent_deletion_worker.sql',
+                '0041_vehicle_recall_enrichment_event.sql',
+                '0042_encrypted_incident_documents.sql',
             ]))
 
     def test_rejects_duplicate_authority_migration_names(self):
@@ -116,6 +119,8 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
             'derived_report_event_kind_compatibility.sql',
             'public_vpic_and_vin_retention.sql',
             'single_artifact_evidence_spine.sql',
+            'vehicle_recall_enrichment_event.sql',
+            'encrypted_incident_documents.sql',
         ), start=1)]
         selectors = (
             'test_candidate_manifest.CandidateManifestTests.test_unchanged_candidate_compares',
@@ -182,6 +187,8 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
             '0038_derived_report_event_kind_compatibility.sql',
             '0039_public_vpic_and_vin_retention.sql',
             '0040_single_artifact_evidence_spine.sql',
+            '0041_vehicle_recall_enrichment_event.sql',
+            '0042_encrypted_incident_documents.sql',
         ]
         selectors = (
             'test_migration_plan.MigrationPlanTests.test_order',
