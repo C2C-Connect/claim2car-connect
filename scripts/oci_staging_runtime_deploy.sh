@@ -53,15 +53,6 @@ ocr_arch="$(podman image inspect "$OCR_IMAGE_REF" --format '{{.Os}}/{{.Architect
 podman network exists "$NETWORK" || podman network create "$NETWORK"
 podman network exists "$OCR_NETWORK" || podman network create --internal "$OCR_NETWORK"
 previous_ocr=""; [[ -f "$CONFIG/last-ocr-image-ref" ]] && previous_ocr="$(cat "$CONFIG/last-ocr-image-ref")"
-run_ocr(){ podman stop "$OCR_CONTAINER" >/dev/null 2>&1 || true; podman rm "$OCR_CONTAINER" >/dev/null 2>&1 || true; podman run -d --name "$OCR_CONTAINER" --restart=always --network "$OCR_NETWORK" --network-alias claim2car-ocr --user 10001:10001 --read-only --cap-drop=ALL --security-opt=no-new-privileges --memory=4g --cpus=2 --pids-limit=256 --tmpfs /tmp:rw,nosuid,nodev,noexec,size=512m,uid=10001,gid=10001 -e C2C_OCR_SERVICE_TOKEN="$C2C_OCR_SERVICE_TOKEN" "$1" >/dev/null; }
-wait_for_ocr(){ for i in $(seq 1 90); do if podman exec "$OCR_CONTAINER" python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/health/live',timeout=3).read()" >/dev/null 2>&1; then return 0; fi; sleep 2; done; return 1; }
-restore_ocr(){ local ref="$1"; [[ -n "$ref" ]] || return 1; run_ocr "$ref" && wait_for_ocr; }
-if ! run_ocr "$OCR_IMAGE_REF" || ! wait_for_ocr; then
- podman logs "$OCR_CONTAINER" >&2 || true
- podman stop "$OCR_CONTAINER" >/dev/null 2>&1 || true; podman rm "$OCR_CONTAINER" >/dev/null 2>&1 || true
- if [[ -n "$previous_ocr" ]]; then restore_ocr "$previous_ocr" || fail "OCR sidecar failed and previous OCR image could not be restored."; fi
- fail "Private OCR sidecar failed startup/readiness; integrated app was not changed."
-fi
 if ! podman container exists "$DB_CONTAINER"; then
  podman run -d --name "$DB_CONTAINER" --restart=always --network "$NETWORK" --network-alias claim2car-db -e POSTGRES_PASSWORD="$PG_ADMIN_PASSWORD" -e POSTGRES_DB=postgres -e PGDATA=/var/lib/postgresql/data/pgdata -p 127.0.0.1:5432:5432 -v "$ROOT/postgres:/var/lib/postgresql/data:Z" -v "$CONFIG/postgres-init.sql:/docker-entrypoint-initdb.d/00-bootstrap.sql:ro,Z" "$DB_IMAGE"
 else
@@ -76,6 +67,16 @@ ready=0; for i in $(seq 1 90); do if podman exec "$DB_CONTAINER" pg_isready -U p
 [[ "$ready" == 1 ]] || fail "PostgreSQL not ready."
 podman run --rm --network "$NETWORK" -e MIGRATION_DATABASE_URL="$MIGRATION_DATABASE_URL" "$IMAGE_REF" python -m database.migrate
 podman exec -i "$DB_CONTAINER" psql -U postgres -d claim2car -v ON_ERROR_STOP=1 < "$CONFIG/seed-tenant.sql"
+previous_ocr=""; [[ -f "$CONFIG/last-ocr-image-ref" ]] && previous_ocr="$(cat "$CONFIG/last-ocr-image-ref")"
+run_ocr(){ podman stop "$OCR_CONTAINER" >/dev/null 2>&1 || true; podman rm "$OCR_CONTAINER" >/dev/null 2>&1 || true; podman run -d --name "$OCR_CONTAINER" --restart=always --network "$OCR_NETWORK" --network-alias claim2car-ocr --user 10001:10001 --read-only --cap-drop=ALL --security-opt=no-new-privileges --memory=4g --cpus=2 --pids-limit=256 --tmpfs /tmp:rw,nosuid,nodev,noexec,size=512m,uid=10001,gid=10001 -e C2C_OCR_SERVICE_TOKEN="$C2C_OCR_SERVICE_TOKEN" "$1" >/dev/null; }
+wait_for_ocr(){ for i in $(seq 1 90); do if podman exec "$OCR_CONTAINER" python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/health/live',timeout=3).read()" >/dev/null 2>&1; then return 0; fi; sleep 2; done; return 1; }
+restore_ocr(){ local ref="$1"; [[ -n "$ref" ]] || return 1; run_ocr "$ref" && wait_for_ocr; }
+if ! run_ocr "$OCR_IMAGE_REF" || ! wait_for_ocr; then
+ podman logs "$OCR_CONTAINER" >&2 || true
+ podman stop "$OCR_CONTAINER" >/dev/null 2>&1 || true; podman rm "$OCR_CONTAINER" >/dev/null 2>&1 || true
+ if [[ -n "$previous_ocr" ]]; then restore_ocr "$previous_ocr" || fail "OCR sidecar failed and previous OCR image could not be restored."; fi
+ fail "Private OCR sidecar failed startup/readiness; integrated app was not changed."
+fi
 previous=""; [[ -f "$CONFIG/last-image-ref" ]] && previous="$(cat "$CONFIG/last-image-ref")"
 podman stop "$APP_CONTAINER" >/dev/null 2>&1 || true; podman rm "$APP_CONTAINER" >/dev/null 2>&1 || true
 run_app(){ local ref="$1"; podman run -d --name "$APP_CONTAINER" --restart=always --network "$NETWORK" --user 10001:10001 --read-only --cap-drop=ALL --security-opt=no-new-privileges --tmpfs /tmp:rw,nosuid,nodev,noexec,size=64m,uid=10001,gid=10001 -p "127.0.0.1:$APP_PORT:8000" -e C2C_RUNTIME_MODE=integrated -e APP_DATABASE_URL="$APP_DATABASE_URL" -e C2C_INTERNAL_SERVICE_TOKEN="$C2C_INTERNAL_SERVICE_TOKEN" -e C2C_VIN_HMAC_PEPPER="$C2C_VIN_HMAC_PEPPER" -e C2C_INCIDENT_DOCUMENTS_ENABLED="$C2C_INCIDENT_DOCUMENTS_ENABLED" -e C2C_DOCUMENT_ENCRYPTION_KEY="$C2C_DOCUMENT_ENCRYPTION_KEY" -e C2C_DOCUMENT_ENCRYPTION_KEY_ID="$C2C_DOCUMENT_ENCRYPTION_KEY_ID" -e C2C_DOCUMENT_ENCRYPTION_KEYS_JSON="$C2C_DOCUMENT_ENCRYPTION_KEYS_JSON" -e C2C_OCR_SERVICE_URL="$C2C_OCR_SERVICE_URL" -e C2C_OCR_SERVICE_TOKEN="$C2C_OCR_SERVICE_TOKEN" -e C2C_CAPTURE_CONFIG_FILE=/run/secrets/capture-runtime.json -e C2C_ARTIFACT_STORAGE_ROOT=/var/lib/claim2car/evidence -e C2C_REQUIRE_PERSISTENT_EVIDENCE_MOUNT=true -e SQUARE_ENVIRONMENT="${SQUARE_ENVIRONMENT:-}" -e SQUARE_SANDBOX_ACCESS_TOKEN="${SQUARE_SANDBOX_ACCESS_TOKEN:-}" -e SQUARE_SANDBOX_LOCATION_ID="${SQUARE_SANDBOX_LOCATION_ID:-}" -e SQUARE_SANDBOX_WEBHOOK_SIGNATURE_KEY="${SQUARE_SANDBOX_WEBHOOK_SIGNATURE_KEY:-}" -e SQUARE_SANDBOX_WEBHOOK_URL="${SQUARE_SANDBOX_WEBHOOK_URL:-}" -v "$ROOT/evidence:/var/lib/claim2car/evidence:Z" -v "$CONFIG/capture-runtime.json:/run/secrets/capture-runtime.json:ro,Z" "$ref" >/dev/null && podman network connect "$OCR_NETWORK" "$APP_CONTAINER"; }
