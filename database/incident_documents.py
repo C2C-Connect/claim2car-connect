@@ -289,7 +289,13 @@ class IncidentDocumentService:
     def _ocr_configuration():
         url = os.environ.get("C2C_OCR_SERVICE_URL", "").strip()
         token = os.environ.get("C2C_OCR_SERVICE_TOKEN", "").strip()
+        token_file = os.environ.get("C2C_OCR_SERVICE_TOKEN_FILE", "").strip()
         try:
+            if token_file:
+                token_path = Path(token_file)
+                if token_path.is_symlink() or not token_path.is_file():
+                    raise ValueError()
+                token = token_path.read_text(encoding="utf-8").strip()
             parsed = urlsplit(url)
             private_loopback_http = (
                 parsed.scheme == "http" and parsed.hostname == "claim2car-ocr"
