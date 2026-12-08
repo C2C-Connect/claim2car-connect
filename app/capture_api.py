@@ -48,6 +48,8 @@ from app.damage_localization import zone_for_slot
 from app.vision.photo_baseline import PhotoBaselineError, analyze_photo_bytes
 from app.vehicle_intelligence.vpic import VpicClient
 from app.vehicle_intelligence.recalls import NhtsaRecallClient
+from app.document_crypto import DocumentKeyUnavailable
+from database.incident_documents import IncidentDocumentService, IncidentDocumentOCRUnavailable, MAX_DOCUMENT_BYTES
 from backend.app.reports.damage_assessment import (
     CameraAngle, DamageAssessment, DamageEvidenceImage, DamageFinding,
     DamageReportError, RepairEstimateLine, render_damage_assessment_pdf,
@@ -108,6 +110,29 @@ class IncidentIntakeRequest(BaseModel):
     city: StrictStr = Field(min_length=2, max_length=80)
     region: StrictStr = Field(min_length=2, max_length=2)
     postal_code: StrictStr = Field(min_length=5, max_length=10)
+    class Config:
+        extra = 'forbid'
+
+class IncidentDocumentConsentRequest(BaseModel):
+    request_id: UUID
+    accepted: StrictBool
+    class Config:
+        extra = 'forbid'
+
+class IncidentDocumentRequest(BaseModel):
+    request_id: UUID
+    document_id: UUID
+    document_type: StrictStr = Field(min_length=1, max_length=40)
+    side: StrictStr = Field(min_length=1, max_length=8)
+    payload_base64: StrictStr = Field(min_length=4, max_length=((MAX_DOCUMENT_BYTES + 2) // 3) * 4)
+    sha256: StrictStr = Field(min_length=64, max_length=64, pattern=r"^[0-9a-f]{64}$")
+    mime_type: StrictStr | None = Field(default=None, max_length=127)
+    class Config:
+        extra = 'forbid'
+
+class IncidentDocumentCorrectionRequest(BaseModel):
+    fields: dict[StrictStr, StrictStr]
+    purpose: StrictStr = Field(min_length=1, max_length=64)
     class Config:
         extra = 'forbid'
 
@@ -384,16 +409,17 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
     evidence = None
     spine = None
     incident_intake = None
+    incident_documents = None
     if enable_evidence:
         root = os.environ.get('C2C_ARTIFACT_STORAGE_ROOT')
         pepper = os.environ.get('C2C_VIN_HMAC_PEPPER')
         if not root or not Path(root).is_absolute() or not pepper:
             raise ValueError('PERSISTENT_EVIDENCE_CONFIGURATION_REQUIRED')
-        evidence = CaptureEvidenceService(
-            runtime.store, OriginalByteStore(root, max_bytes=MAX_EVIDENCE_BYTES), pepper
-        )
+        byte_store = OriginalByteStore(root, max_bytes=MAX_EVIDENCE_BYTES)
+        evidence = CaptureEvidenceService(runtime.store, byte_store, pepper)
         spine = EvidenceSpineService(evidence)
         incident_intake = IncidentIntakeService(runtime.store)
+        incident_documents = IncidentDocumentService(runtime.store, byte_store)
 
     @api.exception_handler(RequestValidationError)
     async def invalid_capture_request(request, error):
@@ -650,6 +676,29 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
             except Exception:
                 _fail(500, 'CAPTURE_EVIDENCE_OPERATION_FAILED')
 
+        def invoke_document(action, authorization, session_id=None, **kwargs):
+            try:
+                result = action(authorization, **kwargs) if session_id is None else action(
+                    authorization, str(session_id), **kwargs
+                )
+                return JSONResponse(jsonable_encoder(result), headers=dict(NO_STORE_HEADERS))
+            except AuthenticationError:
+                _fail(401, 'UNAUTHORIZED')
+            except CaptureAuthorizationError:
+                _fail(403, 'INCIDENT_DOCUMENT_AUTHORITY_DENIED')
+            except CaptureSessionNotFound:
+                _fail(404, 'INCIDENT_DOCUMENT_NOT_FOUND')
+            except CaptureSessionConflict:
+                _fail(409, 'INCIDENT_DOCUMENT_CONFLICT')
+            except (DocumentKeyUnavailable, IncidentDocumentOCRUnavailable, ArtifactStorageUnavailable):
+                _fail(503, 'INCIDENT_DOCUMENT_SERVICE_UNAVAILABLE')
+            except (ArtifactIntegrityError, ArtifactNotFound):
+                _fail(409, 'INCIDENT_DOCUMENT_INTEGRITY_FAILURE')
+            except ValueError:
+                _fail(422, 'INVALID_INCIDENT_DOCUMENT_REQUEST')
+            except Exception:
+                _fail(500, 'INCIDENT_DOCUMENT_OPERATION_FAILED')
+
         @api.get('/v1/capture-sessions/{session_id}/evidence-readiness')
         def evidence_readiness(session_id: UUID, authorization: str = Depends(authorize)):
             return invoke_evidence(evidence.evidence_readiness, authorization, session_id)
@@ -701,6 +750,49 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
                 incident_type=body.incident_type, city=body.city,
                 region=body.region, postal_code=body.postal_code,
             )
+
+        @api.post('/v1/capture-sessions/{session_id}/incident-document-consent')
+        def record_incident_document_consent(session_id: UUID, body: IncidentDocumentConsentRequest,
+                                             authorization: str = Depends(authorize)):
+            return invoke_document(incident_documents.record_consent, authorization, session_id,
+                                   request_id=body.request_id, accepted=body.accepted)
+
+        @api.post('/v1/capture-sessions/{session_id}/incident-documents')
+        def upload_incident_document(session_id: UUID, body: IncidentDocumentRequest,
+                                     authorization: str = Depends(authorize)):
+            try:
+                raw = base64.b64decode(body.payload_base64, validate=True)
+            except (ValueError, binascii.Error):
+                _fail(422, 'INVALID_INCIDENT_DOCUMENT_BYTES')
+            return invoke_document(
+                incident_documents.upload, authorization, session_id,
+                request_id=body.request_id, document_id=body.document_id,
+                document_type=body.document_type, side=body.side,
+                mime_type=body.mime_type, original_bytes=raw, sha256_hex=body.sha256,
+            )
+
+        @api.get('/v1/capture-sessions/{session_id}/incident-documents')
+        def list_incident_documents(session_id: UUID, authorization: str = Depends(authorize)):
+            return invoke_document(incident_documents.list_documents, authorization, session_id)
+
+        @api.post('/v1/capture-sessions/{session_id}/incident-documents/{document_id}/ocr')
+        def run_incident_document_ocr(session_id: UUID, document_id: UUID,
+                                      authorization: str = Depends(authorize)):
+            return invoke_document(incident_documents.run_ocr, authorization, session_id, document_id=document_id)
+
+        @api.get('/v1/capture-sessions/{session_id}/incident-documents/{document_id}/extraction')
+        def get_incident_document_extraction(session_id: UUID, document_id: UUID,
+                                             purpose: StrictStr = Query(min_length=1, max_length=64),
+                                             authorization: str = Depends(authorize)):
+            return invoke_document(incident_documents.get_extraction, authorization, session_id,
+                                   document_id=document_id, purpose=purpose)
+
+        @api.put('/v1/capture-sessions/{session_id}/incident-documents/{document_id}/extraction')
+        def correct_incident_document_extraction(session_id: UUID, document_id: UUID,
+                                                 body: IncidentDocumentCorrectionRequest,
+                                                 authorization: str = Depends(authorize)):
+            return invoke_document(incident_documents.correct_extraction, authorization, session_id,
+                                   document_id=document_id, fields=body.fields, purpose=body.purpose)
 
         @api.post('/v1/capture-sessions/{session_id}/vehicle-reference')
         def record_vehicle(session_id: UUID, body: VehicleReferenceRequest, authorization: str = Depends(authorize)):
