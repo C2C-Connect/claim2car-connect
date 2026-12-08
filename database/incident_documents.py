@@ -378,7 +378,7 @@ class IncidentDocumentService:
 
     @staticmethod
     def _append(conn, actor, session_id, history, *, event_id, kind, reason, payload):
-        canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False)
+        canonical = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
         status = conn.execute(
             "SELECT faos.append_event(%s::uuid,%s::text,%s::text,%s::bigint,%s::text,%s::text,%s::text,%s::text,%s::text,%s::text)",
             (actor.tenant_id, session_id, event_id, len(history) + 1, kind,
