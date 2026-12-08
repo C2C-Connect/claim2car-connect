@@ -78,7 +78,7 @@ class MigrationControlsIntegration(unittest.TestCase):
 
     def test_default_entry_point_clean_full_initialization_and_rerun(self):
         plan = self.authority_plan()
-        self.assertEqual(plan[-1].name,'0041_vehicle_recall_enrichment_event.sql')
+        self.assertEqual(plan[-1].name,'0042_encrypted_incident_documents.sql')
         with patch.dict(os.environ,{'MIGRATION_DATABASE_URL':self.url}):
             self.assertEqual(run_migrations(),tuple(item.name for item in plan))
             event_constraint = self.admin_db.execute(
@@ -87,6 +87,8 @@ class MigrationControlsIntegration(unittest.TestCase):
             ).fetchone()[0]
             self.assertIn('VEHICLE_RECALLS_ENRICHED', event_constraint)
             self.assertIn('ARTIFACT_QUALITY_ANALYZED', event_constraint)
+            self.assertIn('INCIDENT_DOCUMENT_REVIEWED', event_constraint)
+            self.assertTrue(self.admin_db.execute("SELECT c.relrowsecurity AND c.relforcerowsecurity FROM pg_class c WHERE c.oid='faos.claim_case_documents'::regclass").fetchone()[0])
             vpic_snapshot_function = self.admin_db.execute(
                 "SELECT pg_get_functiondef('faos.record_vehicle_decode_snapshot(uuid,uuid,text,uuid,text,text,timestamptz,text,text,text,jsonb,text,text)'::regprocedure)"
             ).fetchone()[0]
@@ -212,7 +214,7 @@ class MigrationControlsIntegration(unittest.TestCase):
                     '0037_damage_assessment_reports_and_derived_deletion.sql',
                     '0038_derived_report_event_kind_compatibility.sql',
                     '0039_public_vpic_and_vin_retention.sql','0040_single_artifact_evidence_spine.sql',
-                    '0041_vehicle_recall_enrichment_event.sql',
+                    '0041_vehicle_recall_enrichment_event.sql','0042_encrypted_incident_documents.sql',
                 ))
                 with patch.dict(os.environ,env):
                     with tenant_transaction(fixture.conn,fixture.tenant):
