@@ -85,6 +85,9 @@ BEGIN
  IF NEW.kind NOT IN ('CONSENT_RECORDED','INCIDENT_DOCUMENT_CONSENT_RECORDED') THEN
   RETURN NEW;
  END IF;
+ IF faos.tenant_id() IS NULL OR NEW.tenant_id IS DISTINCT FROM faos.tenant_id() THEN
+  RAISE EXCEPTION 'TENANT_CONTEXT_MISMATCH';
+ END IF;
  payload:=NEW.payload_json::jsonb;
  IF NEW.kind='CONSENT_RECORDED' AND payload->>'accepted'='false'
     AND payload->>'scope'='capture_review'
