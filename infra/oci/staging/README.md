@@ -112,7 +112,7 @@ and are not passed in Run Command text or Podman environment metadata.
 The publish workflow builds both the integrated ARM64 API image and the ARM64
 PaddleOCR image tagged `ocr-sha-<same-source-commit>`. The host derives the
 worker image from the exact app commit, resolves and records its digest, and
-runs it only on the private `claim2car-staging` Podman network. No OCR port is
+runs it only on the separate egress-disabled `claim2car-ocr-private` Podman network, to which only the API container is additionally attached. No OCR port is
 published. The API talks to the fixed internal alias
 `http://claim2car-ocr:8081`; the application rejects arbitrary plaintext HTTP
 OCR endpoints. The deployment verifies worker health before restarting the API
