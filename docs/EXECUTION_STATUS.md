@@ -1,67 +1,79 @@
-# Claim2Car Execution Status — 7 December 2026 (post-PR #220)
+# Claim2Car Execution Status — 7 December 2026 (post-PR #224)
 
 **Authority:** [Tangible Execution Charter & Thread Handoff](TANGIBLE_EXECUTION_CHARTER_2026-12-02.md)  
 **Canonical repository:** `C2C-Connect/claim2car-connect`  
-**Current `main` HEAD:** `85a3d5928c17ac4e0f059f753ba3c35d154cc9db`  
+**Latest product implementation merge:** PR #224 — `b1ce23dc8fc8156ce3a219012c870eb6fa1fc5f1`  
 **Overall Gavel M1:** **NOT ACCEPTED**.
 
-## Latest verified merge
+## Mainline implementation record
 
-- **PR #220** — M1: public NHTSA VIN-first intake and canonical VIN retention  
-  - Merge commit: `85a3d5928c17ac4e0f059f753ba3c35d154cc9db`  
-  - State: **MERGED**  
-  - This completes the prerequisite VIN integration for the First Proven Evidence Spine. It does **not** claim end-to-end M1 acceptance.
+- **PR #220** — merged at `85a3d5928c17ac4e0f059f753ba3c35d154cc9db`: public NHTSA vPIC VIN decode, VIN validation, and canonical VIN retention.
+- **PR #222** — merged at `32234dc36f2959f39ab71914105e503a406c7fd5`: complete 12-v1 full-session manifest/sealing implementation, separately labeled one-artifact partial seal, explicit server-enforced consent binding, reviewer retrieval/decision path, migration 0040, and staging acceptance harness.
+- **PR #224** — merged at `b1ce23dc8fc8156ce3a219012c870eb6fa1fc5f1`: iPad/Safari shell metadata, Web App Manifest route and first-party SVG icon, safe-area/touch-first styling, integrated-runtime manifest route tests, and iPad readiness gates.
+- **PR #223** — closed as superseded; its pre-#222 branch was not merged.
 
-## Active engineering milestone
+## Exact-head verification record
 
-**First Proven Evidence Spine** (sole immediate product-delivery milestone).
+Tested PR #224 candidate: `2172e88ac5694c057665314b4af8a1fdc4addc80`  
+Squash merge: `b1ce23dc8fc8156ce3a219012c870eb6fa1fc5f1`
 
-One connected end-to-end journey on the same persistent incident identifier:
+**13/13 unique workflow types passed; zero failures.**
 
-1. Authorized operator authenticates and creates a real session with persistent ID.
-2. Bound consent is recorded (server-authoritative: disclosure version, protocol, scope, actor, timestamp).
-3. One required original-byte evidence slot is captured offline (claims2car-12-v1).
-4. Evidence + metadata synchronize when connectivity returns.
-5. Server independently verifies the bytes, recomputes the hash, and seals the record.
-6. Application and server can be restarted; evidence remains retrievable.
-7. Authorized reviewer retrieves original bytes, independently verifies hash match, and records an attributable decision.
+- Full suite: 1,170 passed, 7 deselected, 250 subtests passed, 61 warnings.
+  - Workflow run: `47955620108`
+  - Evidence artifact: `full-suite-evidence`, artifact ID `16121890229`
+  - SHA-256: `fd2d08275bc05f2f4221df68d70a443c1296a64fe2b98f6e23e1a9e35bda7be3`
+- Database authority cutover: 434 discovered / 434 executed / 434 successful; zero errors, failures, or skips; all 14 technical criteria passed.
+  - Workflow run: `47955620321`
+  - Evidence artifact: `acceptance-baseline-diagnostics`, artifact ID `16121173207`
+  - SHA-256: `8c97e5e2bacab97586b71b53d5a29e505b9280cc891905a5b1d80a2b52af54e8`
+  - Environment classification: isolated synthetic PostgreSQL 16.4 + PostGIS 3.4.3.
+  - DB technical-gate acceptance applies only to that isolated diagnostic environment; it is not Gavel M1 acceptance.
+- Integrated runtime container smoke: passed, including non-root/volume checks, integrated route/security checks, and ARM64 image build without publishing.
+  - Workflow run: `47955594679`
+- Browser IndexedDB, offline guided capture, VIN, FastAPI, restricted container, controlled synthetic demonstration, and legacy database workflows: passed.
 
-**Evidence of Completion rule:** No artifact → no milestone completion. Independent hash comparison required. Client-supplied hashes do not count as proof.
+## Capability status
 
-**Status language (strict):** Implemented → Verified → Deployed → Field-qualified → Accepted.
+| Capability | Implemented | CI / synthetic verified | Persistent staging | Physical iPad | Accepted |
+|---|---:|---:|---:|---:|---:|
+| NHTSA VIN / canonical VIN retention | Yes | Yes | No | No | No |
+| Server-bound consent gate | Yes | Yes | No | No | No |
+| Single-artifact partial evidence seal | Yes | Yes | No | No | No |
+| Full claims2car-12-v1 manifest/seal | Yes | Yes | No | No | No |
+| Original-byte retrieval and reviewer decision path | Yes | Yes | No | No | No |
+| iPad/Safari PWA shell and manifest route | Yes | Yes | No | No | No |
+| Persistent OCI staging | — | — | **Not deployed** | — | No |
+| Complete field journey | — | — | Not demonstrated | **Not qualified** | No |
+| Overall Gavel M1 | — | — | — | — | **NOT ACCEPTED** |
 
-### Protocol and scope boundaries
+## Important distinction: the two manifests
 
-- Capture protocol frozen at **claims2car-12-v1**. Do not expand M1 to 14- or 16-slot document workflows.
-- `doc_ocr` and typed insurance-card / registration / driver’s-license OCR remain deferred post-M1.
-- VIN / NHTSA vPIC is public manufacturer-specification lookup and is not gated behind a separate owner-consent screen.
-- No live dispatch or live payment activation.
+- **Forensic evidence manifest:** the authoritative full-session `claims2car-12-v1` manifest and seal delivered by PR #222.
+- **PWA Web App Manifest:** `app/web/manifest.webmanifest`, served by the integrated runtime at `/manifest.webmanifest` after PR #224. Its icon is SVG and actual iPadOS home-screen icon rendering remains unverified.
 
-## Previously completed software increments (for context)
+The dynamic 12-v1 slot builder already requests rear-camera capture using `capture=environment`; Safari controls the actual picker presentation. The new work did not create a parallel capture implementation.
 
-- PR #210 — tenant-scoped consent deletion worker (merged, synthetic-tested; not yet deployed or supervised in staging).
-- Evidence substantiation contract work and report pipeline repairs (merged).
+## Remaining execution work — same M1 objective
 
-These establish foundation components. They do not establish the connected spine, persistent staging, or M1 acceptance.
+1. Publish the exact `main` integrated ARM64 image to OCIR using the protected manual publish workflow and retain its immutable digest reference.
+2. Deploy that exact digest to private OCI staging using the protected manual deploy workflow and complete the environment approval. Verify required OCI/OCIR secrets and variables through the workflow preflight; do not expose secret values in repository records.
+3. Run the 12-v1 staging acceptance runner against the deployed revision. Retain one same-session proof chain: persistent incident ID, bound consent, VIN, all 12 original-byte slots, server-computed hashes, full manifest digest, post-restart retrieval/hash match, reviewer decision, and deletion/reconciliation artifacts.
+4. Qualify the deployed application on the target physical iPad: Safari install, camera, offline capture, reconnect, sync, restart, retrieval, and reviewer flow.
+5. Complete the evidence-linked report, dealer acceptance, commercial obligation, and remaining formal M1 acceptance gates.
 
-## Remaining blockers and limits
+The protected workflows are manual by design. No image has been published to OCIR and no OCI staging deployment is recorded as complete. The connected GitHub interface in this session exposes repository and workflow inspection but no manual workflow-dispatch operation; no protected action or approval was bypassed.
 
-- First Proven Evidence Spine is the active work item and is not yet complete.
-- Backup/restore witness and deletion reconciliation against restored backups/PITR are not established.
-- Root application and `/prototype` workbench are not yet fully consolidated.
-- Deletion worker is not deployed or supervised in persistent staging.
-- Physical M5 iPad field qualification is not established.
-- No integrated persistent OCI staging deployment is recorded as completed.
-- LiDAR measurement, autonomous structural adjudication, live dispatch, and live payment are outside M1.
+## Policy and safety boundaries
 
-## Environment and acceptance truth
+- Frozen new-case protocol: `claims2car-12-v1`. 16-v1/16-v2 remain historical/readback compatibility only.
+- Broad `doc_ocr` and typed insurance-card, registration, and driver's-license OCR remain deferred.
+- The legal basis and operational restrictions for evidence collection without full owner authorization remain unresolved; no real-participant use until approved.
+- No live dispatch, live payment, payout activation, or automated fault determination.
+- Original-byte hash consistency does not prove scene authenticity, liability, ownership, or causation.
+- Human review remains authoritative.
+- PostgreSQL 16 + PostGIS remains the persistence authority.
 
-- Exact-head CI and synthetic PostgreSQL results are software verification only.
-- Database technical gates (DB-01–DB-14) are not overall Gavel M1 acceptance.
-- **M1 remains NOT ACCEPTED.** Do not upgrade this state without gate-by-gate artifacts in the required environment.
+## Continuity instruction
 
-## Continuity instructions
-
-The sole immediate product-delivery milestone is the First Proven Evidence Spine. Do not restart planning, reopen historical audits, or expand scope. Preserve exact SHAs, test logs, implementation evidence, and unresolved blockers in every handoff.
-
-Older “next task” statements, prior workstream updates, and historical audits are retained for chronology only and are superseded by the active milestone above.
+Do not restart a historical repository audit or build a competing prototype. Continue from the merged `main` implementation. The next unfinished operation is the protected OCI publish/deploy sequence, followed by observable staging proof and physical iPad qualification. Keep Implemented, Verified, Deployed, Field-qualified, and Accepted as separate statuses.
