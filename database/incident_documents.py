@@ -199,7 +199,7 @@ class IncidentDocumentService:
         if not isinstance(sha256_hex, str) or hashlib.sha256(original_bytes).hexdigest() != sha256_hex:
             raise ValueError("INCIDENT_DOCUMENT_SOURCE_DIGEST_MISMATCH")
         detected, _signature_verified = resolve_media_type(original_bytes, mime_type)
-        if detected not in ("image/jpeg", "image/png", "image/webp"):
+        if detected not in ("image/jpeg", "image/png", "image/webp", "image/heic"):
             raise ValueError("INCIDENT_DOCUMENT_MEDIA_TYPE_UNSUPPORTED")
         cipher = DocumentCipher.from_environment()
         return self._upload_authorized(
