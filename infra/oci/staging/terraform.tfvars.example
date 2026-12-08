@@ -23,3 +23,9 @@ block_volume_budget_gbs  = 200
 # tenancy_ocid = "ocid1.tenancy.oc1..REPLACE"
 # enable_private_runcommand_deploy = true
 # ocir_auth_secret_ocid = "ocid1.vaultsecret.oc1..REPLACE"
+
+# Required for the private document/OCR runtime when Run Command deployment is enabled.
+# The document secret JSON must contain {"active_key_id":"...","keyring":{"<version-id>":"<base64-32-byte-key>"}}.
+# The OCR token secret contains one 43-128 character URL-safe bearer token.
+# document_kek_secret_ocid = "ocid1.vaultsecret.oc1..REPLACE"
+# ocr_service_token_secret_ocid = "ocid1.vaultsecret.oc1..REPLACE"
