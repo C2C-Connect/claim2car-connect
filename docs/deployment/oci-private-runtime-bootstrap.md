@@ -13,3 +13,26 @@ Script checks both persistent mounts, UID/GID and modes, pulls ARM64 images, sta
 Optional Sandbox configuration may be injected only through the approved runtime secret store: `SQUARE_ENVIRONMENT=sandbox`, `SQUARE_SANDBOX_ACCESS_TOKEN`, `SQUARE_SANDBOX_LOCATION_ID`, `SQUARE_SANDBOX_WEBHOOK_SIGNATURE_KEY`, and `SQUARE_SANDBOX_WEBHOOK_URL`. Do not put Square secrets in the generated bootstrap directory or source repository; provider webhook delivery is not reachable from the private host without a separately reviewed relay.
 
 Constraints: single synthetic tenant only; DB login `c2c_app` (a member of the non-login `faos_app` privilege role) and the separate `c2c_deletion_worker` login are each tenant-bound. The worker group has no direct outbox-table or event-journal privileges and no BYPASSRLS/superuser rights; database work is restricted to narrow tenant-scoped SECURITY DEFINER functions. The deploy script launches the deletion worker as a separate supervised container. Its database DSN is never passed to the API container or stored in the API capture runtime JSON. The API, OCR sidecar, and deletion worker remain three distinct containers with distinct privileges and mounts. No multi-tenant production. DB init only on empty volume. App binds loopback only: private TLS/tunnel remains necessary for phone testing. Readiness is not capture acceptance, inference, adjudication, dispatch, payments, or production release.
+
+
+## Encrypted document/OCR activation
+
+Before running the protected runtime deploy, create two OCI Vault secrets and
+configure the exact OCIDs in the root-owned `runtime.env`:
+`OCI_DOCUMENT_KEK_SECRET_OCID` and
+`OCI_OCR_SERVICE_TOKEN_SECRET_OCID`. The Terraform stack must be applied with
+the same two OCIDs so the instance principal receives read access only to those
+secrets plus the existing OCIR secret. The document KEK secret JSON must be
+`{"active_key_id":"<key-version>","keyring":{"<key-version>":"<base64-32-byte-key>"}}`.
+The OCR secret contains a 43-128 character URL-safe bearer token. Do not place
+secret values in Run Command arguments, GitHub variables, or source control.
+
+The deployment fetches both secrets with OCI instance principal, writes
+root-owned read-only files accessible to UID/GID 10001, and mounts them into
+only the API/OCR containers that need them. It builds the OCR image reference
+from the exact API source commit, resolves the OCR digest, and stores that
+digest for rollback. The OCR worker has no published port. The deletion worker
+uses the integrated app image, separate database login and a separate mounted
+database-credential file; it shares only the persistent evidence volume with
+the API. The API container never receives the deletion-worker database
+credential. All three containers are supervised by Podman restart policy.
