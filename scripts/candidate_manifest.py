@@ -100,7 +100,7 @@ REQUIRED += ['authority_migrations/0041_vehicle_recall_enrichment_event.sql', 'a
 REQUIRED += [
     'authority_migrations/0042_encrypted_incident_documents.sql',
     'database/incident_documents.py',
-    'tests/api/test_incident_documents.py',
+    'tests/api/test_incident_documents.py','tests/api/test_capture_api.py','tests/api/test_health.py',
     'tests/api/test_oci_runcommand_deploy.py',
     'workers/document_ocr/main.py','workers/document_ocr/Dockerfile','workers/document_ocr/requirements.txt',
     'app/capture_api.py','app/domain_events.py','app/main.py',
