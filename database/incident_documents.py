@@ -7,7 +7,7 @@ import json
 import os
 import re
 from pathlib import Path
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid5
 
 import httpx
 
@@ -289,9 +289,11 @@ class IncidentDocumentService:
             raise IncidentDocumentOCRUnavailable("INCIDENT_DOCUMENT_OCR_NOT_CONFIGURED")
         return url.rstrip("/") + "/v1/ocr", token
 
-    def run_ocr(self, authorization, session_id, document_id):
+    def run_ocr(self, authorization, session_id, document_id, *, request_id):
         session_id = self._uuid(session_id, "INVALID_CAPTURE_SESSION_ID")
         document_id = self._uuid(document_id, "INVALID_DOCUMENT_ID")
+        request_id = self._uuid(request_id, "INVALID_REQUEST_ID")
+        extraction_id = str(uuid5(UUID(document_id), request_id))
         cipher = DocumentCipher.from_environment()
         endpoint, token = self._ocr_configuration()
         with self.sessions._authorized(authorization) as (conn, actor):
@@ -305,6 +307,16 @@ class IncidentDocumentService:
             row = self._document_row(conn, actor, session_id, document_id)
             if row[14] != "ACTIVE":
                 raise CaptureSessionConflict("INCIDENT_DOCUMENT_NOT_ACTIVE")
+            previous = conn.execute(
+                "SELECT revision,extraction_status FROM faos.incident_document_extractions "
+                "WHERE tenant_id=%s AND session_id=%s AND document_id=%s AND extraction_id=%s",
+                (actor.tenant_id, session_id, document_id, extraction_id),
+            ).fetchone()
+            if previous is not None:
+                return {"session_id": session_id, "document_id": document_id,
+                        "extraction_id": extraction_id, "revision": previous[0],
+                        "status": previous[1], "review_required": previous[1] == "OCR_COMPLETED",
+                        "replayed": True}
             metadata = self._metadata(row)
             key = ArtifactKey(actor.tenant_id, UUID(session_id), UUID(document_id))
             ciphertext = self.byte_store.get(key, expected_sha256=row[7])
@@ -323,6 +335,8 @@ class IncidentDocumentService:
                 follow_redirects=False,
             )
             response.raise_for_status()
+            if len(response.content) > 5 * 1024 * 1024:
+                raise ValueError("OCR_RESPONSE_TOO_LARGE")
             result = response.json()
         except (httpx.HTTPError, ValueError, TypeError):
             raise IncidentDocumentOCRUnavailable("INCIDENT_DOCUMENT_OCR_UNAVAILABLE") from None
@@ -353,7 +367,6 @@ class IncidentDocumentService:
                 actor.tenant_id, session_id, document_id, row[6], encoded,
                 bytes(row[11]), bytes(row[12]), row[13],
             )
-            extraction_id = str(uuid4())
             revision = conn.execute(
                 """SELECT faos.save_incident_document_extraction(
                    %s::uuid,%s::text,%s::uuid,%s::uuid,%s::text,%s::text,%s::text,%s::text,
@@ -431,12 +444,8 @@ class IncidentDocumentService:
                               "review_status": "HUMAN_CONFIRMED"}
         with self.sessions._authorized(authorization) as (conn, actor):
             session, history = self._history(conn, actor, session_id)
-            if actor.actor_role == "owner" and session.owner_actor_id == actor.actor_id and purpose == "owner_review":
-                pass
-            elif actor.actor_role == "supervisor" and purpose == "incident_document_review":
-                pass
-            else:
-                raise CaptureAuthorizationError("INCIDENT_DOCUMENT_CORRECTION_PURPOSE_DENIED")
+            if not (actor.actor_role == "owner" and session.owner_actor_id == actor.actor_id and purpose == "owner_review"):
+                raise CaptureAuthorizationError("INCIDENT_DOCUMENT_OWNER_CORRECTION_REQUIRED")
             self._require_capture_consent(history, session.owner_actor_id)
             self._require_document_consent(history, session.owner_actor_id)
             row = self._document_row(conn, actor, session_id, document_id)
