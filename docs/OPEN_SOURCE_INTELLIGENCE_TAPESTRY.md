@@ -10,7 +10,7 @@
 | VIN specifications | NHTSA vPIC | app/vehicle_intelligence/vpic.py | Already integrated before this branch |
 | Recall context | NHTSA Recalls API | app/vehicle_intelligence/recalls.py + database/capture_evidence.py + app/capture_api.py | Persisted in canonical tenant event journal; POST/GET vehicle-intelligence routes wired |
 | Document OCR | PaddleOCR 3.8.0 | workers/document_ocr/ | Private stateless worker implemented; not deployed or connected |
-| Image descriptors | OpenCV | app/vision/opencv_quality.py | Adapter implemented; optional dependency not added to core runtime |
+| Image descriptors | OpenCV | app/vision/opencv_quality.py + database/capture_evidence.py + app/capture_api.py | Pinned in integrated API runtime; descriptive metrics persisted against original artifact in canonical event journal |
 | Human annotation | CVAT Community | app/intelligence_tapestry/cvat.py | CVAT rectangle-export mapper implemented; CVAT not deployed |
 | Public references | Scrapy | research_collector/ | Fixed-source collector implemented; not scheduled |
 
@@ -21,7 +21,7 @@ The machine-readable resource inventory is app.intelligence_tapestry.registry.re
 1. The existing tenant-authorized incident and 12-v1 session remain canonical.
 2. The existing vPIC client remains the only VIN decoder. Recall lookup consumes make/model/year from the currently persisted server-side vPIC profile, binds the lookup to its VIN HMAC and vPIC response digest, and appends a separate VEHICLE_RECALLS_ENRICHED event. The operator API is POST /v1/capture-sessions/{session_id}/vehicle-recalls; GET /v1/capture-sessions/{session_id}/vehicle-intelligence returns the current linked profile and recall sidecar. The authority migration 0041_vehicle_recall_enrichment_event.sql adds the event kind without changing the original VIN or 12-v1 capture records.
 3. OCR accepts an already-authorized document artifact through a private service boundary. It returns text blocks, confidence, bounding boxes and the source SHA-256. It does not store files or results. The caller must persist a versioned extraction record against the immutable evidence artifact.
-4. OpenCV computes in-memory image-space descriptors. It never modifies the original bytes.
+4. OpenCV computes in-memory image-space descriptors from the exact registered original bytes. POST /v1/capture-sessions/{session_id}/artifacts/{artifact_id}/quality-analysis appends ARTIFACT_QUALITY_ANALYZED to the tenant journal, bound to the original artifact event and SHA-256. The endpoint exposes no universal pass/fail threshold and does not modify the original bytes.
 5. CVAT rectangles are mapped to existing DamageAnnotation / DamageRegion types for controlled dataset curation. They are not claim findings or reviewer decisions.
 6. Scrapy collects two fixed NHTSA reference pages only, obeying robots.txt, with no redirects, cookies, link-following, login, CAPTCHA or paywall bypass.
 
