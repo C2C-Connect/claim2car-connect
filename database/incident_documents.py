@@ -781,13 +781,18 @@ class IncidentDocumentService:
             prior_extraction = json.loads(self._decrypt(
                 current[2], current[3], aad_current + b"|extraction", current_key_id
             ).decode("utf-8"))
-            if current_review_status == "HUMAN_REVIEWED":
-                extraction["confirmed_fields"] = prior_extraction.get("confirmed_fields", {})
-                if "human_review" in prior_extraction:
-                    extraction["human_review"] = prior_extraction["human_review"]
-            else:
-                extraction["confirmed_fields"] = {}
-                extraction.pop("human_review", None)
+            # New OCR output has not been reviewed. Preserve the operator's
+            # prior confirmed values, but demote the document back to pending
+            # review so the new OCR text cannot inherit an old approval.
+            extraction["confirmed_fields"] = prior_extraction.get("confirmed_fields", {})
+            prior_review = prior_extraction.get("human_review") or prior_extraction.get("prior_human_review")
+            if prior_review:
+                extraction["prior_human_review"] = prior_review
+            extraction.pop("human_review", None)
+            extraction["human_review_required"] = True
+            current_review_status = "PENDING_HUMAN_REVIEW"
+            current_reviewed_by = None
+            current_reviewed_at = None
             aad_new = self._aad(actor.tenant_id, session_id, document_id, doc_type, side, source_sha, self._key_id)
             source_nonce, source_ciphertext = self._encrypt(source, aad_new + b"|source")
             extraction_nonce, extraction_ciphertext = self._encrypt(
@@ -811,7 +816,7 @@ class IncidentDocumentService:
             self._append(
                 conn, actor, session_id, history,
                 event_id=retry_event_id, kind="INCIDENT_DOCUMENT_OCR_COMPLETED",
-                reason="private OCR retry completed; extraction and prior human-confirmed fields remain encrypted",
+                reason="private OCR retry completed; prior confirmed values preserved and renewed human review required",
                 payload={"document_id": document_id, "request_id": request_id,
                          "source_sha256": source_sha, "engine": "PaddleOCR",
                          "engine_version": extraction["engine_version"],
