@@ -1,13 +1,49 @@
 import base64
 import hashlib
 import json
+import os
+import tempfile
 import unittest
+from unittest.mock import Mock, patch
+from fastapi.testclient import TestClient
+from app.capture_api import CaptureRuntime, create_capture_app
+from app.identity import CredentialResolver
+from app.main import Settings
 
 from database.capture_sessions import CaptureSessionStore, CaptureSessionConflict
 from database.incident_documents import (
     IncidentDocumentService, PrivateOcrClient, DocumentOcrUnavailable,
     suggest_labeled_fields,
 )
+
+
+class IncidentDocumentRouteCompositionTests(unittest.TestCase):
+    def test_enabled_integrated_capture_app_mounts_document_routes(self):
+        store = Mock(spec=CaptureSessionStore)
+        runtime = CaptureRuntime(CredentialResolver([]), store, Settings())
+        env = {
+            "C2C_ARTIFACT_STORAGE_ROOT": tempfile.gettempdir(),
+            "C2C_VIN_HMAC_PEPPER": "P" * 43,
+            "C2C_INCIDENT_DOCUMENTS_ENABLED": "true",
+            "C2C_DOCUMENT_ENCRYPTION_KEY": base64.b64encode(b"k" * 32).decode("ascii"),
+            "C2C_DOCUMENT_ENCRYPTION_KEY_ID": "test-key-v1",
+            "C2C_OCR_SERVICE_URL": "http://claim2car-ocr:8081",
+            "C2C_OCR_SERVICE_TOKEN": "x" * 48,
+        }
+        with patch.dict(os.environ, env), \
+             patch("app.capture_api.CollisionLifecycleStore"), \
+             patch("app.capture_api.ClaimCaseStore"), \
+             patch("app.capture_api.CaptureEvidenceService"), \
+             patch("app.capture_api.EvidenceSpineService"), \
+             patch("app.capture_api.IncidentIntakeService"), \
+             patch("app.capture_api.IncidentDocumentService"), \
+             patch("app.capture_api.PrivateOcrClient"):
+            app = create_capture_app(runtime, enable_evidence=True)
+        paths = {route.path for route in app.routes}
+        self.assertIn("/v1/capture-sessions/{session_id}/incident-document-consent", paths)
+        self.assertIn("/v1/capture-sessions/{session_id}/incident-documents", paths)
+        self.assertIn("/v1/capture-sessions/{session_id}/incident-documents/{document_id}", paths)
+        self.assertIn("/v1/capture-sessions/{session_id}/incident-documents/{document_id}/review", paths)
 
 
 class IncidentDocumentCryptoTests(unittest.TestCase):
