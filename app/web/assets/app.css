@@ -118,6 +118,15 @@ footer {
   }
 }
 
+.document-field-editor{display:grid;gap:10px;margin:12px 0}
+.document-field{display:grid;gap:6px;padding:10px;border:1px solid var(--line,#d6dbe1);border-radius:12px}
+.document-field span{font-size:.82rem;font-weight:650;text-transform:capitalize}
+.document-field input{min-height:44px;width:100%;box-sizing:border-box}
+
+
+  }
+}
+
 /* Field-ops status strip: network, pending originals, service-worker shell */
 .field-ops-status {
   display: flex;

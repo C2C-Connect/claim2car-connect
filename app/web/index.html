@@ -105,9 +105,23 @@
         <button id="load-incident-details" class="secondary">Load owner-submitted incident details</button>
         <div id="incident-details" class="owned-sessions" aria-live="polite"></div>
         <div class="rule"></div>
+        <h4>Separate encrypted incident documents</h4>
+        <p class="fine">Insurance cards, vehicle registrations and driver's licenses are stored as a separate incident-document sidecar, not as 12-v1 capture slots. Each type requires the owner's separate consent. Images and OCR text are AES-256-GCM encrypted before database persistence. OCR suggestions are unverified; a human must review and confirm every value. No DMV/DPS or insurer lookup is triggered.</p>
+        <label for="incident-document-type">Document type</label>
+        <select id="incident-document-type"><option value="insurance_card">Insurance card</option><option value="vehicle_registration">Vehicle registration</option><option value="drivers_license">Driver's license</option></select>
+        <label for="incident-document-side">Document side</label>
+        <select id="incident-document-side"><option value="front">Front</option><option value="back">Back</option><option value="single">Single-sided</option></select>
+        <label for="incident-document-file">Photograph or select document image</label>
+        <input id="incident-document-file" type="file" accept="image/jpeg,image/png,image/webp" capture="environment">
+        <button id="upload-incident-document" class="secondary">Encrypt, process and save document</button>
+        <button id="refresh-incident-documents" class="quiet">Refresh saved documents</button>
+        <div id="incident-documents" class="owned-sessions" aria-live="polite"></div>
+        <div class="rule"></div>
         <h4>Vehicle reference</h4>
         <label for="vin">VIN</label><input id="vin" maxlength="17" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="17-character VIN" enterkeyhint="done">
+        <button id="preview-vin-decode" class="secondary">Decode VIN using public NHTSA data</button>
         <button id="save-vin" class="secondary">Validate and record VIN</button>
+        <p id="vehicle-intelligence-status" class="fine" aria-live="polite">VIN decode is public manufacturer-reported information; it does not establish ownership or physical condition.</p>
         <div class="rule"></div>
         <h4>Original evidence capture</h4>
         <p class="fine">Choose a photo for each slot. On iPad Safari, the rear-camera capture option is offered where supported; operators may also choose an existing photo. The original file bytes are saved in this browser's IndexedDB queue before upload and are synchronized unchanged in FIFO order. Pending originals can be retried after connectivity returns or the page is reopened. Pending originals are AES-GCM encrypted in IndexedDB with authenticated capture metadata using a key derived from the operator token held only in memory; re-enter the same token to recover and sync. This is not WORM storage or a field-qualified durability guarantee. Do not use real participant evidence until the staging, legal, and device gates are satisfied. Review each image yourself and check its quality box only when the required view is clear and usable; this is an advisory operator attestation, not an automated image-quality assessment.</p>
@@ -116,6 +130,7 @@
         <button id="seal-first-evidence" class="secondary" disabled>Seal one verified original</button>
         <p class="fine">A single-artifact seal proves one original only. The incident remains incomplete until all required 12-v1 slots and checks are completed and the full manifest is sealed.</p>
         <button id="record-quality" class="secondary">Record advisory quality checks</button>
+        <button id="analyze-registered-images" class="secondary">Analyze registered images (descriptive only)</button>
         <button id="seal-case" class="primary">Seal verified evidence manifest</button>
         <p id="operator-message" class="message" role="status"></p>
       </section>
@@ -141,6 +156,17 @@
           <p>You may decline or withdraw this supplemental consent. Withdrawal deletes the separately stored structured incident details.</p>
           <span class="fine">Disclosure version: incident-intake-v1 · Draft pending legal review</span>
         </div>
+        <div class="rule"></div>
+        <h4>Separate consent for identity and insurance documents</h4>
+        <p class="fine">The consent record is bound to the exact disclosure version and SHA-256 shown below. Load it after choosing the document type and before accepting.</p>
+        <label for="incident-document-consent-type">Document type for this consent decision</label>
+        <select id="incident-document-consent-type"><option value="insurance_card">Insurance card</option><option value="vehicle_registration">Vehicle registration</option><option value="drivers_license">Driver's license</option></select>
+        <button id="load-incident-document-disclosure" class="secondary">Load exact document disclosure</button>
+        <div id="incident-document-disclosure" class="disclosure" aria-live="polite"><p>Load the server-owned disclosure before recording consent.</p></div>
+        <label class="consent"><input id="incident-document-consent-accepted" type="checkbox" disabled> I separately consent to processing and encrypted storage of this document type.</label>
+        <button id="record-incident-document-consent" class="secondary">Record selected document consent</button>
+        <button id="withdraw-incident-document-consent" class="quiet">Withdraw selected document consent</button>
+        <p id="incident-document-consent-message" class="message" role="status"></p>
         <label class="consent"><input id="incident-consent-accepted" type="checkbox"> I separately consent to the structured incident details described above.</label>
         <button id="record-incident-consent" class="secondary">Record supplemental consent</button>
         <div class="incident-fields">

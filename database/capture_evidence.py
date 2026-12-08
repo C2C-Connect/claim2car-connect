@@ -287,7 +287,7 @@ class CaptureEvidenceService:
         # This keeps reviewer context resolvable after review, report creation,
         # exception handling, and consented incident/vehicle sidecars.
         sidecar = {
-            "VEHICLE_DECODE_CONSENT_RECORDED", "VEHICLE_PROFILE_DECODED",
+            "VEHICLE_DECODE_CONSENT_RECORDED", "VEHICLE_PROFILE_DECODED", "VEHICLE_RECALLS_ENRICHED", "ARTIFACT_QUALITY_ANALYZED",
             "REVIEW_RECORDED", "EVIDENCE_SPINE_SEALED", "EVIDENCE_SPINE_REVIEW_RECORDED",
             "DAMAGE_ASSESSMENT_REPORT_GENERATED",
             "CAPTURE_EXCEPTION_RECORDED", "CAPTURE_EXCEPTION_RESOLVED",
@@ -1168,6 +1168,276 @@ class CaptureEvidenceService:
             "persisted_to_incident": True,
             "replayed": False,
         }
+
+    def get_vehicle_intelligence(self, authorization, session_id):
+        """Read current vPIC and recall enrichments from the canonical incident journal."""
+        session_id = self._session_id(session_id)
+        with self.sessions._authorized(authorization) as (conn, actor):
+            if actor.actor_role not in ("operator", "supervisor"):
+                raise CaptureAuthorizationError("OPERATOR_IDENTITY_REQUIRED")
+            _session, history = self._history(conn, actor, session_id, creator_required=True)
+            consent = self._consent_state(history)
+            identity = self._vehicle_identity(history, consent)
+            if identity is None:
+                raise CaptureSessionConflict("VEHICLE_REFERENCE_REQUIRED")
+            profile_event = next((
+                item for item in reversed(history)
+                if item[0] == "VEHICLE_PROFILE_DECODED"
+                and type(item[2]) is dict
+                and item[2].get("vin_hmac_sha256") == identity["vin_hmac_sha256"]
+            ), None)
+            if profile_event is None:
+                return {
+                    "session_id": session_id, "vin_hmac_sha256": identity["vin_hmac_sha256"],
+                    "vehicle_profile_status": "NOT_DECODED", "vehicle_profile": None,
+                    "recall_status": "NOT_LOOKED_UP", "recalls": [],
+                }
+            profile_payload = profile_event[2]
+            recall_event = next((
+                item for item in reversed(history)
+                if item[0] == "VEHICLE_RECALLS_ENRICHED"
+                and type(item[2]) is dict
+                and item[2].get("vin_hmac_sha256") == identity["vin_hmac_sha256"]
+                and item[2].get("source_vpic_response_sha256") == profile_payload.get("response_sha256")
+            ), None)
+            recall_payload = recall_event[2] if recall_event else None
+            return {
+                "session_id": session_id,
+                "vin_hmac_sha256": identity["vin_hmac_sha256"],
+                "vehicle_profile_status": profile_payload.get("enrichment_status", "UNAVAILABLE"),
+                "vehicle_profile": {
+                    "provider": profile_payload.get("provider"),
+                    "provider_api": profile_payload.get("provider_api"),
+                    "requested_at": profile_payload.get("requested_at"),
+                    "response_sha256": profile_payload.get("response_sha256"),
+                    "attributes": profile_payload.get("attributes") or {},
+                    "physics_input_eligibility": "NOT_ESTABLISHED",
+                },
+                "recall_status": recall_payload.get("status", "NOT_LOOKED_UP") if recall_payload else "NOT_LOOKED_UP",
+                "recall_provider": recall_payload.get("provider") if recall_payload else None,
+                "recall_requested_at": recall_payload.get("requested_at") if recall_payload else None,
+                "recall_response_sha256": recall_payload.get("response_sha256") if recall_payload else None,
+                "recalls": recall_payload.get("campaigns", []) if recall_payload else [],
+                "recall_limitation": recall_payload.get("limitation") if recall_payload else (
+                    "No recall lookup has been recorded for the current server-verified vehicle profile."
+                ),
+            }
+
+    def enrich_vehicle_recalls(self, authorization, session_id, *, request_id, client):
+        """Persist NHTSA recall context against the current server-verified vPIC profile."""
+        from app.vehicle_intelligence.recalls import RecallLookupError
+
+        session_id = self._session_id(session_id)
+        request_id = self._request_id(request_id)
+        if client is None or not callable(getattr(client, "lookup", None)):
+            raise ValueError("RECALL_PROVIDER_CONFIGURATION_REQUIRED")
+        event_id = "vehicle-recalls:" + request_id
+        with self.sessions._authorized(authorization) as (conn, actor):
+            if actor.actor_role not in ("operator", "supervisor"):
+                raise CaptureAuthorizationError("OPERATOR_IDENTITY_REQUIRED")
+            _session, history = self._history(conn, actor, session_id, creator_required=True)
+            consent = self._consent_state(history)
+            if consent is None:
+                raise CaptureAuthorizationError("ACTIVE_CAPTURE_OWNER_CONSENT_REQUIRED")
+            self._require_claim_case_consent_binding(_session, consent)
+            identity = self._vehicle_identity(history, consent)
+            if identity is None:
+                raise CaptureSessionConflict("VEHICLE_REFERENCE_REQUIRED")
+            profile_event = next((
+                item for item in reversed(history)
+                if item[0] == "VEHICLE_PROFILE_DECODED"
+                and type(item[2]) is dict
+                and item[2].get("vin_hmac_sha256") == identity["vin_hmac_sha256"]
+            ), None)
+            if profile_event is None:
+                raise CaptureSessionConflict("SERVER_VPIC_PROFILE_REQUIRED")
+            profile_payload = profile_event[2]
+            for old_kind, _old_actor, old, old_id in history:
+                if old_id == event_id:
+                    if old_kind != "VEHICLE_RECALLS_ENRICHED" or type(old) is not dict:
+                        raise CaptureSessionConflict("IDEMPOTENCY_CONFLICT")
+                    if (old.get("vin_hmac_sha256") != identity["vin_hmac_sha256"]
+                            or old.get("source_vpic_response_sha256") != profile_payload.get("response_sha256")):
+                        raise CaptureSessionConflict("IDEMPOTENCY_CONFLICT")
+                    return {
+                        "session_id": session_id, "status": old.get("status"),
+                        "provider": old.get("provider"), "requested_at": old.get("requested_at"),
+                        "response_sha256": old.get("response_sha256"),
+                        "campaigns": old.get("campaigns", []),
+                        "limitation": old.get("limitation"), "persisted_to_incident": True,
+                        "replayed": True,
+                    }
+
+            attributes = profile_payload.get("attributes") or {}
+            make = (attributes.get("make") or {}).get("value")
+            model = (attributes.get("model") or {}).get("value")
+            model_year = (attributes.get("model_year") or {}).get("value")
+            if (profile_payload.get("enrichment_status") != "DECODED_LIVE"
+                    or not isinstance(make, str) or not make.strip()
+                    or not isinstance(model, str) or not model.strip()
+                    or type(model_year) is not int):
+                raise CaptureSessionConflict("SERVER_VPIC_VEHICLE_ATTRIBUTES_UNAVAILABLE")
+            source_vpic_event_id = profile_event[3]
+            source_vpic_response_sha256 = profile_payload.get("response_sha256")
+
+        try:
+            result = client.lookup(model_year=model_year, make=make, model=model)
+            payload = {
+                "request_id": request_id,
+                "vin_hmac_sha256": identity["vin_hmac_sha256"],
+                "source_vpic_event_id": source_vpic_event_id,
+                "source_vpic_response_sha256": source_vpic_response_sha256,
+                "provider": result.get("provider"),
+                "requested_at": result.get("requested_at"),
+                "status": result.get("status"),
+                "response_sha256": result.get("response_sha256"),
+                "query": result.get("query"),
+                "campaigns": result.get("campaigns", []),
+                "limitation": result.get("limitation"),
+                "error_code": None,
+            }
+        except RecallLookupError as error:
+            payload = {
+                "request_id": request_id,
+                "vin_hmac_sha256": identity["vin_hmac_sha256"],
+                "source_vpic_event_id": source_vpic_event_id,
+                "source_vpic_response_sha256": source_vpic_response_sha256,
+                "provider": "NHTSA_RECALLS_BY_VEHICLE",
+                "requested_at": datetime.now(timezone.utc).isoformat(),
+                "status": "UNAVAILABLE",
+                "response_sha256": None,
+                "query": {"model_year": model_year, "make": make, "model": model},
+                "campaigns": [],
+                "limitation": "Recall provider result unavailable; no conclusion about recall existence or applicability can be drawn.",
+                "error_code": error.code,
+            }
+
+        with self.sessions._authorized(authorization) as (conn, actor):
+            if actor.actor_role not in ("operator", "supervisor"):
+                raise CaptureAuthorizationError("OPERATOR_IDENTITY_REQUIRED")
+            _session, history = self._history(conn, actor, session_id, creator_required=True)
+            current_consent = self._consent_state(history)
+            if current_consent is None:
+                raise CaptureAuthorizationError("ACTIVE_CAPTURE_OWNER_CONSENT_REQUIRED")
+            self._require_claim_case_consent_binding(_session, current_consent)
+            current_identity = self._vehicle_identity(history, current_consent)
+            if (current_identity is None
+                    or current_identity["vin_hmac_sha256"] != identity["vin_hmac_sha256"]):
+                raise CaptureSessionConflict("VEHICLE_IDENTITY_CHANGED_DURING_RECALL_LOOKUP")
+            current_profile = next((
+                item for item in reversed(history)
+                if item[0] == "VEHICLE_PROFILE_DECODED"
+                and type(item[2]) is dict
+                and item[2].get("vin_hmac_sha256") == identity["vin_hmac_sha256"]
+            ), None)
+            if current_profile is None or current_profile[3] != source_vpic_event_id:
+                raise CaptureSessionConflict("VEHICLE_PROFILE_CHANGED_DURING_RECALL_LOOKUP")
+            self._append(
+                conn, actor, session_id, history, event_id=event_id,
+                kind="VEHICLE_RECALLS_ENRICHED",
+                reason="public NHTSA model-level recall context recorded against verified vPIC profile",
+                payload=payload,
+            )
+        return {
+            "session_id": session_id, "status": payload["status"],
+            "provider": payload["provider"], "requested_at": payload["requested_at"],
+            "response_sha256": payload["response_sha256"],
+            "campaigns": payload["campaigns"], "limitation": payload["limitation"],
+            "error_code": payload["error_code"], "persisted_to_incident": True,
+            "replayed": False,
+        }
+
+    def analyze_registered_artifact_quality(self, authorization, session_id, *, request_id, artifact_id):
+        """Analyze a registered original image and append descriptive metrics to its incident journal."""
+        from app.vision.opencv_quality import analyze_image_quality
+
+        session_id = self._session_id(session_id)
+        request_id = self._request_id(request_id)
+        artifact_id = self._request_id(artifact_id)
+        event_id = "artifact-quality:" + request_id
+        with self.sessions._authorized(authorization) as (conn, actor):
+            if actor.actor_role not in ("operator", "supervisor"):
+                raise CaptureAuthorizationError("OPERATOR_IDENTITY_REQUIRED")
+            session, history = self._history(conn, actor, session_id, creator_required=True)
+            consent = self._consent_state(history)
+            if consent is None:
+                raise CaptureAuthorizationError("ACTIVE_CAPTURE_OWNER_CONSENT_REQUIRED")
+            self._require_claim_case_consent_binding(session, consent)
+            if self._vehicle_identity(history, consent) is None:
+                raise CaptureSessionConflict("VEHICLE_REFERENCE_REQUIRED")
+            artifact_event = next((
+                item for item in history
+                if item[0] == "ARTIFACT_REGISTERED"
+                and type(item[2]) is dict
+                and item[2].get("artifact_id") == artifact_id
+            ), None)
+            if artifact_event is None:
+                raise CaptureSessionConflict("REGISTERED_ORIGINAL_ARTIFACT_REQUIRED")
+            artifact = artifact_event[2]
+            if artifact.get("mime_type") not in ("image/jpeg", "image/png", "image/webp"):
+                raise CaptureSessionConflict("SUPPORTED_IMAGE_ARTIFACT_REQUIRED")
+            for old_kind, _old_actor, old, old_id in history:
+                if old_id == event_id:
+                    if old_kind != "ARTIFACT_QUALITY_ANALYZED" or type(old) is not dict:
+                        raise CaptureSessionConflict("IDEMPOTENCY_CONFLICT")
+                    if old.get("artifact_id") != artifact_id or old.get("source_sha256") != artifact.get("sha256"):
+                        raise CaptureSessionConflict("IDEMPOTENCY_CONFLICT")
+                    return {**old, "persisted_to_incident": True, "replayed": True}
+            tenant_id = actor.tenant_id
+            source_sha256 = artifact["sha256"]
+            source_slot = artifact["slot"]
+            source_event_id = artifact_event[3]
+
+        raw = self.byte_store.get(
+            ArtifactKey(tenant_id, UUID(session_id), UUID(artifact_id)),
+            expected_sha256=source_sha256,
+        )
+        analysis = analyze_image_quality(raw)
+        payload = {
+            "request_id": request_id,
+            "artifact_id": artifact_id,
+            "source_artifact_event_id": source_event_id,
+            "source_slot": source_slot,
+            "source_sha256": source_sha256,
+            "source_byte_length": len(raw),
+            "method": analysis["method"],
+            "engine": "OpenCV",
+            "engine_version": analysis.get("engine_version"),
+            "processed_at": datetime.now(timezone.utc).isoformat(),
+            "image": {
+                "width": analysis["image"]["width"],
+                "height": analysis["image"]["height"],
+            },
+            "metrics": analysis["metrics"],
+            "interpretation": analysis["interpretation"],
+            "physical_measurements": False,
+            "damage_confirmation": False,
+            "original_bytes_modified": False,
+        }
+        with self.sessions._authorized(authorization) as (conn, actor):
+            if actor.actor_role not in ("operator", "supervisor"):
+                raise CaptureAuthorizationError("OPERATOR_IDENTITY_REQUIRED")
+            session, history = self._history(conn, actor, session_id, creator_required=True)
+            consent = self._consent_state(history)
+            if consent is None:
+                raise CaptureAuthorizationError("ACTIVE_CAPTURE_OWNER_CONSENT_REQUIRED")
+            self._require_claim_case_consent_binding(session, consent)
+            current_artifact = next((
+                item for item in history
+                if item[0] == "ARTIFACT_REGISTERED"
+                and type(item[2]) is dict
+                and item[2].get("artifact_id") == artifact_id
+            ), None)
+            if (current_artifact is None or current_artifact[3] != source_event_id
+                    or current_artifact[2].get("sha256") != source_sha256):
+                raise CaptureSessionConflict("SOURCE_ARTIFACT_CHANGED_DURING_ANALYSIS")
+            self._append(
+                conn, actor, session_id, history, event_id=event_id,
+                kind="ARTIFACT_QUALITY_ANALYZED",
+                reason="descriptive image-space quality metrics linked to immutable original artifact",
+                payload=payload,
+            )
+        return {**payload, "persisted_to_incident": True, "replayed": False}
 
     def record_vehicle(self, authorization, session_id, *, request_id, vin, checksum_applicability="AUTO", operator_body_class=None):
         session_id = self._session_id(session_id)

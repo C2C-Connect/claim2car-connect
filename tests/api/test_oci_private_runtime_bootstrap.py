@@ -1,4 +1,4 @@
-import json,subprocess
+import json,re,subprocess
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
 def test_bootstrap_credentials_and_permissions(tmp_path):
@@ -21,6 +21,22 @@ def test_bootstrap_credentials_and_permissions(tmp_path):
  assert "C2C_DELETION_WORKER_TENANT_ID=" in worker_env
  assert "C2C_ARTIFACT_STORAGE_ROOT=/var/lib/claim2car/evidence" in worker_env
  assert "C2C_DELETION_WORKER_DATABASE_URL" not in (out/"runtime.env").read_text()
+ for name in ("C2C_INCIDENT_DOCUMENTS_ENABLED","C2C_DOCUMENT_ENCRYPTION_KEY","C2C_DOCUMENT_ENCRYPTION_KEY_ID","C2C_DOCUMENT_ENCRYPTION_KEYS_JSON","C2C_OCR_SERVICE_URL","C2C_OCR_SERVICE_TOKEN"):
+  assert f"export {name}=" in runtime_env
+ assert "export C2C_INCIDENT_DOCUMENTS_ENABLED=true" in runtime_env
+ assert "export C2C_OCR_SERVICE_URL=http://claim2car-ocr:8081" in runtime_env
+ doc_key=runtime_env.split("export C2C_DOCUMENT_ENCRYPTION_KEY=",1)[1].splitlines()[0].strip("'")
+ ocr_token=runtime_env.split("export C2C_OCR_SERVICE_TOKEN=",1)[1].splitlines()[0].strip("'")
+ import base64
+ assert len(base64.b64decode(doc_key,validate=True))==32
+ keyring_json=runtime_env.split("export C2C_DOCUMENT_ENCRYPTION_KEYS_JSON=",1)[1].splitlines()[0].strip("'")
+ keyring=json.loads(keyring_json)
+ key_id=runtime_env.split("export C2C_DOCUMENT_ENCRYPTION_KEY_ID=",1)[1].splitlines()[0]
+ assert keyring[key_id]==doc_key
+ assert all(len(base64.b64decode(value,validate=True))==32 for value in keyring.values())
+ assert len(ocr_token)>=64
+ assert doc_key not in (out/"capture-runtime.json").read_text()
+ assert ocr_token not in (out/"capture-runtime.json").read_text()
  assert "faos_deletion_worker" not in (out/"capture-runtime.json").read_text()
  c=json.loads((out/"capture-runtime.json").read_text()); assert len(c["credentials"])==3
  assert {x["actor_role"] for x in c["credentials"]}=={"owner","operator","reviewer"}
@@ -319,15 +335,18 @@ def test_runtime_deploy_verifies_exact_revision_for_rollback_and_only_records_re
     assert "wait_for_app()" in content
     assert 'data.get("revision")==sys.argv[1]' in content
     assert "grep -Fq \"$expected_revision\"" not in content
+    assert 'wait_for_ocr(){' in content
+    assert 'if ! run_ocr "$OCR_IMAGE_REF" || ! wait_for_ocr; then' in content
     assert 'wait_for_app "$revision"' in content
     assert 'if ! run_app "$IMAGE_REF" || ! wait_for_app "$revision"; then' in content
+    assert content.index('if ! run_ocr "$OCR_IMAGE_REF"') < content.index('if ! run_app "$IMAGE_REF"')
     assert 'if run_app "$previous" && wait_for_app "$previous_revision"; then' in content
     assert 'previous_revision="$(image_revision "$previous")"' in content
     assert 'wait_for_app "$previous_revision"' in content
     assert "rollback image readiness and exact revision verified" in content
     assert "rollback image also failed readiness/revision verification" in content
     assert "Database migrations are not automatically reversed" in content
-    record_image_line=content.index("printf",content.index("systemctl enable --now podman-restart.service"))
+    record_image_line=content.index('printf \'%s\\n\' "$IMAGE_REF"')
     assert content.index('wait_for_app "$revision"') < record_image_line
 
 
@@ -350,6 +369,12 @@ def _oci_deploy_harness(tmp_path, image_ref, previous_ref="", fail_ready_sha="",
         "export APP_DATABASE_URL=postgresql://faos_app:test@claim2car-db:5432/claim2car\n"
         "export C2C_INTERNAL_SERVICE_TOKEN=test-service\n"
         "export C2C_VIN_HMAC_PEPPER=test-pepper\n"
+        "export C2C_INCIDENT_DOCUMENTS_ENABLED=true\n"
+        "export C2C_DOCUMENT_ENCRYPTION_KEY=\'a2tra2tra2tra2tra2tra2tra2tra2tra2tra2tra2s=\'\n"
+        "export C2C_DOCUMENT_ENCRYPTION_KEY_ID=test-key-v1\n"
+        "export C2C_DOCUMENT_ENCRYPTION_KEYS_JSON='{\"test-key-v1\":\"a2tra2tra2tra2tra2tra2tra2tra2tra2tra2tra2s=\"}'\n"
+        "export C2C_OCR_SERVICE_URL=http://claim2car-ocr:8081\n"
+        "export C2C_OCR_SERVICE_TOKEN=\'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\'\n"
         "export SQUARE_ENVIRONMENT=''\n"
         "export SQUARE_SANDBOX_ACCESS_TOKEN=''\n"
         "export SQUARE_SANDBOX_LOCATION_ID=''\n"
@@ -360,6 +385,8 @@ def _oci_deploy_harness(tmp_path, image_ref, previous_ref="", fail_ready_sha="",
         (config/name).write_text("{}\n")
     if previous_ref:
         (config/"last-image-ref").write_text(previous_ref+"\n")
+        previous_revision=re.search(r":sha-([a-f0-9]{40})@",previous_ref).group(1)
+        (config/"last-ocr-image-ref").write_text(_pinned_ocr_image(previous_revision,"e"*64)+"\n")
     pg=root/"postgres"; ev=root/"evidence"
     (pg/"pgdata").mkdir()
     os.chmod(pg,0o750); os.chmod(ev,0o700)
@@ -373,8 +400,8 @@ def _oci_deploy_harness(tmp_path, image_ref, previous_ref="", fail_ready_sha="",
     subprocess.run([sudo,"chown","root:10001",str(config/"capture-runtime.json")],check=True)
     subprocess.run([sudo,"chmod","640",str(config/"capture-runtime.json")],check=True)
     if previous_ref:
-        subprocess.run([sudo,"chown","root:root",str(config/"last-image-ref")],check=True)
-        subprocess.run([sudo,"chmod","600",str(config/"last-image-ref")],check=True)
+        subprocess.run([sudo,"chown","root:root",str(config/"last-image-ref"),str(config/"last-ocr-image-ref")],check=True)
+        subprocess.run([sudo,"chmod","600",str(config/"last-image-ref"),str(config/"last-ocr-image-ref")],check=True)
 
     podman_script = """#!/usr/bin/env python3
 import os, re, sys
@@ -433,6 +460,7 @@ sys.exit(0)
         "C2C_STAGING_ROOT":str(root),
         "C2C_STAGING_RUNTIME_CONFIG":str(config),
         "OCI_IMAGE_REF":image_ref,
+        "OCI_OCR_IMAGE_REF":_pinned_ocr_image(re.search(r":sha-([a-f0-9]{40})@",image_ref).group(1),"f"*64),
         "OCI_REGISTRY":"registry.example.test",
         "OCI_REGISTRY_USERNAME":"test-user",
         "OCI_REGISTRY_TOKEN":"test-token",
@@ -445,6 +473,10 @@ sys.exit(0)
 
 def _pinned_image(revision, digest):
     return f"registry.example.test/ns/app:sha-{revision}@sha256:{digest}"
+
+
+def _pinned_ocr_image(revision, digest):
+    return f"registry.example.test/ns/app-ocr:sha-{revision}-ocr@sha256:{digest}"
 
 
 def _oci_harness_cleanup(tmp_path):
@@ -467,6 +499,7 @@ def test_oci_runtime_deploy_harness_success_records_verified_image(tmp_path):
         result=subprocess.run(command,capture_output=True,text=True)
         assert result.returncode==0, result.stderr
         assert _read_root_owned_file(config/"last-image-ref").strip()==image
+        assert _read_root_owned_file(config/"last-ocr-image-ref").strip()==_pinned_ocr_image(revision,"f"*64)
         assert (state/"current-app").read_text()==image
         assert "PASS: image deployed, readiness and exact revision checked" in result.stdout
     finally:
@@ -483,6 +516,7 @@ def test_oci_runtime_deploy_harness_rolls_back_after_readiness_failure(tmp_path)
         assert "previous image was restored and verified" in result.stderr
         assert (state/"current-app").read_text()==old_image
         assert _read_root_owned_file(config/"last-image-ref").strip()==old_image
+        assert _read_root_owned_file(config/"last-ocr-image-ref").strip()==_pinned_ocr_image(old_revision,"e"*64)
     finally:
         _oci_harness_cleanup(tmp_path)
 

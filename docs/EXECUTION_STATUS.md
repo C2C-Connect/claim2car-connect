@@ -77,3 +77,16 @@ The protected workflows are manual by design. No image has been published to OCI
 ## Continuity instruction
 
 Do not restart a historical repository audit or build a competing prototype. Continue from the merged `main` implementation. The next unfinished operation is the protected OCI publish/deploy sequence, followed by observable staging proof and physical iPad qualification. Keep Implemented, Verified, Deployed, Field-qualified, and Accepted as separate statuses.
+
+
+## Incident-document subsystem — PR #226
+
+**Implementation state:** Code is integrated into the existing capture API, tenant event journal, database authority migrations, and iPad workbench on the PR #226 branch. Migration `0042_encrypted_incident_documents.sql` adds the separate `faos.claim_case_documents` sidecar; the frozen `claims2car-12-v1` slot manifest and capture semantics are unchanged.
+
+**Implemented:** Separate insurance-card, vehicle-registration, and driver's-license image uploads; AES-256-GCM encryption of original bytes and OCR extraction; versioned keyring; owner consent per document type; live-row deletion on document or capture consent withdrawal; private stateless PaddleOCR worker; source-image hash verification in the iPad UI; unconfirmed field suggestions and human confirmation; OCR retry from the encrypted original; append-only capture/OCR/review/retry events; RLS and column-level privilege restrictions; ARM64 worker build and paired-image staging deployment/rollback wiring.
+
+**Not claimed:** OCR does not establish identity, authenticity, coverage, ownership, or entitlement. It does not automatically update canonical identity fields or query DMV/DPS/insurer systems. Documents are online-only and are not put in the offline evidence queue. Backup/PITR copies may persist until expiry.
+
+**Release blockers:** Final PR-head workflows and migration/RLS matrix must pass; OCI staging has not been deployed. Before real-participant PII activation, the disclosure/retention/deletion language requires legal approval, runtime secrets must move from the root-only staging file to OCI Vault, and a controlled batch key-re-encryption/retirement procedure must be established. The separate consent-deletion worker remains separately supervised. Physical iPad qualification remains pending.
+
+**Evidence discipline:** A green workflow is verification only; it does not award production readiness, M1 acceptance, legal approval, or field qualification. Do not mark this component deployed or accepted without the actual migration, image publish, protected staging deployment, and on-device qualification evidence.

@@ -32,6 +32,7 @@ def _valid_env():
         "OCIR_REPOSITORY": "claim2car",
         "OCI_OCIR_AUTH_SECRET_OCID": "ocid1.vaultsecret.oc1..secret",
         "C2C_IMAGE_REF": f"us-chicago-1.ocir.io/namespace/claim2car:sha-{commit}@sha256:" + "b" * 64,
+        "C2C_OCR_IMAGE_REF": f"us-chicago-1.ocir.io/namespace/claim2car-ocr:sha-{commit}-ocr@sha256:" + "c" * 64,
         "C2C_POSTGRES_IMAGE": "docker.io/postgis/postgis:16-3.5@sha256:" + "c" * 64,
         "C2C_DEPLOY_SCRIPT_SHA256": "d" * 64,
     }
@@ -115,7 +116,7 @@ def test_build_command_text_preserves_validated_argument_order():
     parsed = json.loads(base64.b64decode(encoded))
     assert parsed == [
         values["C2C_IMAGE_COMMIT"], values["C2C_IMAGE_REF"],
-        values["C2C_DEPLOY_SCRIPT_SHA256"], values["C2C_POSTGRES_IMAGE"],
+        values["C2C_OCR_IMAGE_REF"], values["C2C_DEPLOY_SCRIPT_SHA256"], values["C2C_POSTGRES_IMAGE"],
         values["OCI_REGISTRY"], values["OCI_OCIR_AUTH_SECRET_OCID"],
         values["OCIR_NAMESPACE"], values["OCIR_REPOSITORY"],
     ]
