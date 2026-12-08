@@ -13,6 +13,7 @@ from PIL import Image
 
 from app.artifact_storage import OriginalByteStore
 from database.capture_evidence import CaptureEvidenceService
+from database.capture_sessions import CaptureSessionNotFound
 from database.incident_documents import (
     DocumentOcrUnavailable,
     IncidentDocumentService,
@@ -151,7 +152,7 @@ class IncidentDocumentDatabaseIntegration(unittest.TestCase):
                 (self.db.f.tenants[0], session_id),
             ).fetchone()[0]
             self.assertEqual(remaining, 0)
-            with self.assertRaises(Exception):
+            with self.assertRaises(CaptureSessionNotFound):
                 service.get_document(self.db.owner_auth(), session_id, document_id)
 
 
