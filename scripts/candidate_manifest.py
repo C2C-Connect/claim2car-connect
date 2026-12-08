@@ -97,7 +97,7 @@ REQUIRED += ['authority_migrations/0039_public_vpic_and_vin_retention.sql', 'aut
 
 REQUIRED += ['frontend/tests/public_vpic_m1_flow.test.mjs']
 
-if __name__ == '__main__':
+REQUIRED += ['authority_migrations/0041_vehicle_recall_enrichment_event.sql', 'app/vehicle_intelligence/recalls.py', 'tests/vehicle_intelligence/test_recalls.py', 'authority_migrations/0042_encrypted_incident_documents.sql', 'app/document_crypto.py', 'app/document_field_extraction.py', 'database/incident_documents.py', 'contracts/incident-document-disclosure-v1.json', 'workers/document_ocr/main.py', 'app/consent_deletion_worker.py', 'tests/api/test_document_crypto.py', 'tests/vehicle_intelligence/test_document_field_extraction.py', 'docs/INCIDENT_DOCUMENTS.md']\n\nif __name__ == '__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('mode',choices=['capture','compare'])
     parser.add_argument('first')
@@ -110,4 +110,4 @@ if __name__ == '__main__':
             parser.error('compare requires two manifests')
         compare(json.loads(Path(args.first).read_text()), json.loads(Path(args.second).read_text()))
 
-REQUIRED += ['authority_migrations/0041_vehicle_recall_enrichment_event.sql', 'app/vehicle_intelligence/recalls.py', 'tests/vehicle_intelligence/test_recalls.py']
+
