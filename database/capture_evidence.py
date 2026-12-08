@@ -287,7 +287,7 @@ class CaptureEvidenceService:
         # This keeps reviewer context resolvable after review, report creation,
         # exception handling, and consented incident/vehicle sidecars.
         sidecar = {
-            "VEHICLE_DECODE_CONSENT_RECORDED", "VEHICLE_PROFILE_DECODED", "VEHICLE_RECALLS_ENRICHED",
+            "VEHICLE_DECODE_CONSENT_RECORDED", "VEHICLE_PROFILE_DECODED", "VEHICLE_RECALLS_ENRICHED", "ARTIFACT_QUALITY_ANALYZED",
             "REVIEW_RECORDED", "EVIDENCE_SPINE_SEALED", "EVIDENCE_SPINE_REVIEW_RECORDED",
             "DAMAGE_ASSESSMENT_REPORT_GENERATED",
             "CAPTURE_EXCEPTION_RECORDED", "CAPTURE_EXCEPTION_RESOLVED",
@@ -1346,6 +1346,98 @@ class CaptureEvidenceService:
             "error_code": payload["error_code"], "persisted_to_incident": True,
             "replayed": False,
         }
+
+    def analyze_registered_artifact_quality(self, authorization, session_id, *, request_id, artifact_id):
+        """Analyze a registered original image and append descriptive metrics to its incident journal."""
+        from app.vision.opencv_quality import analyze_image_quality
+
+        session_id = self._session_id(session_id)
+        request_id = self._request_id(request_id)
+        artifact_id = self._request_id(artifact_id)
+        event_id = "artifact-quality:" + request_id
+        with self.sessions._authorized(authorization) as (conn, actor):
+            if actor.actor_role not in ("operator", "supervisor"):
+                raise CaptureAuthorizationError("OPERATOR_IDENTITY_REQUIRED")
+            session, history = self._history(conn, actor, session_id, creator_required=True)
+            consent = self._consent_state(history)
+            if consent is None:
+                raise CaptureAuthorizationError("ACTIVE_CAPTURE_OWNER_CONSENT_REQUIRED")
+            self._require_claim_case_consent_binding(session, consent)
+            if self._vehicle_identity(history, consent) is None:
+                raise CaptureSessionConflict("VEHICLE_REFERENCE_REQUIRED")
+            artifact_event = next((
+                item for item in history
+                if item[0] == "ARTIFACT_REGISTERED"
+                and type(item[2]) is dict
+                and item[2].get("artifact_id") == artifact_id
+            ), None)
+            if artifact_event is None:
+                raise CaptureSessionConflict("REGISTERED_ORIGINAL_ARTIFACT_REQUIRED")
+            artifact = artifact_event[2]
+            if artifact.get("mime_type") not in ("image/jpeg", "image/png", "image/webp"):
+                raise CaptureSessionConflict("SUPPORTED_IMAGE_ARTIFACT_REQUIRED")
+            for old_kind, _old_actor, old, old_id in history:
+                if old_id == event_id:
+                    if old_kind != "ARTIFACT_QUALITY_ANALYZED" or type(old) is not dict:
+                        raise CaptureSessionConflict("IDEMPOTENCY_CONFLICT")
+                    if old.get("artifact_id") != artifact_id or old.get("source_sha256") != artifact.get("sha256"):
+                        raise CaptureSessionConflict("IDEMPOTENCY_CONFLICT")
+                    return {**old, "persisted_to_incident": True, "replayed": True}
+            tenant_id = actor.tenant_id
+            source_sha256 = artifact["sha256"]
+            source_slot = artifact["slot"]
+            source_event_id = artifact_event[3]
+
+        raw = self.byte_store.get(
+            ArtifactKey(tenant_id, UUID(session_id), UUID(artifact_id)),
+            expected_sha256=source_sha256,
+        )
+        analysis = analyze_image_quality(raw)
+        payload = {
+            "request_id": request_id,
+            "artifact_id": artifact_id,
+            "source_artifact_event_id": source_event_id,
+            "source_slot": source_slot,
+            "source_sha256": source_sha256,
+            "source_byte_length": len(raw),
+            "method": analysis["method"],
+            "engine": "OpenCV",
+            "engine_version": analysis.get("engine_version"),
+            "processed_at": datetime.now(timezone.utc).isoformat(),
+            "image": {
+                "width": analysis["image"]["width"],
+                "height": analysis["image"]["height"],
+            },
+            "metrics": analysis["metrics"],
+            "interpretation": analysis["interpretation"],
+            "physical_measurements": False,
+            "damage_confirmation": False,
+            "original_bytes_modified": False,
+        }
+        with self.sessions._authorized(authorization) as (conn, actor):
+            if actor.actor_role not in ("operator", "supervisor"):
+                raise CaptureAuthorizationError("OPERATOR_IDENTITY_REQUIRED")
+            session, history = self._history(conn, actor, session_id, creator_required=True)
+            consent = self._consent_state(history)
+            if consent is None:
+                raise CaptureAuthorizationError("ACTIVE_CAPTURE_OWNER_CONSENT_REQUIRED")
+            self._require_claim_case_consent_binding(session, consent)
+            current_artifact = next((
+                item for item in history
+                if item[0] == "ARTIFACT_REGISTERED"
+                and type(item[2]) is dict
+                and item[2].get("artifact_id") == artifact_id
+            ), None)
+            if (current_artifact is None or current_artifact[3] != source_event_id
+                    or current_artifact[2].get("sha256") != source_sha256):
+                raise CaptureSessionConflict("SOURCE_ARTIFACT_CHANGED_DURING_ANALYSIS")
+            self._append(
+                conn, actor, session_id, history, event_id=event_id,
+                kind="ARTIFACT_QUALITY_ANALYZED",
+                reason="descriptive image-space quality metrics linked to immutable original artifact",
+                payload=payload,
+            )
+        return {**payload, "persisted_to_incident": True, "replayed": False}
 
     def record_vehicle(self, authorization, session_id, *, request_id, vin, checksum_applicability="AUTO", operator_body_class=None):
         session_id = self._session_id(session_id)
