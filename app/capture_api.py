@@ -108,6 +108,8 @@ class IncidentDocumentConsentRequest(BaseModel):
     request_id: UUID
     document_type: Literal['insurance_card','vehicle_registration','drivers_license']
     accepted: StrictBool
+    disclosure_version: StrictStr | None = None
+    disclosure_sha256: StrictStr | None = None
     class Config:
         extra = 'forbid'
 
@@ -723,6 +725,14 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
             return invoke_evidence(incident_intake.record_consent, authorization, session_id,
                                    request_id=body.request_id, accepted=body.accepted)
 
+        @api.get('/v1/incident-document-disclosure')
+        def incident_document_disclosure(authorization: str = Depends(authorize)):
+            try:
+                disclosure, digest = load_incident_document_disclosure()
+            except ValueError:
+                _fail(503, 'INCIDENT_DOCUMENT_DISCLOSURE_UNAVAILABLE')
+            return JSONResponse({**disclosure, "sha256": digest}, headers=dict(NO_STORE_HEADERS))
+
         @api.post('/v1/capture-sessions/{session_id}/incident-document-consent')
         def record_incident_document_consent(
             session_id: UUID, body: IncidentDocumentConsentRequest,
@@ -734,6 +744,8 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
                 incident_documents.record_consent, authorization, session_id,
                 request_id=body.request_id, document_type=body.document_type,
                 accepted=body.accepted,
+                disclosure_version=body.disclosure_version,
+                disclosure_sha256=body.disclosure_sha256,
             )
 
         @api.post('/v1/capture-sessions/{session_id}/incident-documents')
