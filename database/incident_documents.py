@@ -198,17 +198,13 @@ class IncidentDocumentService:
         if detected not in ("image/jpeg", "image/png", "image/webp"):
             raise ValueError("INCIDENT_DOCUMENT_MEDIA_TYPE_UNSUPPORTED")
         cipher = DocumentCipher.from_environment()
-        encrypted = cipher.encrypt_original(
-            UUID(int=0) if False else self._tenant_placeholder,
-            session_id, document_id, original_bytes
-        )
         return self._upload_authorized(
             authorization, session_id, request_id, document_id, document_type, side,
-            detected, original_bytes, cipher, encrypted,
+            detected, original_bytes, cipher,
         )
 
     def _upload_authorized(self, authorization, session_id, request_id, document_id, document_type,
-                          side, mime_type, original_bytes, cipher, encrypted):
+                          side, mime_type, original_bytes, cipher):
         with self.sessions._authorized(authorization) as (conn, actor):
             session, history = self._history(conn, actor, session_id)
             self._require_upload_actor(session, actor)
@@ -217,17 +213,19 @@ class IncidentDocumentService:
                 raise CaptureSessionConflict("INCIDENT_DOCUMENT_OWNER_NOT_BOUND")
             self._require_capture_consent(history, owner_id)
             self._require_document_consent(history, owner_id)
+            source_sha = hashlib.sha256(original_bytes).hexdigest()
             existing = conn.execute(
                 "SELECT document_id,source_sha256,document_type,side,status FROM faos.incident_documents "
                 "WHERE tenant_id=%s AND session_id=%s AND request_id=%s",
                 (actor.tenant_id, session_id, request_id),
             ).fetchone()
             if existing is not None:
-                if (str(existing[0]) == document_id and existing[1] == encrypted.source_sha256
+                if (str(existing[0]) == document_id and existing[1] == source_sha
                         and existing[2] == document_type and existing[3] == side and existing[4] == "ACTIVE"):
                     return {"session_id": session_id, "document_id": document_id,
                             "source_sha256": encrypted.source_sha256, "status": "ACTIVE", "replayed": True}
                 raise CaptureSessionConflict("INCIDENT_DOCUMENT_IDEMPOTENCY_CONFLICT")
+            encrypted = cipher.encrypt_original(actor.tenant_id, session_id, document_id, original_bytes)
             key = ArtifactKey(actor.tenant_id, UUID(session_id), UUID(document_id))
             receipt = self.byte_store.put(key, encrypted.ciphertext, expected_sha256=encrypted.storage_sha256)
             event_id = "incident-document:" + request_id
