@@ -143,6 +143,7 @@ async function loadCaptureProtocols() {
 function disconnect() {
   token = null; identity = null; activeSession = null; activeReadiness = null;
   ownerDisclosure = null; spineSealed = false; pendingEvidenceCount = 0;
+  $("incident-documents").replaceChildren();
   $("consent-accepted").checked = false; $("consent-accepted").disabled = true;
   $("owner-disclosure").replaceChildren();
   $("owner-session-id").value = "";
@@ -393,6 +394,120 @@ async function recordIncidentConsent(accepted = true) {
     });
     message("incident-message",accepted ? "Supplemental incident consent recorded." : (result.incident_details_deleted ? "Consent withdrawn; structured incident details deleted." : "Supplemental consent withdrawn."));
   } catch(error) { message("incident-message",error.message,true); }
+}
+async function recordIncidentDocumentConsent(accepted) {
+  const id = $("owner-session-id").value.trim();
+  const documentType = $("incident-document-consent-type").value;
+  if (!id || (accepted && !$("incident-document-consent-accepted").checked)) {
+    return message("incident-document-consent-message","Enter the case ID and explicitly accept the selected document notice.",true);
+  }
+  try {
+    const result = await api("/api/v1/capture-sessions/" + encodeURIComponent(id) + "/incident-document-consent",{
+      method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({request_id:uuid(),document_type:documentType,accepted})
+    });
+    message("incident-document-consent-message",accepted
+      ? "Separate " + documentType.replaceAll("_"," ") + " consent recorded."
+      : "Consent withdrawn. The selected document type's encrypted live records were purged.");
+    if (!accepted && activeSession === id) await refreshIncidentDocuments();
+  } catch(error) {
+    message("incident-document-consent-message",error.message,true);
+  }
+}
+async function uploadIncidentDocument() {
+  const id = $("session-id").value.trim();
+  const file = $("incident-document-file").files[0];
+  if (!id || !file) return message("operator-message","Open a claim and select a document image first.",true);
+  if (!["image/jpeg","image/png","image/webp"].includes(file.type)) {
+    return message("operator-message","Choose a JPEG, PNG or WebP image.",true);
+  }
+  const button = $("upload-incident-document");
+  button.disabled = true;
+  try {
+    const form = new FormData();
+    form.append("request_id",uuid());
+    form.append("document_type",$("incident-document-type").value);
+    form.append("side",$("incident-document-side").value);
+    form.append("file",file,file.name || "incident-document");
+    const result = await api("/api/v1/capture-sessions/" + encodeURIComponent(id) + "/incident-documents",{
+      method:"POST",body:form
+    });
+    $("incident-document-file").value = "";
+    message("operator-message","Encrypted document saved · OCR " + result.ocr_status
+      + ". OCR suggestions remain unverified until a human reviews and confirms them.");
+    await refreshIncidentDocuments();
+  } catch(error) {
+    message("operator-message","Document capture did not complete: " + error.message,true);
+  } finally {
+    button.disabled = false;
+  }
+}
+async function refreshIncidentDocuments() {
+  const id = $("session-id").value.trim();
+  const root = $("incident-documents");
+  root.replaceChildren();
+  if (!id) return message("operator-message","Open a persistent claim-case session first.",true);
+  try {
+    const result = await api("/api/v1/capture-sessions/" + encodeURIComponent(id) + "/incident-documents");
+    if (!result.documents.length) {
+      root.textContent = "No separately consented incident documents are stored for this case.";
+      return;
+    }
+    for (const metadata of result.documents) {
+      const details = await api("/api/v1/capture-sessions/" + encodeURIComponent(id) + "/incident-documents/" + encodeURIComponent(metadata.document_id));
+      const card = document.createElement("article");
+      card.className = "owned-session";
+      const heading = document.createElement("strong");
+      heading.textContent = metadata.document_type.replaceAll("_"," ") + " · " + metadata.side
+        + " · " + metadata.ocr_status + " · " + metadata.review_status;
+      const digest = document.createElement("p");
+      digest.className = "fine";
+      digest.textContent = "Original SHA-256: " + metadata.source_sha256
+        + " · " + metadata.source_byte_length + " bytes";
+      const suggestions = document.createElement("pre");
+      suggestions.className = "fine";
+      const suggested = Array.isArray(details.ocr?.suggested_fields) ? details.ocr.suggested_fields : [];
+      suggestions.textContent = suggested.length
+        ? suggested.map(item => item.field_name + ": " + item.value
+            + " (engine score " + item.engine_confidence + "; unconfirmed)").join("\n")
+        : "No label-matched field suggestions. Review the OCR text below.";
+      const rawText = document.createElement("pre");
+      rawText.className = "fine";
+      const blocks = Array.isArray(details.ocr?.text_blocks) ? details.ocr.text_blocks : [];
+      rawText.textContent = blocks.map(item => item.text).join("\n");
+      const fieldEditor = document.createElement("textarea");
+      fieldEditor.rows = 5;
+      fieldEditor.autocomplete = "off";
+      fieldEditor.spellcheck = false;
+      fieldEditor.setAttribute("aria-label","Human-confirmed document fields as JSON");
+      const initial = details.confirmed_fields && Object.keys(details.confirmed_fields).length
+        ? details.confirmed_fields
+        : Object.fromEntries(suggested.map(item => [item.field_name,item.value]));
+      fieldEditor.value = JSON.stringify(initial,null,2);
+      const save = document.createElement("button");
+      save.className = "secondary";
+      save.textContent = "Save human-confirmed fields";
+      save.addEventListener("click",async()=>{
+        save.disabled = true;
+        try {
+          const confirmed = JSON.parse(fieldEditor.value || "{}");
+          await api("/api/v1/capture-sessions/" + encodeURIComponent(id) + "/incident-documents/" + encodeURIComponent(metadata.document_id) + "/review",{
+            method:"POST",headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({request_id:uuid(),confirmed_fields:confirmed})
+          });
+          message("operator-message","Human-confirmed document fields saved encrypted. These values are not independently verified.");
+          await refreshIncidentDocuments();
+        } catch(error) {
+          message("operator-message","Document review was not saved: " + error.message,true);
+        } finally { save.disabled = false; }
+      });
+      card.append(heading,digest,suggestions,rawText,fieldEditor,save);
+      root.append(card);
+    }
+  } catch(error) {
+    root.textContent = error.message;
+    message("operator-message","Incident documents could not be loaded: " + error.message,true);
+  }
 }
 async function submitIncidentIntake() {
   const id = $("owner-session-id").value.trim();
@@ -943,6 +1058,10 @@ $("withdraw-capture-consent").addEventListener("click",withdrawCaptureConsent);
 $("load-incident-details").addEventListener("click",refreshIncidentDetails);
 $("record-incident-consent").addEventListener("click",()=>recordIncidentConsent(true));
 $("withdraw-incident-consent").addEventListener("click",()=>recordIncidentConsent(false));
+$("record-incident-document-consent").addEventListener("click",()=>recordIncidentDocumentConsent(true));
+$("withdraw-incident-document-consent").addEventListener("click",()=>recordIncidentDocumentConsent(false));
+$("upload-incident-document").addEventListener("click",uploadIncidentDocument);
+$("refresh-incident-documents").addEventListener("click",refreshIncidentDocuments);
 $("submit-incident-intake").addEventListener("click",submitIncidentIntake);
 $("preview-vin-decode").addEventListener("click",previewVehicleDecode);
 $("save-vin").addEventListener("click",recordVin);
