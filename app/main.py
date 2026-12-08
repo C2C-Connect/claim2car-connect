@@ -208,6 +208,14 @@ def create_app(settings=None, runtime_mode=None):
                 headers={'Cache-Control': 'no-store'},
             )
 
+        @api.get('/manifest.webmanifest', include_in_schema=False)
+        def application_manifest():
+            return FileResponse(
+                web_root / 'manifest.webmanifest',
+                media_type='application/manifest+json',
+                headers={'Cache-Control': 'no-store'},
+            )
+
     @api.get('/health/build')
     def build():
         revision = 'unknown'

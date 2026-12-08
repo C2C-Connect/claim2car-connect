@@ -78,6 +78,19 @@ def test_integrated_runtime_mounts_capture_and_internal_analysis_only():
                 assert shell.status_code == 200
                 assert "Claim2Car Connect" in shell.text
 
+                manifest_response = client.get("/manifest.webmanifest")
+                assert manifest_response.status_code == 200
+                assert manifest_response.headers["content-type"].startswith("application/manifest+json")
+                assert manifest_response.headers["cache-control"] == "no-store"
+                manifest = manifest_response.json()
+                assert manifest["display"] == "standalone"
+                assert manifest["start_url"] == "/"
+                assert manifest["icons"][0]["src"] == "/assets/icon.svg"
+                icon_response = client.get(manifest["icons"][0]["src"])
+                assert icon_response.status_code == 200
+                assert icon_response.headers["content-type"].startswith("image/svg+xml")
+                assert "<svg" in icon_response.text
+
                 # Verify the document actually bootstraps the connected
                 # operator/reviewer workbench, rather than merely returning
                 # an unrelated HTML page while another frontend's assets
