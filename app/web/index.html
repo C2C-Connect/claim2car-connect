@@ -142,14 +142,12 @@
         </div>
         <div class="rule"></div>
         <h4>Separate consent for identity and insurance documents</h4>
-        <div class="disclosure">
-          <p>Each selected document type may be photographed, processed by the private OCR service, and stored with its original image and OCR output encrypted. OCR suggestions are not verified facts. You may review, correct, or withdraw this permission. Withdrawal deletes the corresponding encrypted document records from the live application database. Encrypted copies in backups may remain until those backups expire; immediate backup erasure is not promised.</p>
-          <p>These documents are not automatically shared with insurers, repair shops, dealerships, DMV, or DPS. No external identity, driving-record, registration, or coverage lookup is performed by this feature.</p>
-          <span class="fine">Disclosure version: incident-document-v1 · Requires legal approval before real-participant activation</span>
-        </div>
+        <p class="fine">The consent record is bound to the exact disclosure version and SHA-256 shown below. Load it after choosing the document type and before accepting.</p>
         <label for="incident-document-consent-type">Document type for this consent decision</label>
         <select id="incident-document-consent-type"><option value="insurance_card">Insurance card</option><option value="vehicle_registration">Vehicle registration</option><option value="drivers_license">Driver's license</option></select>
-        <label class="consent"><input id="incident-document-consent-accepted" type="checkbox"> I separately consent to processing and encrypted storage of this document type.</label>
+        <button id="load-incident-document-disclosure" class="secondary">Load exact document disclosure</button>
+        <div id="incident-document-disclosure" class="disclosure" aria-live="polite"><p>Load the server-owned disclosure before recording consent.</p></div>
+        <label class="consent"><input id="incident-document-consent-accepted" type="checkbox" disabled> I separately consent to processing and encrypted storage of this document type.</label>
         <button id="record-incident-document-consent" class="secondary">Record selected document consent</button>
         <button id="withdraw-incident-document-consent" class="quiet">Withdraw selected document consent</button>
         <p id="incident-document-consent-message" class="message" role="status"></p>
