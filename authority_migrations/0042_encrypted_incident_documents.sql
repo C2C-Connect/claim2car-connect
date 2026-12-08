@@ -165,9 +165,12 @@ BEGIN
   ORDER BY sequence DESC LIMIT 1;
  IF capture_consent->>'accepted' IS DISTINCT FROM 'true'
  OR capture_consent->>'owner_actor_id' IS DISTINCT FROM owner_id
+ OR capture_consent->>'scope' IS DISTINCT FROM 'capture_review'
+ OR capture_consent->>'disclosure_version' IS DISTINCT FROM 'disclosure-v1'
  OR document_consent->>'accepted' IS DISTINCT FROM 'true'
  OR document_consent->>'owner_actor_id' IS DISTINCT FROM owner_id
- OR document_consent->>'scope' IS DISTINCT FROM 'incident_documents' THEN
+ OR document_consent->>'scope' IS DISTINCT FROM 'incident_documents'
+ OR document_consent->>'disclosure_version' IS DISTINCT FROM 'incident-documents-v1' THEN
   RAISE EXCEPTION 'ACTIVE_INCIDENT_DOCUMENT_CONSENT_REQUIRED';
  END IF;
  SELECT * INTO existing FROM faos.incident_documents
@@ -193,7 +196,7 @@ CREATE FUNCTION faos.save_incident_document_extraction(
  p_engine text,p_engine_version text,p_status text,p_nonce bytea,p_ciphertext bytea,p_actor text
 ) RETURNS integer LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,faos,pg_temp AS $$
-DECLARE owner_id text; next_revision integer;
+DECLARE owner_id text; uploader_id text; next_revision integer; existing_revision integer;
 BEGIN
  IF faos.tenant_id() IS NULL OR p_tenant IS DISTINCT FROM faos.tenant_id() THEN RAISE EXCEPTION 'TENANT_CONTEXT_MISMATCH'; END IF;
  IF NOT pg_has_role(session_user,'faos_app','MEMBER') THEN RAISE EXCEPTION 'INCIDENT_DOCUMENT_APP_REQUIRED'; END IF;
@@ -201,20 +204,31 @@ BEGIN
  OR p_source_sha !~ '^[0-9a-f]{64}$' OR p_engine_version IS NULL OR length(p_engine_version) NOT BETWEEN 1 AND 40
  OR octet_length(p_nonce)<>12 OR octet_length(p_ciphertext)<16
  OR p_actor IS NULL OR length(trim(p_actor)) NOT BETWEEN 1 AND 128 THEN RAISE EXCEPTION 'INVALID_INCIDENT_DOCUMENT_EXTRACTION'; END IF;
- SELECT c.owner_actor_id INTO owner_id FROM faos.incident_documents d
+ SELECT c.owner_actor_id,d.uploaded_by INTO owner_id,uploader_id FROM faos.incident_documents d
  JOIN faos.claim_cases c ON c.tenant_id=d.tenant_id AND c.claim_id=d.claim_id
  WHERE d.tenant_id=p_tenant AND d.session_id=p_session AND d.document_id=p_document
  AND d.status='ACTIVE' AND d.source_sha256=p_source_sha FOR UPDATE OF d;
- IF owner_id IS NULL THEN RAISE EXCEPTION 'INCIDENT_DOCUMENT_NOT_ACTIVE'; END IF;
+ IF owner_id IS NULL OR p_actor NOT IN (owner_id,uploader_id) THEN RAISE EXCEPTION 'INCIDENT_DOCUMENT_NOT_ACTIVE'; END IF;
  IF NOT EXISTS(SELECT 1 FROM faos.events e WHERE e.tenant_id=p_tenant AND e.session_id=p_session
    AND e.kind='INCIDENT_DOCUMENT_CONSENT_RECORDED' AND e.actor=owner_id
    AND e.payload_json::jsonb->>'accepted'='true'
    AND e.payload_json::jsonb->>'scope'='incident_documents'
+   AND e.payload_json::jsonb->>'disclosure_version'='incident-documents-v1'
    AND e.sequence=(SELECT max(sequence) FROM faos.events WHERE tenant_id=p_tenant AND session_id=p_session AND kind='INCIDENT_DOCUMENT_CONSENT_RECORDED')) THEN
   RAISE EXCEPTION 'ACTIVE_INCIDENT_DOCUMENT_CONSENT_REQUIRED';
  END IF;
  IF p_status='HUMAN_CORRECTED' AND p_actor IS DISTINCT FROM owner_id THEN
   RAISE EXCEPTION 'INCIDENT_DOCUMENT_OWNER_CORRECTION_REQUIRED';
+ END IF;
+ SELECT revision INTO existing_revision FROM faos.incident_document_extractions
+  WHERE tenant_id=p_tenant AND session_id=p_session AND document_id=p_document AND extraction_id=p_extraction;
+ IF FOUND THEN
+  IF EXISTS(SELECT 1 FROM faos.incident_document_extractions WHERE tenant_id=p_tenant
+      AND session_id=p_session AND document_id=p_document AND extraction_id=p_extraction
+      AND source_sha256=p_source_sha AND extraction_status=p_status) THEN
+   RETURN existing_revision;
+  END IF;
+  RAISE EXCEPTION 'INCIDENT_DOCUMENT_EXTRACTION_IDEMPOTENCY_CONFLICT';
  END IF;
  UPDATE faos.incident_document_extractions SET is_current=false
   WHERE tenant_id=p_tenant AND session_id=p_session AND document_id=p_document AND is_current;
