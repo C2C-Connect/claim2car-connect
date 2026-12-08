@@ -39,6 +39,24 @@ class IpadShellAssetTests(unittest.TestCase):
         self.assertIn('/vehicle-recalls', source)
         self.assertIn('/quality-analysis', source)
 
+    def test_owner_shell_exposes_separately_consented_incident_documents(self):
+        html = (WEB / "index.html").read_text(encoding="utf-8")
+        source = (WEB / "assets" / "app.js").read_text(encoding="utf-8")
+        for element_id in (
+            "incident-document-consent-accepted",
+            "record-incident-document-consent",
+            "withdraw-incident-document-consent",
+            "incident-document-file",
+            "upload-incident-document",
+            "incident-document-list",
+            "incident-document-extraction",
+        ):
+            self.assertIn(f'id="{element_id}"', html)
+        self.assertIn("/incident-document-consent", source)
+        self.assertIn("/incident-documents", source)
+        self.assertIn("purpose=owner_review", source)
+        self.assertIn("incident-document-correction", source)
+
     def test_touch_and_safe_area_rules_are_present(self):
         css = (WEB / "assets" / "app.css").read_text(encoding="utf-8")
         self.assertIn("env(safe-area-inset-top, 0px)", css)
