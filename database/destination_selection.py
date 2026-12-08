@@ -80,25 +80,25 @@ class DestinationSelectionStore:
             ).fetchone()
             if root is None:
                 raise DestinationConflict("SEALED_12_V1_INTAKE_REQUIRED")
-            review = conn.execute(
-                "SELECT 1 FROM faos.events WHERE tenant_id=%s AND session_id=%s "
-                "AND kind='REVIEW_RECORDED' AND actor=%s LIMIT 1",
-                (actor.tenant_id, session_id, actor.actor_id),
-            ).fetchone()
-            if review is None:
-                raise CaptureAuthorizationError("REVIEWER_RECORDED_REVIEW_REQUIRED")
             try:
-                conn.execute(
-                    "INSERT INTO faos.destination_assessments "
-                    "(tenant_id,assessment_id,claim_id,session_id,category,confidence,rationale,"
-                    "limitations,assessment_version,evidence_manifest_digest,reviewed_by,reviewed_at) "
-                    "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                outcome = conn.execute(
+                    "SELECT faos.record_destination_assessment("
+                    "%s::uuid,%s::uuid,%s::uuid,%s::text,%s::text,%s::numeric,"
+                    "%s::text,%s::text,%s::text,%s::text)",
                     (actor.tenant_id, assessment_id, session.claim_id, session_id, category,
                      confidence, rationale.strip(), limitations.strip(), assessment_version.strip(),
-                     root[0], actor.actor_id, datetime.now(timezone.utc)),
-                )
-            except psycopg.errors.UniqueViolation:
-                raise DestinationConflict("ASSESSMENT_ALREADY_RECORDED") from None
+                     actor.actor_id),
+                ).fetchone()[0]
+                if outcome != "ACCEPTED":
+                    raise DestinationConflict("DESTINATION_ASSESSMENT_NOT_ACCEPTED")
+            except psycopg.errors.RaiseException as error:
+                code = error.diag.message_primary
+                if code == "REVIEWER_RECORDED_REVIEW_REQUIRED":
+                    raise CaptureAuthorizationError(code) from None
+                if code in ("SEALED_12_V1_INTAKE_REQUIRED", "DESTINATION_ASSESSMENT_ALREADY_RECORDED",
+                            "DESTINATION_CLAIM_SESSION_MISMATCH"):
+                    raise DestinationConflict(code) from None
+                raise
             return PreliminaryAssessment(
                 assessment_id, session.claim_id, session_id, category, float(confidence),
                 rationale.strip(), limitations.strip(), assessment_version.strip(), root[0],
