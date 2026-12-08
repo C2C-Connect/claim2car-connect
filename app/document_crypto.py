@@ -73,7 +73,7 @@ class DocumentCipher:
                 return cls(kek, key_id, ring)
             encoded = os.environ.get("C2C_DOCUMENT_KEK_BASE64", "")
             kek = base64.b64decode(encoded, validate=True)
-        except (ValueError, TypeError, KeyError):
+        except (OSError, ValueError, TypeError, KeyError):
             raise DocumentKeyUnavailable("DOCUMENT_ENCRYPTION_KEY_UNAVAILABLE") from None
         if len(kek) != 32 or not _KEY_ID.fullmatch(key_id):
             raise DocumentKeyUnavailable("DOCUMENT_ENCRYPTION_KEY_UNAVAILABLE")
