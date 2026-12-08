@@ -2,11 +2,13 @@
  * Advisory UI binder for physics-indicators-v1.
  * Runs offline once the shell and physics assets are cached.
  * Does not write commercial disposition or total-loss outcomes.
+ * Can attach last result to session-scoped physics side-car (not original evidence).
  */
 import {
   computeStructuralIndicators,
   PHYSICS_INDICATORS_VERSION,
 } from "./indicators.mjs";
+import { createPhysicsResultStore } from "./physics_result_sidecar.mjs";
 
 const MATERIAL_OPTIONS = [
   ["mild_steel", "Mild steel"],
@@ -31,6 +33,7 @@ function el(tag, attrs = {}, children = []) {
   for (const [k, v] of Object.entries(attrs)) {
     if (k === "className") node.className = v;
     else if (k === "textContent") node.textContent = v;
+    else if (k === "disabled") node.disabled = Boolean(v);
     else if (k.startsWith("on") && typeof v === "function") node.addEventListener(k.slice(2).toLowerCase(), v);
     else node.setAttribute(k, v);
   }
@@ -39,6 +42,16 @@ function el(tag, attrs = {}, children = []) {
     node.append(typeof child === "string" ? document.createTextNode(child) : child);
   }
   return node;
+}
+
+function readScope() {
+  const sessionId = (document.getElementById("session-id")?.value || "").trim();
+  const meta = document.getElementById("actor-meta")?.textContent || "";
+  const actorMatch = meta.match(/Actor\s+(\S+)/i);
+  const tenantMatch = meta.match(/Tenant\s+(\S+)/i);
+  const actorId = actorMatch?.[1] || "";
+  const tenantId = tenantMatch?.[1] || "";
+  return { sessionId, actorId, tenantId };
 }
 
 async function loadTables() {
@@ -133,15 +146,23 @@ export async function mountPhysicsIndicatorsPanel(root) {
   ]);
   const singleSpeedInput = el("input", { id: "phys-v-kph", type: "number", min: "0", step: "1", value: "40" });
   const runButton = el("button", { className: "secondary", type: "button", textContent: "Compute advisory indicators" });
+  const attachButton = el("button", {
+    className: "secondary",
+    type: "button",
+    textContent: "Attach last result to session side-car",
+    disabled: true,
+  });
+  const listButton = el("button", { className: "quiet", type: "button", textContent: "List session side-cars" });
   const out = el("div", { id: "phys-results", className: "owned-sessions", "aria-live": "polite" });
   const err = el("p", { className: "error", id: "phys-error" });
+  const status = el("p", { className: "fine", id: "phys-sidecar-status" });
 
   root.replaceChildren(
     el("h4", { textContent: "Advisory structural indicators" }),
     el("p", {
       className: "fine",
       textContent:
-        "Advisory structural indicators only — not an adjudication or total-loss determination. Speed is assumed or banded, never treated as measured impact velocity. Depth is operator-supplied until metric residual crush is qualified.",
+        "Advisory structural indicators only — not an adjudication or total-loss determination. Speed is assumed or banded, never treated as measured impact velocity. Depth is operator-supplied until metric residual crush is qualified. Attach stores a hashable side-car on-device (not original photo evidence).",
     }),
     el("label", { for: "phys-mass", textContent: "Mass (kg)" }),
     massInput,
@@ -157,14 +178,18 @@ export async function mountPhysicsIndicatorsPanel(root) {
     modeSelect,
     el("label", { for: "phys-v-kph", textContent: "Single assumed v (kph) — only if single mode" }),
     singleSpeedInput,
-    el("div", { className: "actions" }, [runButton]),
+    el("div", { className: "actions" }, [runButton, attachButton, listButton]),
     err,
+    status,
     out
   );
 
   let tables = null;
+  let lastPayload = null;
+  let sidecar = null;
   try {
     tables = await loadTables();
+    sidecar = createPhysicsResultStore();
   } catch (e) {
     err.textContent = e.message || String(e);
     runButton.disabled = true;
@@ -173,6 +198,7 @@ export async function mountPhysicsIndicatorsPanel(root) {
 
   runButton.addEventListener("click", () => {
     err.textContent = "";
+    status.textContent = "";
     try {
       const payload = computeStructuralIndicators({
         mass_kg: Number(massInput.value),
@@ -185,9 +211,77 @@ export async function mountPhysicsIndicatorsPanel(root) {
         materials: tables.materials,
         zones: tables.zones,
       });
+      lastPayload = payload;
+      attachButton.disabled = false;
       renderResult(out, payload);
     } catch (e) {
+      lastPayload = null;
+      attachButton.disabled = true;
       out.replaceChildren();
+      err.textContent = e.message || String(e);
+    }
+  });
+
+  attachButton.addEventListener("click", async () => {
+    err.textContent = "";
+    status.textContent = "";
+    if (!lastPayload) {
+      err.textContent = "Compute indicators before attaching.";
+      return;
+    }
+    const scope = readScope();
+    if (!scope.sessionId || !scope.tenantId || !scope.actorId) {
+      err.textContent =
+        "Open a connected operator session (session ID + Actor/Tenant on workspace) before attaching the side-car.";
+      return;
+    }
+    try {
+      const record = await sidecar.attach({
+        tenantId: scope.tenantId,
+        actorId: scope.actorId,
+        sessionId: scope.sessionId,
+        result: lastPayload,
+      });
+      status.textContent = `Side-car attached · record ${record.recordId} · sha256 ${record.sha256.slice(0, 12)}… (advisory only)`;
+    } catch (e) {
+      err.textContent = e.message || String(e);
+    }
+  });
+
+  listButton.addEventListener("click", async () => {
+    err.textContent = "";
+    status.textContent = "";
+    const scope = readScope();
+    if (!scope.sessionId || !scope.tenantId || !scope.actorId) {
+      err.textContent = "Open a connected operator session before listing side-cars.";
+      return;
+    }
+    try {
+      const rows = await sidecar.listForSession(scope.sessionId, {
+        tenantId: scope.tenantId,
+        actorId: scope.actorId,
+      });
+      status.textContent = rows.length
+        ? `${rows.length} side-car record(s) for this session (newest last).`
+        : "No physics side-car records for this session.";
+      if (rows.length) {
+        const list = el("div", { className: "owned-sessions" });
+        for (const row of rows) {
+          list.append(
+            el("article", { className: "highlight-card" }, [
+              el("p", {
+                textContent: `${row.attachedAt} · ${row.indicatorsVersion} · ${row.sha256.slice(0, 16)}…`,
+              }),
+              el("p", {
+                className: "fine",
+                textContent: row.disclaimer,
+              }),
+            ])
+          );
+        }
+        out.append(list);
+      }
+    } catch (e) {
       err.textContent = e.message || String(e);
     }
   });
