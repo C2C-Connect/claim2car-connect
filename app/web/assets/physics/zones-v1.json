@@ -1,0 +1,11 @@
+{
+  "version": "zones-v1",
+  "areas_m2": {
+    "front": { "min": 0.55, "max": 0.55 },
+    "rear": { "min": 0.50, "max": 0.50 },
+    "side": { "min": 0.35, "max": 0.35 },
+    "roof": { "min": 0.85, "max": 0.85 },
+    "underbody": { "min": 0.65, "max": 0.65 }
+  },
+  "notes": "Order-of-magnitude zone areas for proxy stress only. Not measured contact patches. Interval-ready [min,max]; Phase 0 uses point values."
+}
