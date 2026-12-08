@@ -99,6 +99,7 @@ REQUIRED += ['frontend/tests/public_vpic_m1_flow.test.mjs']
 REQUIRED += ['authority_migrations/0041_vehicle_recall_enrichment_event.sql', 'app/vehicle_intelligence/recalls.py', 'tests/vehicle_intelligence/test_recalls.py']
 REQUIRED += [
     'authority_migrations/0042_encrypted_incident_documents.sql',
+    'contracts/incident-document-disclosure-v1.json',
     'database/incident_documents.py',
     'tests/api/test_incident_documents.py','tests/api/test_capture_api.py','tests/api/test_health.py',
     'tests/api/test_oci_runcommand_deploy.py','tests/api/test_oci_staging_runcommand_deploy.py',
