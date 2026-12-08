@@ -1,0 +1,95 @@
+import base64
+import hashlib
+import json
+import unittest
+
+from database.capture_sessions import CaptureSessionStore, CaptureSessionConflict
+from database.incident_documents import (
+    IncidentDocumentService, PrivateOcrClient, DocumentOcrUnavailable,
+    suggest_labeled_fields,
+)
+
+
+class IncidentDocumentCryptoTests(unittest.TestCase):
+    def setUp(self):
+        self.sessions = object.__new__(CaptureSessionStore)
+        self.ocr = PrivateOcrClient(
+            "https://ocr.internal.example", "x" * 48
+        )
+        self.service = IncidentDocumentService(
+            self.sessions,
+            encryption_key=base64.b64encode(b"k" * 32).decode("ascii"),
+            encryption_key_id="test-key-v1",
+            ocr_client=self.ocr,
+        )
+
+    def test_aes_gcm_round_trip_is_bound_to_document_context(self):
+        aad = self.service._aad(
+            "00000000-0000-0000-0000-000000000001",
+            "00000000-0000-0000-0000-000000000002",
+            "00000000-0000-0000-0000-000000000003",
+            "drivers_license", "front", hashlib.sha256(b"synthetic").hexdigest(),
+        )
+        nonce, ciphertext = self.service._encrypt(b"synthetic OCR data", aad)
+        self.assertEqual(self.service._decrypt(nonce, ciphertext, aad), b"synthetic OCR data")
+        with self.assertRaises(CaptureSessionConflict):
+            self.service._decrypt(nonce, ciphertext, aad + b"|different-session")
+
+    def test_encrypted_payload_changes_nonce_and_ciphertext(self):
+        aad = b"tenant|session|document|insurance_card|front|digest|key"
+        n1, c1 = self.service._encrypt(b"same bytes", aad)
+        n2, c2 = self.service._encrypt(b"same bytes", aad)
+        self.assertNotEqual(n1, n2)
+        self.assertNotEqual(c1, c2)
+        self.assertEqual(self.service._decrypt(n1, c1, aad), b"same bytes")
+        self.assertEqual(self.service._decrypt(n2, c2, aad), b"same bytes")
+
+    def test_key_configuration_fails_closed(self):
+        with self.assertRaisesRegex(ValueError, "DOCUMENT_ENCRYPTION_KEY_INVALID"):
+            IncidentDocumentService(
+                self.sessions, encryption_key="not-base64", encryption_key_id="k1",
+                ocr_client=self.ocr,
+            )
+        with self.assertRaisesRegex(ValueError, "DOCUMENT_ENCRYPTION_KEY_CONFIGURATION_REQUIRED"):
+            IncidentDocumentService(
+                self.sessions,
+                encryption_key=base64.b64encode(b"short").decode("ascii"),
+                encryption_key_id="k1", ocr_client=self.ocr,
+            )
+
+    def test_ocr_service_requires_private_https_and_long_token(self):
+        with self.assertRaisesRegex(ValueError, "PRIVATE_OCR_CONFIGURATION_REQUIRED"):
+            PrivateOcrClient("http://ocr.internal.example", "x" * 48)
+        with self.assertRaisesRegex(ValueError, "PRIVATE_OCR_CONFIGURATION_REQUIRED"):
+            PrivateOcrClient("https://ocr.internal.example", "short")
+
+
+class IncidentDocumentFieldSuggestionTests(unittest.TestCase):
+    def test_label_matched_fields_are_unconfirmed_and_keep_engine_score(self):
+        suggestions = suggest_labeled_fields("insurance_card", [
+            {"text": "Policy Number: SYNTHETIC-123", "confidence": 0.91,
+             "bbox_xyxy_pixels": [1, 2, 3, 4]},
+            {"text": "Effective Date: 01/01/2026", "confidence": 0.82,
+             "bbox_xyxy_pixels": [1, 2, 3, 4]},
+        ])
+        by_name = {item["field_name"]: item for item in suggestions}
+        self.assertEqual(by_name["policy_number"]["value"], "SYNTHETIC-123")
+        self.assertEqual(by_name["policy_number"]["status"], "UNCONFIRMED_OCR_SUGGESTION")
+        self.assertEqual(by_name["policy_number"]["engine_confidence"], 0.91)
+        self.assertEqual(by_name["effective_date"]["source_block_index"], 1)
+
+    def test_driver_license_field_scope_is_explicit(self):
+        suggestions = suggest_labeled_fields("drivers_license", [
+            {"text": "DOB: 01/02/1990", "confidence": 0.77,
+             "bbox_xyxy_pixels": [0, 0, 10, 10]},
+            {"text": "Address: 123 Example Road", "confidence": 0.88,
+             "bbox_xyxy_pixels": [0, 0, 10, 10]},
+        ])
+        self.assertEqual({item["field_name"] for item in suggestions},
+                         {"date_of_birth", "address"})
+        self.assertTrue(all(item["status"] == "UNCONFIRMED_OCR_SUGGESTION"
+                            for item in suggestions))
+
+
+if __name__ == "__main__":
+    unittest.main()
