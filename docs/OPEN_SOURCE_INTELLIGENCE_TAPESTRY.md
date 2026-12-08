@@ -8,13 +8,13 @@
 | Capability | Resource | Code | Status |
 |---|---|---|---|
 | VIN specifications | NHTSA vPIC | app/vehicle_intelligence/vpic.py | Already integrated before this branch |
-| Recall context | NHTSA Recalls API | app/vehicle_intelligence/recalls.py + database/capture_evidence.py + app/capture_api.py | Persisted in canonical tenant event journal; POST/GET vehicle-intelligence routes wired |
+| Recall context | NHTSA Recalls API | app/vehicle_intelligence/recalls.py + database/capture_evidence.py + app/capture_api.py + app/web/assets/app.js | Persisted in canonical tenant event journal; operator UI decodes and then requests recall context |
 | Document OCR | PaddleOCR 3.8.0 | workers/document_ocr/ | Private stateless worker implemented; not deployed or connected |
-| Image descriptors | OpenCV | app/vision/opencv_quality.py + database/capture_evidence.py + app/capture_api.py | Pinned in integrated API runtime; descriptive metrics persisted against original artifact in canonical event journal |
+| Image descriptors | OpenCV | app/vision/opencv_quality.py + database/capture_evidence.py + app/capture_api.py + app/web/assets/app.js | Pinned in integrated API runtime; operator action persists descriptive metrics against each latest registered original image |
 | Human annotation | CVAT Community | app/intelligence_tapestry/cvat.py | CVAT rectangle-export mapper implemented; CVAT not deployed |
 | Public references | Scrapy | research_collector/ | Fixed-source collector implemented; not scheduled |
 
-The machine-readable resource inventory is app.intelligence_tapestry.registry.registry_document().
+The operator workbench exposes public VIN decode before consent, persists the vehicle profile and model-level recall context after the existing consented VIN-reference step, and provides an explicit action to analyze registered original images. The machine-readable resource inventory is app.intelligence_tapestry.registry.registry_document().
 
 ## Data flow
 
