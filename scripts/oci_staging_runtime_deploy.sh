@@ -95,6 +95,9 @@ wait_for_app() {
 revision="$(image_revision "$IMAGE_REF")" || fail "Unable to extract exact revision from requested image ref."
 if ! run_app "$IMAGE_REF" || ! wait_for_app "$revision"; then
  podman logs "$APP_CONTAINER" >&2 || true
+ if [[ -n "$previous_ocr" ]]; then
+  restore_ocr "$previous_ocr" || fail "New app failed and previous OCR image could not be restored."
+ fi
  podman stop "$APP_CONTAINER" >/dev/null 2>&1 || true
  podman rm "$APP_CONTAINER" >/dev/null 2>&1 || true
  if [[ -n "$previous" ]]; then
