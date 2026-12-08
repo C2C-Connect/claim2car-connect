@@ -42,6 +42,7 @@ class IncidentDocumentRouteCompositionTests(unittest.TestCase):
              patch("app.capture_api.PrivateOcrClient"):
             app = create_capture_app(runtime, enable_evidence=True)
         paths = {route.path for route in app.routes}
+        self.assertIn("/v1/incident-document-disclosure", paths)
         self.assertIn("/v1/capture-sessions/{session_id}/incident-document-consent", paths)
         self.assertIn("/v1/capture-sessions/{session_id}/incident-documents", paths)
         self.assertIn("/v1/capture-sessions/{session_id}/incident-documents/{document_id}", paths)
