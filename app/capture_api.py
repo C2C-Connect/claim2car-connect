@@ -117,6 +117,11 @@ class IncidentDocumentReviewRequest(BaseModel):
     class Config:
         extra = 'forbid'
 
+class IncidentDocumentRetryRequest(BaseModel):
+    request_id: UUID
+    class Config:
+        extra = 'forbid'
+
 class IncidentIntakeRequest(BaseModel):
     request_id: UUID
     occurred_at: StrictStr = Field(min_length=20, max_length=40)
@@ -801,6 +806,18 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
                 _fail(422, 'INVALID_INCIDENT_DOCUMENT_REQUEST')
             except Exception:
                 _fail(500, 'INCIDENT_DOCUMENT_RETRIEVAL_FAILED')
+
+        @api.post('/v1/capture-sessions/{session_id}/incident-documents/{document_id}/retry-ocr')
+        def retry_incident_document_ocr(
+            session_id: UUID, document_id: UUID, body: IncidentDocumentRetryRequest,
+            authorization: str = Depends(authorize),
+        ):
+            if incident_documents is None:
+                _fail(503, 'INCIDENT_DOCUMENT_PROCESSING_NOT_CONFIGURED')
+            return invoke_evidence(
+                incident_documents.retry_ocr, authorization, session_id,
+                document_id=document_id, request_id=body.request_id,
+            )
 
         @api.post('/v1/capture-sessions/{session_id}/incident-documents/{document_id}/review')
         def review_incident_document(
