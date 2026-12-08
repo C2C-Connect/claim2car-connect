@@ -78,6 +78,7 @@ class ExecutableGateVerifierTests(unittest.TestCase):
             '0039_public_vpic_and_vin_retention.sql',
             '0040_single_artifact_evidence_spine.sql',
             '0041_vehicle_recall_enrichment_event.sql',
+            '0042_encrypted_incident_documents.sql',
         ]
         selectors = (
             'test_candidate_manifest.CandidateManifestTests.test_added_migration_detected',
@@ -127,7 +128,7 @@ class ExecutableGateVerifierTests(unittest.TestCase):
             "tested_checkout_commit": "checkout",
             "migration_inventory": [
                 (f"{number:04d}_migration.sql", "0" * 64)
-                for number in range(1, 41)
+                for number in range(1, 43)
             ],
         }
         context = {
