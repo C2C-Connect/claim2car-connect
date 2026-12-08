@@ -19,6 +19,13 @@ def engine():
  return PaddleOCR(use_doc_orientation_classify=False,use_doc_unwarping=False,use_textline_orientation=False)
 @app.get("/health/live")
 def live(): return JSONResponse({"status":"alive"},headers={"Cache-Control":"no-store"})
+@app.get("/health/ready")
+def ready():
+ try:
+  engine()
+ except Exception:
+  return JSONResponse({"status":"not_ready","code":"OCR_ENGINE_INITIALIZATION_FAILED"},status_code=503,headers={"Cache-Control":"no-store"})
+ return JSONResponse({"status":"ready","engine":"PaddleOCR","engine_version":"3.8.0"},headers={"Cache-Control":"no-store"})
 @app.post("/v1/ocr")
 async def ocr(file:UploadFile=File(...),artifact_id:str=Form(...,min_length=1,max_length=128),session_id:str=Form(...,min_length=1,max_length=128),document_type:str=Form(...),side:str=Form(...),authorization:str|None=Header(default=None)):
  authorize(authorization)
