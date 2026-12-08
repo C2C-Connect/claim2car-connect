@@ -6,7 +6,7 @@ COPY workers/document_ocr/requirements.txt ./requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 # Download and initialize the exact OCR pipeline at image-build time so a live
 # request does not trigger an uncontrolled model download or runtime egress.
-RUN HOME=/opt/claim2car python -c "from paddleocr import PaddleOCR; PaddleOCR(use_doc_orientation_classify=False, use_doc_unwarping=False, use_textline_orientation=False)"
+RUN HOME=/opt/claim2car python -c "from paddleocr import PaddleOCR; PaddleOCR(use_doc_orientation_classify=False, use_doc_unwarping=False, use_textline_orientation=False)" && chown -R 10001:10001 /opt/claim2car
 COPY workers/document_ocr/main.py ./main.py
 USER 10001:10001
 EXPOSE 8081
