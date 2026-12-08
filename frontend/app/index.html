@@ -33,7 +33,7 @@
       <p class="muted">Use the access token provisioned for your role. Tokens are held in memory only and are not saved in browser storage.</p>
       <form id="connect-form" class="stack">
         <label for="role">Workspace role</label>
-        <select id="role" required><option value="operator">Operator · capture cases</option><option value="reviewer">Reviewer · inspect sealed cases</option></select>
+        <select id="role" required><option value="operator">Operator · capture cases</option><option value="reviewer">Reviewer · inspect sealed cases</option><option value="owner">Vehicle owner · choose destination</option></select>
         <label for="access-token">Access token</label>
         <input id="access-token" type="password" autocomplete="off" spellcheck="false" required minlength="43" placeholder="Paste your provisioned access token">
         <button class="button primary" type="submit">Connect securely <span aria-hidden="true">→</span></button>
@@ -104,6 +104,26 @@
           <div id="review-session-status" class="inline-status"></div>
         </form>
         <div id="review-queue" class="review-queue"></div>
+      </section>
+      <section id="owner-view" hidden>
+        <div class="section-heading"><div><div class="eyebrow">OWNER DESTINATION CHOICE</div><h2>Choose where your vehicle goes</h2><p class="muted">The tow operator has completed intake and handed you the device. Review the preliminary assessment, then independently choose a participating destination or Tow to home.</p></div><span class="step-index">04</span></div>
+        <article class="panel workflow-panel">
+          <label for="owner-claim-id">Incident claim ID</label>
+          <input id="owner-claim-id" type="text" inputmode="text" autocomplete="off" maxlength="36" placeholder="Claim ID shown by the operator">
+          <button id="load-owner-destinations" class="button primary" type="button">Load my destination choices</button>
+          <div id="owner-directory-status" class="inline-status" role="status" aria-live="polite"></div>
+          <div id="owner-assessment" class="case-id" hidden></div>
+          <div id="owner-destination-options" class="case-list"></div>
+          <div id="owner-terms-panel" hidden>
+            <h3>Platform terms and destination acknowledgment</h3>
+            <p id="owner-terms-text" class="muted"></p>
+            <label class="check-row"><input id="owner-terms-accept" type="checkbox"><span>I have read and agree to these platform terms for my destination choice.</span></label>
+            <label for="owner-home-address">Home destination address (only required for Tow to home)</label>
+            <input id="owner-home-address" type="text" maxlength="500" autocomplete="street-address" placeholder="Enter the address for Tow to home">
+            <button id="submit-owner-destination" class="button primary" type="button" disabled>Confirm my destination</button>
+            <div id="owner-selection-status" class="inline-status" role="status" aria-live="polite"></div>
+          </div>
+        </article>
       </section>
       <div class="workspace-footnote">This workbench is an initial connected application increment. Offline capture, resumable upload queues, server-recorded safety skip/abort events, assignment/locking, and device qualification are not yet implemented. Human review remains authoritative; no automated decision, payment, dispatch, or external distribution is enabled.</div>
     </section>
