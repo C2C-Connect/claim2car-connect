@@ -9,6 +9,7 @@ import os
 import re
 from pathlib import Path
 from uuid import UUID, uuid4, uuid5
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -288,7 +289,22 @@ class IncidentDocumentService:
     def _ocr_configuration():
         url = os.environ.get("C2C_OCR_SERVICE_URL", "").strip()
         token = os.environ.get("C2C_OCR_SERVICE_TOKEN", "").strip()
-        if not url.startswith("https://") or not 43 <= len(token) <= 128:
+        try:
+            parsed = urlsplit(url)
+            private_loopback_http = (
+                parsed.scheme == "http" and parsed.hostname == "claim2car-ocr"
+                and parsed.port == 8081 and parsed.path in ("", "/")
+                and not parsed.username and not parsed.password
+                and not parsed.query and not parsed.fragment
+            )
+            private_https = (
+                parsed.scheme == "https" and bool(parsed.hostname)
+                and not parsed.username and not parsed.password
+                and not parsed.query and not parsed.fragment
+            )
+        except ValueError:
+            private_loopback_http = private_https = False
+        if not (private_loopback_http or private_https) or not 43 <= len(token) <= 128:
             raise IncidentDocumentOCRUnavailable("INCIDENT_DOCUMENT_OCR_NOT_CONFIGURED")
         return url.rstrip("/") + "/v1/ocr", token
 
