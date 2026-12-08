@@ -560,6 +560,34 @@ class IncidentDocumentService:
                 "human_review_required": True,
             }
 
+    def get_document_source(self, authorization, session_id, document_id):
+        """Return the verified original image only to an authorized case actor."""
+        session_id = self._uuid(session_id, "INVALID_CAPTURE_SESSION_ID")
+        document_id = self._uuid(document_id, "INVALID_DOCUMENT_ID")
+        with self.sessions._authorized(authorization) as (conn, actor):
+            session, history = self._history(conn, actor, session_id)
+            self._require_actor(session, actor)
+            if not self._active_capture_consent(history, session):
+                raise CaptureSessionNotFound("INCIDENT_DOCUMENT_NOT_FOUND")
+            row = conn.execute(
+                """SELECT document_type,side,mime_type,source_sha256,source_byte_length,
+                          source_nonce,source_ciphertext,encryption_key_id
+                     FROM faos.claim_case_documents
+                    WHERE tenant_id=%s AND session_id=%s AND document_id=%s
+                      AND owner_actor_id=%s""",
+                (actor.tenant_id, session_id, document_id, session.owner_actor_id),
+            ).fetchone()
+            if row is None:
+                raise CaptureSessionNotFound("INCIDENT_DOCUMENT_NOT_FOUND")
+            doc_type, side, mime, source_sha, length, nonce, ciphertext, key_id = row
+            if key_id not in self._ciphers:
+                raise CaptureSessionConflict("DOCUMENT_ENCRYPTION_KEY_VERSION_UNAVAILABLE")
+            aad = self._aad(actor.tenant_id, session_id, document_id, doc_type, side, source_sha, key_id)
+            source = self._decrypt(nonce, ciphertext, aad + b"|source", key_id)
+            if len(source) != length or hashlib.sha256(source).hexdigest() != source_sha:
+                raise CaptureSessionConflict("DOCUMENT_SOURCE_INTEGRITY_FAILURE")
+            return mime, source, source_sha
+
     def review_document(self, authorization, session_id, document_id, *, request_id, confirmed_fields):
         session_id = self._uuid(session_id, "INVALID_CAPTURE_SESSION_ID")
         document_id = self._uuid(document_id, "INVALID_DOCUMENT_ID")
