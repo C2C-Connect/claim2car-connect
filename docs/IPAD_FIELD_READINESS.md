@@ -15,19 +15,19 @@ Overall M1 remains **NOT ACCEPTED**. This document does not authorize real-parti
 
 | Gate | Current status | Evidence / remaining work |
 |---|---|---|
-| G1 — Installability and shell | **PARTIAL — implemented, not device-qualified** | Web manifest at `/manifest.webmanifest`; SVG icon; Apple mobile metadata; viewport-fit; safe-area layout; minimal service worker (`/sw.js`) caches the application shell for offline reopen. Verify Add to Home Screen, icon, and offline shell load on the actual iPad. |
+| G1 — Installability and shell | **PARTIAL — implemented, not device-qualified** | Web manifest at `/manifest.webmanifest` with any + maskable SVG icons; opaque `/assets/apple-touch-icon.svg` linked for Safari home-screen; Apple mobile metadata; viewport-fit; safe-area layout; minimal service worker (`/sw.js`, shell cache v3) caches shell + icons for offline reopen. Verify Add to Home Screen and icon rendering on the actual iPad. |
 | G2 — Touch and interaction | **IMPLEMENTED — not device-qualified** | Coarse-pointer controls target 48 pt, file controls 52 pt, and consent/quality checkboxes 24 pt. Verify touch behavior, outdoor contrast, orientation, and gloved use on device. |
 | G3 — Capture protocol | **SOFTWARE-VERIFIED — not field-qualified** | Canonical UI renders the server-provided frozen 12-v1 slots. Dynamic file inputs request the rear camera with `capture=environment`. IndexedDB encrypted queue and offline guided capture have CI coverage. Actual Safari camera, airplane-mode capture, and reconnect are not yet witnessed. |
 | G4 — Consent and authority | **IMPLEMENTED — staging/field proof outstanding** | Server consent records bind explicit acknowledgement to disclosure version and SHA-256, protocol, scope, actor, and server timestamp. Evidence/VIN operations fail closed when the required acknowledgement is absent or mismatched. Persistent staging and legal-policy review remain outstanding. |
-| G5 — Connectivity and recovery | **SOFTWARE-VERIFIED — not field-qualified** | Encrypted IndexedDB queue and retry paths exist. Service worker caches the UI shell only; evidence upload remains network-bound and is never intercepted by the worker. Verify interruption, retry, token re-entry, queue status, and restart behavior on Safari/iPad. |
+| G5 — Connectivity and recovery | **SOFTWARE-VERIFIED — not field-qualified** | Encrypted IndexedDB queue and retry paths exist. Service worker caches the UI shell only; evidence upload remains network-bound and is never intercepted by the worker. Field-ops status strip surfaces network/auth/queue/shell state. Verify interruption, retry, token re-entry, queue status, and restart behavior on Safari/iPad. |
 | G6 — Reviewer path | **IMPLEMENTED — staging/field proof outstanding** | Reviewer retrieval and attributable decision paths are in the canonical application. Verify the same deployed incident and originals after server restart, then exercise the reviewer workflow on the device class. |
 | G7 — Persistent staging | **NOT ESTABLISHED** | Deploy the exact main image to protected OCI staging with PostgreSQL/PostGIS, persistent original-byte storage, and supervised deletion worker. Record image digest and deployment revision; run restart, backup/restore, and deletion-reconciliation witnesses. |
 | G8 — Physical qualification | **NOT STARTED** | Record device model, iPadOS build, Safari version, network conditions, complete 12-v1 journey, retained artifacts, failures, and owner sign-off. |
 
 ## Important technical boundaries
 
-- The manifest references a real SVG icon. No claim is made that iPadOS has rendered the home-screen icon correctly until device verification.
-- A minimal service worker caches the application shell (HTML/CSS/JS/manifest/icon). It does **not** intercept `/api` or health routes. Evidence uploads continue to use the IndexedDB queue and live network path.
+- The manifest references SVG icons (any + maskable) and the shell links an opaque `apple-touch-icon.svg` for Safari. No claim is made that iPadOS has rendered the home-screen icon correctly until device verification.
+- A minimal service worker caches the application shell (HTML/CSS/JS/manifest/icons). It does **not** intercept `/api` or health routes. Evidence uploads continue to use the IndexedDB queue and live network path.
 - Browser IndexedDB encryption is not WORM storage and is not a field-qualified durability guarantee.
 - Camera capture hints are browser-controlled. Safari may offer camera or photo-library choices; the application cannot force a particular native picker presentation.
 - Original-byte hash matching establishes byte consistency, not scene authenticity, ownership, liability, or causation.
@@ -54,4 +54,4 @@ Overall M1 remains **NOT ACCEPTED**. This document does not authorize real-parti
 - The legal basis and operating restrictions for evidence collection without full owner authorization must be resolved before real-participant use.
 - No live payment, payout, dispatch, or automated fault determination is activated by this readiness work.
 
-**Current answer to “ready for system use on the iPad?”: NO.** The shell improvements (including offline shell SW) are implemented; persistent staging and physical-device qualification remain open.
+**Current answer to “ready for system use on the iPad?”: NO.** The shell improvements (including offline shell SW and install icons) are implemented; persistent staging and physical-device qualification remain open.
