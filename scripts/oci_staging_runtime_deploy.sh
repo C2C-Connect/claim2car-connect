@@ -3,7 +3,7 @@ set -Eeuo pipefail
 ROOT="${C2C_STAGING_ROOT:-/var/lib/claim2car}"; CONFIG="${C2C_STAGING_RUNTIME_CONFIG:-/etc/claim2car/runtime}"
 IMAGE_REF="${OCI_IMAGE_REF:-}"; REGISTRY="${OCI_REGISTRY:-}"; REGISTRY_USER="${OCI_REGISTRY_USERNAME:-}"; REGISTRY_TOKEN="${OCI_REGISTRY_TOKEN:-}"
 APP_PORT="${C2C_STAGING_LOOPBACK_PORT:-8000}"; DB_IMAGE="${C2C_POSTGRES_IMAGE:-}"
-APP_CONTAINER=claim2car-app; DB_CONTAINER=claim2car-db; OCR_CONTAINER=claim2car-ocr; WORKER_CONTAINER=claim2car-deletion-worker; NETWORK=claim2car-staging; OCR_NETWORK=claim2car-ocr-private
+APP_CONTAINER=claim2car-app; DB_CONTAINER=claim2car-db; OCR_CONTAINER=claim2car-ocr; WORKER_CONTAINER=claim2car-deletion-worker; NETWORK=claim2car-staging; DATA_NETWORK=claim2car-data-private; OCR_NETWORK=claim2car-ocr-private
 fail(){ echo "FAIL: $*" >&2; exit 1; }
 [[ $EUID -eq 0 ]] || fail "Run as root."
 [[ "$IMAGE_REF" =~ :sha-[a-f0-9]{40}@sha256:[a-f0-9]{64}$ ]] || fail "OCI_IMAGE_REF must include commit tag and pinned digest."
@@ -109,7 +109,7 @@ ocr_digest="$(podman image inspect "$OCR_IMAGE_TAG" --format '{{.Digest}}')"
 OCR_IMAGE_REF="${OCR_IMAGE_TAG}@${ocr_digest}"
 podman network exists "$NETWORK" || podman network create "$NETWORK"
 if ! podman container exists "$DB_CONTAINER"; then
- podman run -d --name "$DB_CONTAINER" --restart=always --network "$NETWORK" --network-alias claim2car-db -e POSTGRES_PASSWORD="$PG_ADMIN_PASSWORD" -e POSTGRES_DB=postgres -e PGDATA=/var/lib/postgresql/data/pgdata -p 127.0.0.1:5432:5432 -v "$ROOT/postgres:/var/lib/postgresql/data:Z" -v "$CONFIG/postgres-init.sql:/docker-entrypoint-initdb.d/00-bootstrap.sql:ro,Z" "$DB_IMAGE"
+ podman run -d --name "$DB_CONTAINER" --restart=always --network "$DATA_NETWORK" --network-alias claim2car-db -e POSTGRES_PASSWORD="$PG_ADMIN_PASSWORD" -e POSTGRES_DB=postgres -e PGDATA=/var/lib/postgresql/data/pgdata -p 127.0.0.1:5432:5432 -v "$ROOT/postgres:/var/lib/postgresql/data:Z" -v "$CONFIG/postgres-init.sql:/docker-entrypoint-initdb.d/00-bootstrap.sql:ro,Z" "$DB_IMAGE"
 else
  db_mount="$(podman inspect "$DB_CONTAINER" --format '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql/data"}}{{.Source}}{{end}}{{end}}')" || fail "Unable to inspect existing PostgreSQL container."
  [[ "$db_mount" == "$ROOT/postgres" ]] || fail "Existing PostgreSQL container is bound to unexpected storage: $db_mount"
@@ -118,9 +118,14 @@ else
  [[ "$db_image_id" == "$expected_db_image_id" ]] || fail "Existing PostgreSQL container image differs from requested digest; controlled DB image migration/recreation required."
  podman start "$DB_CONTAINER" >/dev/null || fail "Existing PostgreSQL container failed to start."
 fi
+db_networks="$(podman network inspect "$DATA_NETWORK" --format '{{range .Containers}}{{.Name}} {{end}}')"
+if [[ " $db_networks " != *" $DB_CONTAINER "* ]]; then
+ podman network connect --alias claim2car-db "$DATA_NETWORK" "$DB_CONTAINER" >/dev/null
+fi
+podman network disconnect "$NETWORK" "$DB_CONTAINER" >/dev/null 2>&1 || true
 ready=0; for i in $(seq 1 90); do if podman exec "$DB_CONTAINER" pg_isready -U postgres -d postgres >/dev/null 2>&1; then ready=1; break; fi; sleep 2; done
 [[ "$ready" == 1 ]] || fail "PostgreSQL not ready."
-podman run --rm --network "$NETWORK" -e MIGRATION_DATABASE_URL="$MIGRATION_DATABASE_URL" "$IMAGE_REF" python -m database.migrate
+podman run --rm --network "$DATA_NETWORK" -e MIGRATION_DATABASE_URL="$MIGRATION_DATABASE_URL" "$IMAGE_REF" python -m database.migrate
 podman exec -i "$DB_CONTAINER" psql -U postgres -d claim2car -v ON_ERROR_STOP=1 < "$CONFIG/seed-tenant.sql"
 previous=""; [[ -f "$CONFIG/last-image-ref" ]] && previous="$(cat "$CONFIG/last-image-ref")"
 previous_ocr=""; [[ -f "$CONFIG/last-ocr-image-ref" ]] && previous_ocr="$(cat "$CONFIG/last-ocr-image-ref")"
@@ -135,7 +140,7 @@ wait_for_ocr(){
 }
 run_worker(){
  local ref="$1"
- podman run -d --name "$WORKER_CONTAINER" --restart=always --network "$NETWORK" --user 10001:10001 --read-only --cap-drop=ALL --security-opt=no-new-privileges --tmpfs /tmp:rw,nosuid,nodev,noexec,size=64m,uid=10001,gid=10001 \
+ podman run -d --name "$WORKER_CONTAINER" --restart=always --network "$DATA_NETWORK" --user 10001:10001 --read-only --cap-drop=ALL --security-opt=no-new-privileges --tmpfs /tmp:rw,nosuid,nodev,noexec,size=64m,uid=10001,gid=10001 \
   -e C2C_DELETION_WORKER_DATABASE_URL_FILE=/run/secrets/deletion-worker-database-url \
   -e C2C_DELETION_WORKER_TENANT_ID="$C2C_DELETION_WORKER_TENANT_ID" \
   -e C2C_DELETION_WORKER_POLL_SECONDS="${C2C_DELETION_WORKER_POLL_SECONDS:-15}" \
@@ -178,7 +183,7 @@ if ! run_worker "$IMAGE_REF" || ! wait_for_worker; then
 fi
 printf '%s\\n' "$IMAGE_REF" > "$CONFIG/last-worker-image-ref"; chmod 0600 "$CONFIG/last-worker-image-ref"
 podman stop "$APP_CONTAINER" >/dev/null 2>&1 || true; podman rm "$APP_CONTAINER" >/dev/null 2>&1 || true
-run_app(){ local ref="$1"; podman run -d --name "$APP_CONTAINER" --restart=always --network "$NETWORK" --user 10001:10001 --read-only --cap-drop=ALL --security-opt=no-new-privileges --tmpfs /tmp:rw,nosuid,nodev,noexec,size=64m,uid=10001,gid=10001 -p "127.0.0.1:$APP_PORT:8000" -e C2C_RUNTIME_MODE=integrated -e APP_DATABASE_URL="$APP_DATABASE_URL" -e C2C_INTERNAL_SERVICE_TOKEN="$C2C_INTERNAL_SERVICE_TOKEN" -e C2C_VIN_HMAC_PEPPER="$C2C_VIN_HMAC_PEPPER" -e C2C_CAPTURE_CONFIG_FILE=/run/secrets/capture-runtime.json -e C2C_ARTIFACT_STORAGE_ROOT=/var/lib/claim2car/evidence -e C2C_REQUIRE_PERSISTENT_EVIDENCE_MOUNT=true -e C2C_DOCUMENT_KEK_ID="$C2C_DOCUMENT_KEK_ID" -e C2C_DOCUMENT_KEK_KEYRING_FILE=/run/secrets/document-keyring.json -e C2C_OCR_SERVICE_URL="$C2C_OCR_SERVICE_URL" -e C2C_OCR_SERVICE_TOKEN_FILE=/run/secrets/ocr-token -e SQUARE_ENVIRONMENT="${SQUARE_ENVIRONMENT:-}" -e SQUARE_SANDBOX_ACCESS_TOKEN="${SQUARE_SANDBOX_ACCESS_TOKEN:-}" -e SQUARE_SANDBOX_LOCATION_ID="${SQUARE_SANDBOX_LOCATION_ID:-}" -e SQUARE_SANDBOX_WEBHOOK_SIGNATURE_KEY="${SQUARE_SANDBOX_WEBHOOK_SIGNATURE_KEY:-}" -e SQUARE_SANDBOX_WEBHOOK_URL="${SQUARE_SANDBOX_WEBHOOK_URL:-}" -v "$ROOT/evidence:/var/lib/claim2car/evidence:Z" -v "$CONFIG/capture-runtime.json:/run/secrets/capture-runtime.json:ro,Z" -v "$CONFIG/secrets/document-keyring.json:/run/secrets/document-keyring.json:ro,Z" -v "$CONFIG/secrets/ocr-token:/run/secrets/ocr-token:ro,Z" "$ref" && podman network connect "$OCR_NETWORK" "$APP_CONTAINER"; }
+run_app(){ local ref="$1"; podman run -d --name "$APP_CONTAINER" --restart=always --network "$NETWORK" --user 10001:10001 --read-only --cap-drop=ALL --security-opt=no-new-privileges --tmpfs /tmp:rw,nosuid,nodev,noexec,size=64m,uid=10001,gid=10001 -p "127.0.0.1:$APP_PORT:8000" -e C2C_RUNTIME_MODE=integrated -e APP_DATABASE_URL="$APP_DATABASE_URL" -e C2C_INTERNAL_SERVICE_TOKEN="$C2C_INTERNAL_SERVICE_TOKEN" -e C2C_VIN_HMAC_PEPPER="$C2C_VIN_HMAC_PEPPER" -e C2C_CAPTURE_CONFIG_FILE=/run/secrets/capture-runtime.json -e C2C_ARTIFACT_STORAGE_ROOT=/var/lib/claim2car/evidence -e C2C_REQUIRE_PERSISTENT_EVIDENCE_MOUNT=true -e C2C_DOCUMENT_KEK_ID="$C2C_DOCUMENT_KEK_ID" -e C2C_DOCUMENT_KEK_KEYRING_FILE=/run/secrets/document-keyring.json -e C2C_OCR_SERVICE_URL="$C2C_OCR_SERVICE_URL" -e C2C_OCR_SERVICE_TOKEN_FILE=/run/secrets/ocr-token -e SQUARE_ENVIRONMENT="${SQUARE_ENVIRONMENT:-}" -e SQUARE_SANDBOX_ACCESS_TOKEN="${SQUARE_SANDBOX_ACCESS_TOKEN:-}" -e SQUARE_SANDBOX_LOCATION_ID="${SQUARE_SANDBOX_LOCATION_ID:-}" -e SQUARE_SANDBOX_WEBHOOK_SIGNATURE_KEY="${SQUARE_SANDBOX_WEBHOOK_SIGNATURE_KEY:-}" -e SQUARE_SANDBOX_WEBHOOK_URL="${SQUARE_SANDBOX_WEBHOOK_URL:-}" -v "$ROOT/evidence:/var/lib/claim2car/evidence:Z" -v "$CONFIG/capture-runtime.json:/run/secrets/capture-runtime.json:ro,Z" -v "$CONFIG/secrets/document-keyring.json:/run/secrets/document-keyring.json:ro,Z" -v "$CONFIG/secrets/ocr-token:/run/secrets/ocr-token:ro,Z" "$ref" && podman network connect "$DATA_NETWORK" "$APP_CONTAINER" && podman network connect "$OCR_NETWORK" "$APP_CONTAINER"; }
 image_revision() {
  local ref="$1"
  [[ "$ref" =~ :sha-([a-f0-9]{40})@sha256:[a-f0-9]{64}$ ]] || return 1
