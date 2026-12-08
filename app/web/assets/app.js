@@ -473,6 +473,26 @@ async function refreshIncidentDocuments() {
       digest.className = "fine";
       digest.textContent = "Original SHA-256: " + metadata.source_sha256
         + " · " + metadata.source_byte_length + " bytes";
+      if (metadata.ocr_status === "OCR_UNAVAILABLE") {
+        const retry = document.createElement("button");
+        retry.className = "secondary";
+        retry.textContent = "Retry OCR from encrypted original";
+        retry.addEventListener("click",async()=>{
+          retry.disabled = true;
+          try {
+            const result = await api("/api/v1/capture-sessions/" + encodeURIComponent(id)
+              + "/incident-documents/" + encodeURIComponent(metadata.document_id) + "/retry-ocr",{
+                method:"POST",headers:{"Content-Type":"application/json"},
+                body:JSON.stringify({request_id:uuid()})
+              });
+            message("operator-message","OCR retry result: " + result.ocr_status + ". Any returned fields remain unconfirmed.");
+            await refreshIncidentDocuments();
+          } catch(error) {
+            message("operator-message","OCR retry did not complete: " + error.message,true);
+          } finally { retry.disabled = false; }
+        });
+        card.append(heading,digest,retry);
+      }
       const sourceView = document.createElement("button");
       sourceView.className = "quiet";
       sourceView.textContent = "View verified original image";
