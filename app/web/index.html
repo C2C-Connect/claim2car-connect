@@ -13,6 +13,15 @@
   <title>Claim2Car Connect</title>
   <link rel="stylesheet" href="/assets/app.css">
   <script type="module" src="/assets/app.js"></script>
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", function () {
+        navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(function () {
+          /* Registration failure is non-fatal; shell still works online. */
+        });
+      });
+    }
+  </script>
 </head>
 <body>
   <header class="topbar">
