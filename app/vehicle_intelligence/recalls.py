@@ -23,7 +23,7 @@ class NhtsaRecallClient:
   self.timeout_seconds=float(timeout_seconds); self.fetcher=fetcher or self._fetch
  @staticmethod
  def _fetch(url,timeout):
-  opener=build_opener(_NoRedirect()); req=Request(url,headers={"Accept":"application/json","User-Agent":"Claim2Car-Connect/1.0 (+https://claim2car.com/contact)"})
+  opener=build_opener(_NoRedirect()); req=Request(url,headers={"Accept":"application/json","User-Agent":"Claim2Car-Connect/1.0"})
   with opener.open(req,timeout=timeout) as response: return response.status,response.headers.get("Content-Type",""),response.read(MAX_RESPONSE_BYTES+1)
  def lookup(self,*,model_year,make,model,requested_at=None):
   if isinstance(model_year,bool) or not isinstance(model_year,int) or not 1886<=model_year<=datetime.now(timezone.utc).year+2: raise RecallLookupError("INVALID_MODEL_YEAR")
