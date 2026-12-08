@@ -38,11 +38,11 @@ The operator workbench exposes public VIN decode before consent, persists the ve
 
 ## Production prerequisites still open
 
-1. Deploy OCR as a private sidecar with model artifacts baked into an immutable image, restricted egress, resource limits, health monitoring and secret-manager credential rotation.
-2. Add tenant-bound extraction persistence and append-only extraction/review events in PostgreSQL, linked to source artifact ID/hash and engine version.
-3. Approve legal purpose, consent, retention and deletion for insurance cards, registrations and driver's licenses before real-participant OCR.
+1. Build/publish the ARM64 PaddleOCR worker beside the integrated API image and deploy it on the private Podman network. The guarded OCI workflow now builds both images; actual publication/deployment still requires protected workflow approval and the OCI host.
+2. Tenant-bound incident-document persistence is implemented in branch code: encrypted original bytes, wrapped per-document data keys, encrypted OCR payloads/field candidates, source digest/engine linkage, append-only metadata events, and a separate document-deletion outbox consumed by the supervised worker. Migration 0042 is not yet applied to the target database.
+3. The iPad owner shell now supports separate document consent, image upload, explicit OCR, owner extraction review and correction. No OCR data is sent to DMV/DPS/insurers. Legal purpose, retention and real-participant approval remain required before live participant use.
 4. Deploy CVAT Community in a restricted internal environment with access controls, backups and a reviewed label taxonomy.
-5. Apply authority migration 0041_vehicle_recall_enrichment_event.sql to the target database before enabling the recall routes. Recall results are now journal-persisted and linked to the current vPIC profile by source event ID, response digest and VIN HMAC.
+5. Apply authority migrations 0041_vehicle_recall_enrichment_event.sql and 0042_encrypted_incident_documents.sql to the target database before enabling recall and incident-document routes. Recall results are now journal-persisted and linked to the current vPIC profile by source event ID, response digest and VIN HMAC.
 6. Schedule the public-reference collector only after source-specific terms review and retention approval.
 
-This branch does not provide identity proofing, document authenticity, insurance coverage verification, DMV/DPS access, VIN-level recall applicability, calibrated physical measurements, damage severity, fault, causation, repair estimating or automated adjudication. It does not make Gavel M1 accepted or authorize real-participant use.
+This branch does not provide identity proofing, document authenticity, insurance coverage verification, DMV/DPS access, VIN-level recall applicability, calibrated physical measurements, damage severity, fault, causation, repair estimating or automated adjudication. Document OCR is an unreviewed text-extraction aid only. It does not make Gavel M1 accepted or authorize real-participant use.
