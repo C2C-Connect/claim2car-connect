@@ -7,6 +7,7 @@ import time
 from io import BytesIO
 import tempfile
 import unittest
+from unittest.mock import patch
 import uuid
 
 import psycopg
