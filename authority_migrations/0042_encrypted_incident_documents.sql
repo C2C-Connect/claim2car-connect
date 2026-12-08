@@ -198,7 +198,7 @@ CREATE FUNCTION faos.save_incident_document_extraction(
  p_engine text,p_engine_version text,p_status text,p_nonce bytea,p_ciphertext bytea,p_actor text
 ) RETURNS integer LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,faos,pg_temp AS $$
-DECLARE owner_id text; uploader_id text; next_revision integer; existing_revision integer;
+DECLARE owner_id text; uploader_id text; creator_id text; next_revision integer; existing_revision integer;
 BEGIN
  IF faos.tenant_id() IS NULL OR p_tenant IS DISTINCT FROM faos.tenant_id() THEN RAISE EXCEPTION 'TENANT_CONTEXT_MISMATCH'; END IF;
  IF NOT pg_has_role(session_user,'faos_app','MEMBER') THEN RAISE EXCEPTION 'INCIDENT_DOCUMENT_APP_REQUIRED'; END IF;
@@ -206,11 +206,19 @@ BEGIN
  OR p_source_sha !~ '^[0-9a-f]{64}$' OR p_engine_version IS NULL OR length(p_engine_version) NOT BETWEEN 1 AND 40
  OR octet_length(p_nonce)<>12 OR octet_length(p_ciphertext)<16
  OR p_actor IS NULL OR length(trim(p_actor)) NOT BETWEEN 1 AND 128 THEN RAISE EXCEPTION 'INVALID_INCIDENT_DOCUMENT_EXTRACTION'; END IF;
- SELECT c.owner_actor_id,d.uploaded_by INTO owner_id,uploader_id FROM faos.incident_documents d
+ SELECT c.owner_actor_id,d.uploaded_by,c.created_by INTO owner_id,uploader_id,creator_id FROM faos.incident_documents d
  JOIN faos.claim_cases c ON c.tenant_id=d.tenant_id AND c.claim_id=d.claim_id
  WHERE d.tenant_id=p_tenant AND d.session_id=p_session AND d.document_id=p_document
  AND d.status='ACTIVE' AND d.source_sha256=p_source_sha FOR UPDATE OF d;
- IF owner_id IS NULL OR p_actor NOT IN (owner_id,uploader_id) THEN RAISE EXCEPTION 'INCIDENT_DOCUMENT_NOT_ACTIVE'; END IF;
+ IF owner_id IS NULL OR p_actor NOT IN (owner_id,uploader_id,creator_id) THEN RAISE EXCEPTION 'INCIDENT_DOCUMENT_NOT_ACTIVE'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM faos.events e WHERE e.tenant_id=p_tenant AND e.session_id=p_session
+   AND e.kind='CONSENT_RECORDED' AND e.actor=owner_id
+   AND e.payload_json::jsonb->>'accepted'='true'
+   AND e.payload_json::jsonb->>'owner_actor_id'=owner_id
+   AND e.payload_json::jsonb->>'scope'='capture_review'
+   AND e.sequence=(SELECT max(sequence) FROM faos.events WHERE tenant_id=p_tenant AND session_id=p_session AND kind='CONSENT_RECORDED')) THEN
+  RAISE EXCEPTION 'ACTIVE_CAPTURE_OWNER_CONSENT_REQUIRED';
+ END IF;
  IF NOT EXISTS(SELECT 1 FROM faos.events e WHERE e.tenant_id=p_tenant AND e.session_id=p_session
    AND e.kind='INCIDENT_DOCUMENT_CONSENT_RECORDED' AND e.actor=owner_id
    AND e.payload_json::jsonb->>'accepted'='true'
