@@ -2,7 +2,7 @@
 
 **Effective:** 7 December 2026  
 **Canonical application:** `app/web`  
-**Target qualification device:** 11-inch M5 iPad Pro, 512 GB, per the current device decision  
+**Target qualification device:** founder-owned 11-inch iPad Pro with LiDAR, 512 GB; record the exact hardware model identifier from the device or trusted MDM before qualification. Do not infer a model generation.  
 **Product protocol:** frozen `claims2car-12-v1`
 
 ## Readiness rule
