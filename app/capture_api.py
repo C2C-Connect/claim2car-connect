@@ -173,6 +173,12 @@ class EvidenceArtifactRequest(BaseModel):
     class Config:
         extra = 'forbid'
 
+class ArtifactQualityAnalysisRequest(BaseModel):
+    """Idempotent descriptive image analysis request for one registered original."""
+    request_id: UUID
+    class Config:
+        extra = 'forbid'
+
 class AdvisoryQualityRequest(BaseModel):
     request_id: UUID
     results: dict[StrictStr, StrictBool]
@@ -760,6 +766,16 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
                         "mime_type_signature_verified": result.get("mime_type_signature_verified", False), "persisted": True}}
             result["localization"] = localization
             return JSONResponse(jsonable_encoder(result), headers=dict(NO_STORE_HEADERS))
+
+        @api.post('/v1/capture-sessions/{session_id}/artifacts/{artifact_id}/quality-analysis')
+        def analyze_artifact_quality(
+            session_id: UUID, artifact_id: UUID, body: ArtifactQualityAnalysisRequest,
+            authorization: str = Depends(authorize),
+        ):
+            return invoke_evidence(
+                evidence.analyze_registered_artifact_quality, authorization, session_id,
+                request_id=body.request_id, artifact_id=artifact_id,
+            )
 
         @api.post('/v1/capture-sessions/{session_id}/exceptions')
         def record_capture_exception(session_id: UUID, body: CaptureExceptionRequest, authorization: str = Depends(authorize)):
