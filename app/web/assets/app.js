@@ -547,6 +547,7 @@ async function refreshIncidentDocuments() {
       const suggested = Array.isArray(details.ocr?.suggested_fields) ? details.ocr.suggested_fields : [];
       suggestions.textContent = suggested.length
         ? suggested.map(item => item.field_name + ": " + item.value
+            + " [" + (item.status || "UNCONFIRMED_OCR_SUGGESTION") + "]"
             + " (engine score " + item.engine_confidence + "; unconfirmed)").join("\n")
         : "No label-matched field suggestions. Review the OCR text below.";
       const rawText = document.createElement("pre");
