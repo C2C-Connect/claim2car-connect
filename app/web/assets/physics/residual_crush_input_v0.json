@@ -1,0 +1,40 @@
+{
+  "version": "residual-crush-input-v0",
+  "status": "schema_only",
+  "description": "Interval-ready residual crush input for Phase 1. Product must not treat this as qualified metric truth until calibration envelopes exist on the issued M4 iPad Pro SKU.",
+  "fields": {
+    "d_residual_m": { "type": "interval", "unit": "m", "required": true, "notes": "z_damaged - z_reference; not raw LiDAR range" },
+    "d_mean_m": { "type": "interval", "unit": "m", "required": false },
+    "d_max_m": { "type": "interval", "unit": "m", "required": false },
+    "reference_strategy": {
+      "type": "enum",
+      "values": ["local_boundary_plane", "bilateral_symmetry_icp", "parametric_body_class_mesh", "manual_operator", "unknown"],
+      "required": true
+    },
+    "depth_sensor": {
+      "type": "enum",
+      "values": ["lidar_dtof", "monocular_fused", "manual", "unknown"],
+      "required": true
+    },
+    "confidence_map_density": { "type": "number", "min": 0, "max": 1, "required": false, "notes": "Fraction of zone with usable depth confidence; gate when below device envelope" },
+    "surface_finish_class": {
+      "type": "enum",
+      "values": ["matte", "glossy_white", "glossy_black_metallic", "chrome", "mixed", "unknown"],
+      "required": false
+    },
+    "lighting_class": {
+      "type": "enum",
+      "values": ["overcast", "shade", "sun_direct", "night_artificial", "unknown"],
+      "required": false
+    },
+    "standoff_m": { "type": "interval", "unit": "m", "required": false },
+    "uncertainty_m": { "type": "interval", "unit": "m", "required": false },
+    "device_sku": { "type": "string", "required": false, "notes": "e.g. iPad Pro 11 M4" },
+    "calibration_envelope_id": { "type": "string", "required": false }
+  },
+  "non_claims": [
+    "Raw z_damaged is not residual crush",
+    "Volumetric cm3 remains research until fusion is calibrated",
+    "This schema does not authorize product total-loss language"
+  ]
+}
