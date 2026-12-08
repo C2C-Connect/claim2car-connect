@@ -105,6 +105,6 @@ AFTER INSERT ON faos.events
 FOR EACH ROW EXECUTE FUNCTION faos.purge_incident_documents_on_withdrawal();
 
 REVOKE ALL ON FUNCTION faos.purge_incident_documents_on_withdrawal() FROM PUBLIC;
-GRANT CREATE ON SCHEMA faos TO faos_writer;
+GRANT USAGE, CREATE ON SCHEMA faos TO faos_writer;
 ALTER FUNCTION faos.purge_incident_documents_on_withdrawal() OWNER TO faos_writer;
 REVOKE CREATE ON SCHEMA faos FROM faos_writer;
