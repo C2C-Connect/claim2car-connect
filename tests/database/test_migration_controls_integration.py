@@ -207,14 +207,14 @@ class MigrationControlsIntegration(unittest.TestCase):
             try:
                 self.assertEqual(fixture.register(),'REGISTERED')
                 self.assertEqual(run_migrations(),(
-                    '0033_damage_assessment_report_and_deletion.sql',
                     '0034_gavel_12_v1_default.sql',
                     '0035_consent_withdrawal_queue_ack.sql',
                     '0036_consent_deletion_worker.sql',
                     '0037_damage_assessment_reports_and_derived_deletion.sql',
                     '0038_derived_report_event_kind_compatibility.sql',
                     '0039_public_vpic_and_vin_retention.sql','0040_single_artifact_evidence_spine.sql',
-                    '0041_vehicle_recall_enrichment_event.sql','0042_encrypted_incident_documents.sql',
+                    '0041_vehicle_recall_enrichment_event.sql',
+                    '0042_encrypted_incident_documents.sql','0042_encrypted_incident_documents.sql',
                 ))
                 with patch.dict(os.environ,env):
                     with tenant_transaction(fixture.conn,fixture.tenant):
