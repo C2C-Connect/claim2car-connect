@@ -30,7 +30,7 @@ CREATE TABLE faos.incident_documents (
  request_id uuid NOT NULL,
  document_type text NOT NULL CHECK(document_type IN ('insurance_card','vehicle_registration','drivers_license','other')),
  side text NOT NULL CHECK(side IN ('front','back','single')),
- mime_type text NOT NULL CHECK(mime_type IN ('image/jpeg','image/png','image/webp')),
+ mime_type text NOT NULL CHECK(mime_type IN ('image/jpeg','image/png','image/webp','image/heic')),
  source_sha256 text NOT NULL CHECK(source_sha256 ~ '^[0-9a-f]{64}$'),
  storage_sha256 text NOT NULL CHECK(storage_sha256 ~ '^[0-9a-f]{64}$'),
  byte_length integer NOT NULL CHECK(byte_length BETWEEN 1 AND 10485760),
