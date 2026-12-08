@@ -70,8 +70,8 @@ class CaptureRouteTests(unittest.TestCase):
         self.assertEqual(source.headers["cache-control"],"no-store")
         docs.get_document.assert_called_once_with("Bearer "+self.token,sid,document_id=UUID(did))
         docs.review_document.assert_called_once_with("Bearer "+self.token,sid,document_id=UUID(did),
-            request_id=str(UUID(int=92)),confirmed_fields={"license_number":"SYNTHETIC-123"})
-        docs.retry_ocr.assert_called_once_with("Bearer "+self.token,sid,document_id=UUID(did),request_id=str(UUID(int=93)))
+            request_id=UUID(int=92),confirmed_fields={"license_number":"SYNTHETIC-123"})
+        docs.retry_ocr.assert_called_once_with("Bearer "+self.token,sid,document_id=UUID(did),request_id=UUID(int=93))
 
     def test_claim_case_create_list_and_get_are_authenticated(self):
         record = ClaimCase(str(UUID(int=3)), str(self.binding.tenant_id), 'test-actor',
