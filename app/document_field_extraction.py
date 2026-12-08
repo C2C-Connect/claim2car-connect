@@ -1,65 +1,106 @@
-"""Conservative, label-driven OCR field candidates; never identity verification."""
+"""Conservative label/value OCR candidate extraction; never identity verification."""
 from __future__ import annotations
 
 import re
 
 LABELS = {
     "policy_number": ("policy number", "policy no", "policy #", "policy"),
-    "insurer": ("insurance company", "insurer", "company"),
+    "insurer": ("insurance company", "insurance carrier", "insurer", "company"),
     "effective_date": ("effective date", "effective"),
     "expiration_date": ("expiration date", "expires", "expiration"),
     "member_id": ("member id", "member number", "subscriber id"),
-    "name": ("named insured", "insured name", "driver name", "name"),
+    "name": ("named insured", "insured name", "driver name", "full name", "name"),
     "date_of_birth": ("date of birth", "dob", "birth date"),
-    "license_number": ("driver license number", "license number", "dl no", "license no"),
-    "address": ("address", "residence"),
-    "vin": ("vehicle identification number", "vin"),
+    "license_number": ("driver license number", "driver's license number", "license number", "dl no", "license no"),
+    "address": ("mailing address", "residential address", "address", "residence"),
+    "vin": ("vehicle identification number", "vehicle id number", "vin"),
     "plate_number": ("license plate", "plate number", "registration number"),
-    "vehicle_year": ("year",),
-    "vehicle_make": ("make",),
-    "vehicle_model": ("model",),
-    "state": ("state",),
+    "vehicle_year": ("model year", "year"),
+    "vehicle_make": ("vehicle make", "make"),
+    "vehicle_model": ("vehicle model", "model"),
+    "state": ("issuing state", "state"),
 }
+
+_LABEL_ENTRIES = sorted(
+    ((field, label) for field, labels in LABELS.items() for label in labels),
+    key=lambda item: len(item[1]),
+    reverse=True,
+)
+
+
+def _confidence(block):
+    value = block.get("confidence", 0.0)
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 1:
+        return 0.0
+    return round(float(value), 4)
+
+
+def _match_label(line):
+    for field, label in _LABEL_ENTRIES:
+        pattern = r"^\\s*" + re.escape(label) + r"\\s*(?:[:#-]\\s*)?(.*?)\\s*$"
+        match = re.match(pattern, line, flags=re.IGNORECASE)
+        if match:
+            return field, match.group(1).strip(" :-#")
+    return None
+
+
+def _is_label_only(line):
+    match = _match_label(line)
+    return match is not None and not match[1]
 
 
 def extract_labeled_fields(text_blocks):
-    """Return candidate values with source block and OCR confidence.
+    """Return unreviewed candidates from inline labels or adjacent label/value blocks.
 
-    Values are candidates only. No identity, policy coverage, registration,
-    ownership, validity, or authenticity conclusion is inferred.
+    This parser deliberately avoids guessing when a label is not followed by a
+    distinct value. It does not validate identity, policy coverage, registration,
+    ownership, document validity, or authenticity.
     """
     if type(text_blocks) is not list:
         raise ValueError("INVALID_OCR_TEXT_BLOCKS")
-    candidates = {}
+    valid = []
     for index, block in enumerate(text_blocks):
         if type(block) is not dict or not isinstance(block.get("text"), str):
             continue
-        raw = block["text"]
-        if len(raw) > 4000:
+        line = " ".join(block["text"].split())
+        if not line or len(line) > 4000:
             continue
-        confidence = block.get("confidence")
-        if isinstance(confidence, bool) or not isinstance(confidence, (int, float)) or not 0 <= confidence <= 1:
-            confidence = 0.0
-        line = " ".join(raw.split())
-        normalized = re.sub(r"[^a-z0-9# ]", "", line.lower())
-        for field, labels in LABELS.items():
-            for label in labels:
-                match = re.search(r"(?<![a-z0-9])" + re.escape(label) + r"(?![a-z0-9])\s*[:#-]?\s*(.+)$", normalized)
-                if not match:
-                    continue
-                value = line[match.start(1):].strip(" :-#")
-                if not value or len(value) > 160:
-                    continue
-                candidates.setdefault(field, []).append({
-                    "value": value,
-                    "confidence": round(float(confidence), 4),
-                    "source_block_index": index,
-                    "review_status": "UNREVIEWED",
-                })
-                break
+        valid.append((index, line, _confidence(block)))
+
+    candidates = {}
+    consumed_values = set()
+    for position, (source_index, line, confidence) in enumerate(valid):
+        if position in consumed_values:
+            continue
+        parsed = _match_label(line)
+        if parsed is None:
+            continue
+        field, value = parsed
+        value_index = source_index
+        candidate_confidence = confidence
+        if not value:
+            if position + 1 >= len(valid):
+                continue
+            next_index, next_line, next_confidence = valid[position + 1]
+            if _is_label_only(next_line):
+                continue
+            value = next_line.strip(" :-#")
+            value_index = next_index
+            candidate_confidence = min(confidence, next_confidence)
+            consumed_values.add(position + 1)
+        if not value or len(value) > 160 or not value.isprintable():
+            continue
+        candidates.setdefault(field, []).append({
+            "value": value,
+            "confidence": candidate_confidence,
+            "source_block_index": source_index,
+            "value_block_index": value_index,
+            "review_status": "UNREVIEWED",
+        })
+
     return {
-        "fields": {key: rows for key, rows in candidates.items()},
-        "extraction_method": "LABEL_MATCH_V1",
+        "fields": candidates,
+        "extraction_method": "LABEL_MATCH_V2",
         "identity_verification_status": "NOT_PERFORMED",
         "document_authenticity_status": "NOT_ESTABLISHED",
         "coverage_verification_status": "NOT_PERFORMED",
