@@ -51,8 +51,10 @@ document metadata and status, never OCR values.
 
 ## Deployment requirements
 
-- Configure `C2C_DOCUMENT_KEK_BASE64` and `C2C_DOCUMENT_KEK_ID` from OCI Vault
-  secret delivery. The key must be 32 random bytes, base64 encoded. Do not use
+- Configure `C2C_DOCUMENT_KEK_ID` and `C2C_DOCUMENT_KEK_KEYRING_JSON` from OCI Vault
+  secret delivery. The keyring is a JSON object mapping each immutable key-version ID to a
+  base64-encoded 32-byte random KEK; the active ID must be present. A single-key fallback
+  uses `C2C_DOCUMENT_KEK_BASE64`. Do not use
   a developer-generated or checked-in key. Keep old KEK versions available
   until all wrapped data keys have been rewrapped and verified.
 - Configure `C2C_OCR_SERVICE_URL` to the private HTTPS PaddleOCR service and
