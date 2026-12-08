@@ -142,6 +142,7 @@ run_worker(){
   -e C2C_DELETION_WORKER_BATCH_SIZE="${C2C_DELETION_WORKER_BATCH_SIZE:-25}" \
   -e C2C_DELETION_WORKER_LEASE_SECONDS="${C2C_DELETION_WORKER_LEASE_SECONDS:-300}" \
   -e C2C_ARTIFACT_STORAGE_ROOT=/var/lib/claim2car/evidence \
+  -e C2C_REQUIRE_PERSISTENT_EVIDENCE_MOUNT=true \
   -v "$CONFIG/secrets/deletion-worker-database-url:/run/secrets/deletion-worker-database-url:ro,Z" \
   -v "$ROOT/evidence:/var/lib/claim2car/evidence:rw,Z" \
   "$ref" python -m app.consent_deletion_worker --loop
