@@ -87,3 +87,33 @@ The Run Command payload contains only the source commit, immutable app/database 
 The dispatcher fails closed on non-main refs, missing inputs, image/repository mismatch, mutable image tags, missing secret OCID, or a command execution that does not finish successfully. It does not mark staging as deployed until the host deployment script returns success. If the deployment command fails, inspect the OCI Run Command execution record; output is deliberately not copied into GitHub logs to avoid accidental secret disclosure.
 
 This adds a deploy mechanism; it does not certify that OCI provisioning or runtime acceptance has occurred. Verify host readiness, both volume mounts, DB/PostGIS readiness, restart persistence, capture evidence retrieval, tenant isolation, and backup/restore after the first real apply/deploy.
+
+
+## Encrypted incident document / private OCR secrets
+
+The integrated document subsystem requires two additional OCI Vault secrets. When
+`enable_private_runcommand_deploy=true`, set both exact OCIDs in Terraform:
+
+- `document_kek_secret_ocid`: secret content is JSON with exactly
+  `active_key_id` and `keyring`. The keyring maps immutable key-version IDs to
+  base64-encoded 32-byte AES-256 KEKs. Keep every referenced old version in the
+  keyring; the runtime reads older wrapped keys. Bulk rewrap is not yet shipped.
+- `ocr_service_token_secret_ocid`: secret content is one 43-128 character
+  URL-safe bearer token shared by the API and private OCR worker.
+
+Also add the two OCIDs to the host's root-owned `/etc/claim2car/runtime/runtime.env`
+as `OCI_DOCUMENT_KEK_SECRET_OCID` and
+`OCI_OCR_SERVICE_TOKEN_SECRET_OCID`. The host instance principal reads only
+those exact Vault secrets under the Terraform-created policy. The deployment
+script materializes protected root-owned, group-readable secret files under
+`/etc/claim2car/runtime/secrets`; values are mounted read-only into containers
+and are not passed in Run Command text or Podman environment metadata.
+
+The publish workflow builds both the integrated ARM64 API image and the ARM64
+PaddleOCR image tagged `ocr-sha-<same-source-commit>`. The host derives the
+worker image from the exact app commit, resolves and records its digest, and
+runs it only on the private `claim2car-staging` Podman network. No OCR port is
+published. The API talks to the fixed internal alias
+`http://claim2car-ocr:8081`; the application rejects arbitrary plaintext HTTP
+OCR endpoints. The deployment verifies worker health before restarting the API
+and records the worker digest for rollback.
