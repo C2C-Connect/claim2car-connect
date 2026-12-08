@@ -566,6 +566,7 @@ class CaptureEvidenceService:
         request_id = self._request_id(request_id)
         if type(accepted) is not bool or scope != "capture_review":
             raise ValueError("INVALID_CONSENT")
+        incident_documents_queued = 0
         with self.sessions._authorized(authorization) as (conn, actor):
             if actor.actor_role != "owner":
                 raise CaptureAuthorizationError("OWNER_IDENTITY_REQUIRED")
@@ -638,10 +639,10 @@ class CaptureEvidenceService:
                     (actor.tenant_id, session_id, actor.actor_id, event_id),
                 ).fetchone()
                 if _session.scope == "persistent-claim-case" and _session.claim_id:
-                    conn.execute(
+                    incident_documents_queued = conn.execute(
                         "SELECT faos.enqueue_incident_document_deletions(%s::uuid,%s::text,%s::text,%s::text)",
                         (actor.tenant_id, session_id, actor.actor_id, event_id),
-                    ).fetchone()
+                    ).fetchone()[0]
                     conn.execute(
                         "SELECT faos.revoke_collision_vehicle_source(%s::uuid,%s::text,%s::text)",
                         (actor.tenant_id, session_id, actor.actor_id),
@@ -692,6 +693,8 @@ class CaptureEvidenceService:
                 "deleted_original_artifacts": deleted,
                 "pending_original_artifacts": pending,
                 "original_artifact_deletion_status": "NOT_REQUESTED" if accepted else "COMPLETE",
+                "incident_documents_queued_for_deletion": incident_documents_queued,
+                "incident_document_deletion_status": "NOT_REQUESTED" if accepted else "QUEUED_FOR_BACKGROUND_WORKER",
                 "deleted_derived_artifacts": derived_deleted,
                 "pending_derived_artifacts": derived_pending,
                 "derived_artifact_deletion_status": "NOT_REQUESTED" if accepted else "COMPLETE"
