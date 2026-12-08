@@ -613,7 +613,7 @@ class IncidentDocumentService:
             doc_type, side, mime, source_sha, length, nonce, ciphertext, key_id, old_status = row
             if old_status == "OCR_COMPLETED":
                 return {"document_id": document_id, "ocr_status": "OCR_COMPLETED",
-                        "review_status": "PENDING_OR_COMPLETED_HUMAN_REVIEW", "replayed": True}
+                        "already_completed": True, "replayed": True}
             if not self._active_capture_consent(history, session):
                 raise CaptureAuthorizationError("ACTIVE_CAPTURE_OWNER_CONSENT_REQUIRED")
             if not self._active_document_consent(history, session, doc_type):
