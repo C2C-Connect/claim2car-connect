@@ -146,6 +146,73 @@ class IncidentDocumentCryptoTests(unittest.TestCase):
         self.assertTrue(replay["replayed"])
         self.assertEqual(conn.execute.call_count,1)
 
+    def test_ocr_retry_preserves_human_confirmed_fields_and_review_state(self):
+        from datetime import datetime, timezone
+        session_id = "00000000-0000-0000-0000-000000000012"
+        document_id = "00000000-0000-0000-0000-000000000013"
+        request_id = "00000000-0000-0000-0000-000000000014"
+        tenant_id = "00000000-0000-0000-0000-000000000011"
+        actor = SimpleNamespace(tenant_id=tenant_id, actor_role="owner", actor_id="owner-1")
+        session = SimpleNamespace(owner_actor_id="owner-1")
+        source = b"synthetic original document"
+        source_sha = hashlib.sha256(source).hexdigest()
+        key_id = self.service._key_id
+        aad = self.service._aad(tenant_id,session_id,document_id,
+                                "drivers_license","front",source_sha,key_id)
+        source_nonce,source_ciphertext = self.service._encrypt(source,aad+b"|source")
+        old_extraction = {
+            "ocr":{"status":"OCR_UNAVAILABLE","text_blocks":[]},
+            "confirmed_fields":{"license_number":"SYNTHETIC-123","issuing_state":"TX"},
+            "human_review":{"reviewed_by":"owner-1","reviewed_at":"2026-12-08T00:00:00+00:00"},
+        }
+        extraction_nonce,extraction_ciphertext = self.service._encrypt(
+            json.dumps(old_extraction).encode(),aad+b"|extraction"
+        )
+        reviewed_at = datetime(2026,12,8,tzinfo=timezone.utc)
+        initial_row = ("drivers_license","front","image/jpeg",source_sha,len(source),
+                       source_nonce,source_ciphertext,key_id,"OCR_UNAVAILABLE",
+                       "HUMAN_REVIEWED","owner-1",reviewed_at)
+        current_row = (source_sha,"OCR_UNAVAILABLE",extraction_nonce,
+                       extraction_ciphertext,key_id,"HUMAN_REVIEWED","owner-1",reviewed_at)
+        conn = Mock()
+        conn.execute.side_effect = [
+            Mock(fetchone=Mock(return_value=initial_row)),
+            Mock(fetchone=Mock(return_value=current_row)),
+            Mock(),
+            Mock(fetchone=Mock(return_value=("ACCEPTED",))),
+        ]
+        history = [
+            ("CONSENT_RECORDED","owner-1",{
+                "accepted":True,"owner_actor_id":"owner-1","scope":"capture_review"
+            },"capture-consent"),
+            ("INCIDENT_DOCUMENT_CONSENT_RECORDED","owner-1",{
+                "accepted":True,"owner_actor_id":"owner-1",
+                "document_type":"drivers_license","scope":"incident_document:drivers_license"
+            },"document-consent"),
+        ]
+        with patch.object(self.sessions,"_authorized",return_value=nullcontext((conn,actor))), \
+             patch.object(IncidentDocumentService,"_history",return_value=(session,history)), \
+             patch.object(self.service.ocr,"process",return_value={
+                 "engine_version":"3.8.0","text_blocks":[
+                     {"text":"Name: Example","confidence":0.9,"bbox_xyxy_pixels":[0,0,10,10]}
+                 ],
+             }):
+            result = self.service.retry_ocr(
+                "Bearer synthetic",session_id,document_id,request_id=request_id
+            )
+        self.assertEqual(result["review_status"],"HUMAN_REVIEWED")
+        update_params = conn.execute.call_args_list[2].args[1]
+        self.assertEqual(update_params[7],"HUMAN_REVIEWED")
+        self.assertEqual(update_params[8],"owner-1")
+        self.assertEqual(update_params[9],reviewed_at)
+        new_aad = self.service._aad(tenant_id,session_id,document_id,
+                                    "drivers_license","front",source_sha,key_id)
+        persisted = json.loads(self.service._decrypt(
+            update_params[2],update_params[3],new_aad+b"|extraction",key_id
+        ).decode())
+        self.assertEqual(persisted["confirmed_fields"],old_extraction["confirmed_fields"])
+        self.assertEqual(persisted["human_review"],old_extraction["human_review"])
+
     def test_encrypted_payload_changes_nonce_and_ciphertext(self):
         aad = b"tenant|session|document|insurance_card|front|digest|key"
         n1, c1 = self.service._encrypt(b"same bytes", aad)
