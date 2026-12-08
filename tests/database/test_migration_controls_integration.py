@@ -81,6 +81,12 @@ class MigrationControlsIntegration(unittest.TestCase):
         self.assertEqual(plan[-1].name,'0041_vehicle_recall_enrichment_event.sql')
         with patch.dict(os.environ,{'MIGRATION_DATABASE_URL':self.url}):
             self.assertEqual(run_migrations(),tuple(item.name for item in plan))
+            event_constraint = self.admin_db.execute(
+                "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+                "WHERE conrelid='faos.events'::regclass AND conname='events_kind_check'"
+            ).fetchone()[0]
+            self.assertIn('VEHICLE_RECALLS_ENRICHED', event_constraint)
+            self.assertIn('ARTIFACT_QUALITY_ANALYZED', event_constraint)
             vpic_snapshot_function = self.admin_db.execute(
                 "SELECT pg_get_functiondef('faos.record_vehicle_decode_snapshot(uuid,uuid,text,uuid,text,text,timestamptz,text,text,text,jsonb,text,text)'::regprocedure)"
             ).fetchone()[0]
