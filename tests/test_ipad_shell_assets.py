@@ -55,7 +55,7 @@ class IpadShellAssetTests(unittest.TestCase):
         self.assertIn("/incident-document-consent", source)
         self.assertIn("/incident-documents", source)
         self.assertIn("purpose=owner_review", source)
-        self.assertIn("incident-document-correction", source)
+        self.assertIn("Save corrected / confirmed fields", source)
 
     def test_touch_and_safe_area_rules_are_present(self):
         css = (WEB / "assets" / "app.css").read_text(encoding="utf-8")
