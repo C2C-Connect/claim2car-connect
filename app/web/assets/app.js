@@ -536,7 +536,7 @@ async function showIncidentDocumentExtraction(documentId) {
           method:"PUT", headers:{"Content-Type":"application/json"},
           body:JSON.stringify({fields:corrected,purpose:"owner_review"}),
         });
-        status.textContent = "Human-reviewed encrypted revision saved.";
+        message("incident-document-message", "Human-reviewed encrypted revision saved.");
         await showIncidentDocumentExtraction(documentId);
       } catch(error) { status.textContent = "Correction not saved: " + error.message; save.disabled = false; }
     });
