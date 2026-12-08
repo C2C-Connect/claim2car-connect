@@ -46,11 +46,14 @@ class IpadShellAssetTests(unittest.TestCase):
             "incident-document-type", "incident-document-side", "incident-document-file",
             "upload-incident-document", "refresh-incident-documents",
             "incident-document-consent-type", "incident-document-consent-accepted",
+            "load-incident-document-disclosure", "incident-document-disclosure",
             "record-incident-document-consent", "withdraw-incident-document-consent",
             "incident-documents",
         ):
             self.assertIn('id="' + element_id + '"', html)
         self.assertIn("/incident-document-consent", source)
+        self.assertIn("/api/v1/incident-document-disclosure", source)
+        self.assertIn("disclosure_sha256", source)
         self.assertIn("/incident-documents", source)
         self.assertIn("Save human-confirmed fields", source)
         self.assertIn("UNCONFIRMED_OCR_SUGGESTION", source)
