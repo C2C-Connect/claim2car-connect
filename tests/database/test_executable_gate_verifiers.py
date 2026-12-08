@@ -77,6 +77,7 @@ class ExecutableGateVerifierTests(unittest.TestCase):
             '0038_derived_report_event_kind_compatibility.sql',
             '0039_public_vpic_and_vin_retention.sql',
             '0040_single_artifact_evidence_spine.sql',
+            '0041_vehicle_recall_enrichment_event.sql',
         ]
         selectors = (
             'test_candidate_manifest.CandidateManifestTests.test_added_migration_detected',
