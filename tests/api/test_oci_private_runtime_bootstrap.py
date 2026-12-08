@@ -6,7 +6,7 @@ def test_bootstrap_credentials_and_permissions(tmp_path):
  result=subprocess.run(["python3",str(s),"--dir",str(out)],check=True,capture_output=True,text=True)
  for n in ("runtime.env","postgres-init.sql","seed-tenant.sql","operator-tokens.txt","deletion-worker.env"): assert (out/n).stat().st_mode&0o777==0o600
  runtime_env=(out/"runtime.env").read_text()
- for name in ("SQUARE_ENVIRONMENT","SQUARE_SANDBOX_ACCESS_TOKEN","SQUARE_SANDBOX_LOCATION_ID","SQUARE_SANDBOX_WEBHOOK_SIGNATURE_KEY","SQUARE_SANDBOX_WEBHOOK_URL"):
+ for name in ("SQUARE_ENVIRONMENT","SQUARE_SANDBOX_ACCESS_TOKEN","SQUARE_SANDBOX_LOCATION_ID","SQUARE_SANDBOX_WEBHOOK_SIGNATURE_KEY","SQUARE_SANDBOX_WEBHOOK_URL","OCI_DOCUMENT_KEK_SECRET_OCID","OCI_OCR_SERVICE_TOKEN_SECRET_OCID"):
   assert f"export {name}=" in runtime_env
   assert f"export {name}=''" in runtime_env
  assert (out/"capture-runtime.json").stat().st_mode&0o777==0o640
@@ -120,6 +120,16 @@ def test_deploy_script_shell_syntax_and_expanded_variables():
     assert "EVIDENCE_STORAGE_OWNER_OR_MODE_INVALID" in entry_content
     assert 'exec "$@"' in entry_content
     assert 'podman login "$REGISTRY"' not in content
+    assert "C2C_OCR_SERVICE_URL=http://claim2car-ocr:8081" in content
+    assert "ocr-sha-" in content and "OCR_IMAGE_REF" in content
+    assert "claim2car-deletion-worker" in content
+    assert "python -m app.consent_deletion_worker --loop" in content
+    assert "C2C_DELETION_WORKER_DATABASE_URL_FILE" in content
+    assert "C2C_DOCUMENT_KEK_KEYRING_FILE" in content
+    assert "C2C_OCR_SERVICE_TOKEN_FILE" in content
+    assert "secret-bundle get" in content
+    assert "--network-alias claim2car-ocr" in content
+    assert "--network-alias" not in content.split("run_worker(){",1)[1].split("}",1)[0]
 
 
 def test_host_bootstrap_installs_deploy_dependencies():
