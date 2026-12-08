@@ -401,6 +401,7 @@ async function recordIncidentConsent(accepted = true) {
       method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({request_id:uuid(),accepted})
     });
     message("incident-message",accepted ? "Supplemental incident consent recorded." : (result.incident_details_deleted ? "Consent withdrawn; structured incident details deleted." : "Supplemental consent withdrawn."));
+    if (!accepted && activeSession === id) clearIncidentDocuments();
   } catch(error) { message("incident-message",error.message,true); }
 }
 async function recordIncidentDocumentConsent(accepted) {
@@ -477,6 +478,7 @@ async function refreshIncidentDocuments() {
       sourceView.textContent = "View verified original image";
       sourceView.addEventListener("click",async()=>{
         sourceView.disabled = true;
+        let displayed = false;
         try {
           const response = await fetch("/api/v1/capture-sessions/" + encodeURIComponent(id)
             + "/incident-documents/" + encodeURIComponent(metadata.document_id) + "/source",{
@@ -502,9 +504,10 @@ async function refreshIncidentDocuments() {
           image.style.height = "auto";
           card.insertBefore(image,sourceView.nextSibling);
           sourceView.textContent = "Original verified · hide by switching case or disconnecting";
+          displayed = true;
         } catch(error) {
           message("operator-message","Original document could not be verified: " + error.message,true);
-        } finally { sourceView.disabled = false; }
+        } finally { sourceView.disabled = displayed; }
       });
       const suggestions = document.createElement("pre");
       suggestions.className = "fine";
@@ -729,6 +732,7 @@ function renderWorkflowProgress(readiness=activeReadiness){
 async function refreshEvidenceReadiness(sessionId) {
   const readiness = await api(`/api/v1/capture-sessions/${encodeURIComponent(sessionId)}/evidence-readiness`);
   activeReadiness = readiness;
+  if (!readiness.consent_active) clearIncidentDocuments();
   try {
     const spine = await api(`/api/v1/capture-sessions/${encodeURIComponent(sessionId)}/evidence-spine`);
     spineSealed = Boolean(spine.sealed);
@@ -1123,7 +1127,14 @@ $("owner-session-id").addEventListener("input",()=>{
 $("sync-pending-evidence").addEventListener("click",()=>{ void retryPendingEvidence(); });
 window.addEventListener("online",()=>{ if(activeSession && token) void retryPendingEvidence(); });
 document.addEventListener("visibilitychange",()=>{
-  if (document.hidden) clearIncidentDocuments();
+  if (document.hidden) {
+    clearIncidentDocuments();
+  } else if (activeSession && token) {
+    void refreshEvidenceReadiness(activeSession).then(readiness => {
+      if (readiness.consent_active) return refreshIncidentDocuments();
+      clearIncidentDocuments();
+    }).catch(()=>clearIncidentDocuments());
+  }
 });
 $("refresh-queue").addEventListener("click",refreshQueue);
 $("review-session-lookup-form").addEventListener("submit",openReviewSession);
