@@ -473,8 +473,10 @@ async function refreshIncidentDocuments() {
       digest.className = "fine";
       digest.textContent = "Original SHA-256: " + metadata.source_sha256
         + " · " + metadata.source_byte_length + " bytes";
+      let retryButton = null;
       if (metadata.ocr_status === "OCR_UNAVAILABLE") {
         const retry = document.createElement("button");
+        retryButton = retry;
         retry.className = "secondary";
         retry.textContent = "Retry OCR from encrypted original";
         retry.addEventListener("click",async()=>{
@@ -491,7 +493,6 @@ async function refreshIncidentDocuments() {
             message("operator-message","OCR retry did not complete: " + error.message,true);
           } finally { retry.disabled = false; }
         });
-        card.append(heading,digest,retry);
       }
       const sourceView = document.createElement("button");
       sourceView.className = "quiet";
@@ -566,7 +567,7 @@ async function refreshIncidentDocuments() {
           message("operator-message","Document review was not saved: " + error.message,true);
         } finally { save.disabled = false; }
       });
-      card.append(heading,digest,sourceView,suggestions,rawText,fieldEditor,save);
+      card.append(heading,digest,...(retryButton ? [retryButton] : []),sourceView,suggestions,rawText,fieldEditor,save);
       root.append(card);
     }
   } catch(error) {
