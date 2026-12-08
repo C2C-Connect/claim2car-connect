@@ -5,6 +5,8 @@ import os
 import io
 import tempfile
 import unittest
+from contextlib import nullcontext
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 from app.capture_api import CaptureRuntime, create_capture_app
 from app.identity import CredentialResolver
@@ -79,6 +81,70 @@ class IncidentDocumentCryptoTests(unittest.TestCase):
         self.assertEqual(first,self.service._confirmed_fields_digest(dict(reversed(list(fields.items())))))
         self.assertNotEqual(first,self.service._confirmed_fields_digest({"license_number":"SYNTHETIC-456","issuing_state":"TX"}))
         self.assertNotIn("SYNTHETIC-123",first)
+
+    def test_review_journal_digest_supports_safe_idempotent_replay(self):
+        session_id = "00000000-0000-0000-0000-000000000002"
+        document_id = "00000000-0000-0000-0000-000000000003"
+        request_id = "00000000-0000-0000-0000-000000000004"
+        tenant_id = "00000000-0000-0000-0000-000000000001"
+        actor = SimpleNamespace(tenant_id=tenant_id, actor_role="owner", actor_id="owner-1")
+        session = SimpleNamespace(owner_actor_id="owner-1")
+        source = b"synthetic original document"
+        source_sha = hashlib.sha256(source).hexdigest()
+        key_id = self.service._key_id
+        aad = self.service._aad(tenant_id, session_id, document_id,
+                                "drivers_license", "front", source_sha, key_id)
+        source_nonce, source_ciphertext = self.service._encrypt(source, aad + b"|source")
+        extraction_nonce, extraction_ciphertext = self.service._encrypt(
+            json.dumps({"ocr":{"text_blocks":[]},"confirmed_fields":{}}).encode(),
+            aad + b"|extraction",
+        )
+        document_row = ("drivers_license","front",source_sha,
+                        extraction_nonce,extraction_ciphertext,key_id)
+        source_row = (source_nonce,source_ciphertext,len(source))
+        conn = Mock()
+        conn.execute.side_effect = [
+            Mock(fetchone=Mock(return_value=document_row)),
+            Mock(fetchone=Mock(return_value=source_row)),
+            Mock(),
+            Mock(fetchone=Mock(return_value=("ACCEPTED",))),
+        ]
+        history = [
+            ("CONSENT_RECORDED","owner-1",{
+                "accepted":True,"owner_actor_id":"owner-1","scope":"capture_review"
+            },"capture-consent"),
+            ("INCIDENT_DOCUMENT_CONSENT_RECORDED","owner-1",{
+                "accepted":True,"owner_actor_id":"owner-1",
+                "document_type":"drivers_license","scope":"incident_document:drivers_license"
+            },"document-consent"),
+        ]
+        fields = {"license_number":"SYNTHETIC-123","issuing_state":"TX"}
+        with patch.object(self.sessions,"_authorized",return_value=nullcontext((conn,actor))), \
+             patch.object(IncidentDocumentService,"_history",return_value=(session,history)):
+            first = self.service.review_document(
+                "Bearer synthetic",session_id,document_id,
+                request_id=request_id,confirmed_fields=fields,
+            )
+        self.assertEqual(first["review_status"],"HUMAN_REVIEWED")
+        event_payload = json.loads(conn.execute.call_args_list[-1].args[1][8])
+        self.assertEqual(event_payload["field_digest_key_id"],key_id)
+        self.assertEqual(event_payload["confirmed_fields_hmac"],
+                         self.service._confirmed_fields_digest(fields))
+        self.assertNotIn("SYNTHETIC-123",json.dumps(event_payload))
+        replay_event = (
+            "INCIDENT_DOCUMENT_REVIEWED","owner-1",event_payload,
+            "incident-document-reviewed:"+request_id,
+        )
+        conn.execute.reset_mock()
+        conn.execute.side_effect = [Mock(fetchone=Mock(return_value=document_row))]
+        with patch.object(self.sessions,"_authorized",return_value=nullcontext((conn,actor))), \
+             patch.object(IncidentDocumentService,"_history",return_value=(session,history+[replay_event])):
+            replay = self.service.review_document(
+                "Bearer synthetic",session_id,document_id,
+                request_id=request_id,confirmed_fields=fields,
+            )
+        self.assertTrue(replay["replayed"])
+        self.assertEqual(conn.execute.call_count,1)
 
     def test_encrypted_payload_changes_nonce_and_ciphertext(self):
         aad = b"tenant|session|document|insurance_card|front|digest|key"
