@@ -3,7 +3,7 @@ set -Eeuo pipefail
 ROOT="${C2C_STAGING_ROOT:-/var/lib/claim2car}"; CONFIG="${C2C_STAGING_RUNTIME_CONFIG:-/etc/claim2car/runtime}"
 IMAGE_REF="${OCI_IMAGE_REF:-}"; REGISTRY="${OCI_REGISTRY:-}"; REGISTRY_USER="${OCI_REGISTRY_USERNAME:-}"; REGISTRY_TOKEN="${OCI_REGISTRY_TOKEN:-}"
 APP_PORT="${C2C_STAGING_LOOPBACK_PORT:-8000}"; DB_IMAGE="${C2C_POSTGRES_IMAGE:-}"
-APP_CONTAINER=claim2car-app; DB_CONTAINER=claim2car-db; OCR_CONTAINER=claim2car-ocr; NETWORK=claim2car-staging
+APP_CONTAINER=claim2car-app; DB_CONTAINER=claim2car-db; OCR_CONTAINER=claim2car-ocr; WORKER_CONTAINER=claim2car-deletion-worker; NETWORK=claim2car-staging
 fail(){ echo "FAIL: $*" >&2; exit 1; }
 [[ $EUID -eq 0 ]] || fail "Run as root."
 [[ "$IMAGE_REF" =~ :sha-[a-f0-9]{40}@sha256:[a-f0-9]{64}$ ]] || fail "OCI_IMAGE_REF must include commit tag and pinned digest."
@@ -30,6 +30,13 @@ for f in runtime.env capture-runtime.json postgres-init.sql seed-tenant.sql; do 
 [[ "$(stat -c %u "$CONFIG/runtime.env")" == 0 && "$(stat -c %a "$CONFIG/runtime.env")" == 600 ]] || fail "runtime.env must be root-owned mode 0600."
 [[ "$(stat -c %u "$CONFIG/capture-runtime.json")" == 0 && "$(stat -c %a "$CONFIG/capture-runtime.json")" == 640 ]] || fail "capture-runtime.json must be root-owned mode 0640."
 source "$CONFIG/runtime.env"
+[[ -f "$CONFIG/deletion-worker.env" && "$(stat -c '%a' "$CONFIG/deletion-worker.env")" == "600" ]] || fail "Deletion-worker bootstrap secret file must exist with mode 0600."
+source "$CONFIG/deletion-worker.env"
+install -d -o root -g 10001 -m 0750 "$CONFIG/secrets"
+printf '%s' "$C2C_DELETION_WORKER_DATABASE_URL" > "$CONFIG/secrets/deletion-worker-database-url"
+chown root:10001 "$CONFIG/secrets/deletion-worker-database-url"
+chmod 0440 "$CONFIG/secrets/deletion-worker-database-url"
+unset C2C_DELETION_WORKER_DATABASE_URL
 OCI_DOCUMENT_KEK_SECRET_OCID="${OCI_DOCUMENT_KEK_SECRET_OCID:-}"
 OCI_OCR_SERVICE_TOKEN_SECRET_OCID="${OCI_OCR_SERVICE_TOKEN_SECRET_OCID:-}"
 [[ "$OCI_DOCUMENT_KEK_SECRET_OCID" =~ ^ocid1\.vaultsecret\.[a-zA-Z0-9.]+$ ]] || fail "OCI_DOCUMENT_KEK_SECRET_OCID is missing or invalid in runtime.env."
