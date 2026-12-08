@@ -410,6 +410,133 @@ async function submitIncidentIntake() {
     message("incident-message",result.replayed ? "Existing incident details confirmed." : "Structured incident details saved.");
   } catch(error) { message("incident-message",error.message,true); }
 }
+function bytesToBase64(bytes) {
+  let binary = "";
+  const chunk = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunk));
+  }
+  return btoa(binary);
+}
+function bytesToHex(bytes) {
+  return Array.from(bytes, value => value.toString(16).padStart(2, "0")).join("");
+}
+async function recordIncidentDocumentConsent(accepted) {
+  const id = $("owner-session-id").value.trim();
+  if (!id || (accepted && !$("incident-document-consent-accepted").checked)) {
+    return message("incident-document-message", "Enter the claim session and explicitly accept the document disclosure.", true);
+  }
+  try {
+    await api(`/api/v1/capture-sessions/${encodeURIComponent(id)}/incident-document-consent`, {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({request_id:uuid(),accepted}),
+    });
+    message("incident-document-message", accepted
+      ? "Separate incident document consent recorded."
+      : "Document consent withdrawn. Original files and encrypted OCR derivatives are queued for deletion.");
+    if (!accepted) $("incident-document-list").replaceChildren();
+  } catch(error) { message("incident-document-message", error.message, true); }
+}
+async function uploadIncidentDocument() {
+  const id = $("owner-session-id").value.trim();
+  const file = $("incident-document-file").files?.[0];
+  if (!id || !file) return message("incident-document-message", "Select a document image and enter the claim session.", true);
+  if (file.size < 1 || file.size > 10 * 1024 * 1024) return message("incident-document-message", "Document image must be between 1 byte and 10 MB.", true);
+  const upload = $("upload-incident-document");
+  upload.disabled = true;
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const digest = bytesToHex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)));
+    const result = await api(`/api/v1/capture-sessions/${encodeURIComponent(id)}/incident-documents`, {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({
+        request_id:uuid(), document_id:uuid(), document_type:$("incident-document-type").value,
+        side:$("incident-document-side").value, payload_base64:bytesToBase64(bytes),
+        sha256:digest, mime_type:file.type || null,
+      }),
+    });
+    $("incident-document-file").value = "";
+    message("incident-document-message", "Document encrypted and registered · " + result.document_id);
+    await refreshIncidentDocuments();
+  } catch(error) { message("incident-document-message", error.message, true); }
+  finally { upload.disabled = false; }
+}
+async function refreshIncidentDocuments() {
+  const id = $("owner-session-id").value.trim();
+  const root = $("incident-document-list");
+  root.replaceChildren();
+  if (!id) return message("incident-document-message", "Enter the claim session first.", true);
+  try {
+    const result = await api(`/api/v1/capture-sessions/${encodeURIComponent(id)}/incident-documents`);
+    for (const item of result.documents || []) {
+      const card = document.createElement("section"); card.className = "queue-item";
+      const heading = document.createElement("strong");
+      heading.textContent = item.document_type.replaceAll("_", " ") + " · " + item.side;
+      const detail = document.createElement("p"); detail.className = "fine";
+      detail.textContent = item.status + " · " + item.mime_type + " · SHA-256 " + item.source_sha256;
+      card.append(heading, detail);
+      if (item.status === "ACTIVE") {
+        const ocr = document.createElement("button"); ocr.className = "secondary";
+        ocr.textContent = "Run private OCR and encrypt results";
+        ocr.addEventListener("click", async () => {
+          ocr.disabled = true;
+          try {
+            const completed = await api(`/api/v1/capture-sessions/${encodeURIComponent(id)}/incident-documents/${encodeURIComponent(item.document_id)}/ocr`, {method:"POST"});
+            message("incident-document-message", "OCR completed and encrypted · revision " + completed.revision);
+            await showIncidentDocumentExtraction(item.document_id);
+          } catch(error) { message("incident-document-message", error.message, true); ocr.disabled = false; }
+        });
+        card.append(ocr);
+        const view = document.createElement("button"); view.className = "quiet";
+        view.textContent = "View / correct extracted fields";
+        view.addEventListener("click", () => showIncidentDocumentExtraction(item.document_id));
+        card.append(view);
+      }
+      root.append(card);
+    }
+    if (!(result.documents || []).length) {
+      const empty = document.createElement("p"); empty.textContent = "No incident documents have been registered."; root.append(empty);
+    }
+  } catch(error) { message("incident-document-message", error.message, true); }
+}
+async function showIncidentDocumentExtraction(documentId) {
+  const id = $("owner-session-id").value.trim();
+  const root = $("incident-document-extraction");
+  root.replaceChildren();
+  try {
+    const result = await api(`/api/v1/capture-sessions/${encodeURIComponent(id)}/incident-documents/${encodeURIComponent(documentId)}/extraction?purpose=owner_review`);
+    const payload = result.payload || {};
+    const fields = payload.field_candidates?.fields || {};
+    const editable = {};
+    for (const [name, rows] of Object.entries(fields)) {
+      if (Array.isArray(rows) && rows.length) editable[name] = rows[0].value || "";
+    }
+    const heading = document.createElement("strong");
+    heading.textContent = "Encrypted OCR extraction · " + result.status + " · revision " + result.revision;
+    const notice = document.createElement("p"); notice.className = "fine";
+    notice.textContent = "Review every value. These candidates are not identity verification, proof of coverage, registration, ownership, or authenticity.";
+    const editor = document.createElement("textarea");
+    editor.rows = 10; editor.maxLength = 12000; editor.value = JSON.stringify(editable, null, 2);
+    const save = document.createElement("button"); save.className = "primary";
+    save.textContent = "Save corrected / confirmed fields";
+    const status = document.createElement("p"); status.className = "fine";
+    save.addEventListener("click", async () => {
+      save.disabled = true;
+      try {
+        const corrected = JSON.parse(editor.value);
+        await api(`/api/v1/capture-sessions/${encodeURIComponent(id)}/incident-documents/${encodeURIComponent(documentId)}/extraction`, {
+          method:"PUT", headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({fields:corrected,purpose:"owner_review"}),
+        });
+        status.textContent = "Human-reviewed encrypted revision saved.";
+        await showIncidentDocumentExtraction(documentId);
+      } catch(error) { status.textContent = "Correction not saved: " + error.message; save.disabled = false; }
+    });
+    root.append(heading, notice, editor, save, status);
+  } catch(error) {
+    const notice = document.createElement("p"); notice.textContent = error.message; root.append(notice);
+  }
+}
 async function previewVehicleDecode() {
   const vin = $("vin").value.trim().toUpperCase();
   if (vin.length !== 17) return message("operator-message","Enter a 17-character VIN before requesting the public NHTSA decode.",true);
@@ -941,6 +1068,10 @@ $("refresh-sessions").addEventListener("click",refreshOwnedSessions);
 $("record-consent").addEventListener("click",recordConsent);
 $("withdraw-capture-consent").addEventListener("click",withdrawCaptureConsent);
 $("load-incident-details").addEventListener("click",refreshIncidentDetails);
+$("record-incident-document-consent").addEventListener("click",()=>recordIncidentDocumentConsent(true));
+$("withdraw-incident-document-consent").addEventListener("click",()=>recordIncidentDocumentConsent(false));
+$("upload-incident-document").addEventListener("click",uploadIncidentDocument);
+$("refresh-incident-documents").addEventListener("click",refreshIncidentDocuments);
 $("record-incident-consent").addEventListener("click",()=>recordIncidentConsent(true));
 $("withdraw-incident-consent").addEventListener("click",()=>recordIncidentConsent(false));
 $("submit-incident-intake").addEventListener("click",submitIncidentIntake);
