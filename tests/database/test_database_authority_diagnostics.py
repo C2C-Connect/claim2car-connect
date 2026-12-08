@@ -116,6 +116,7 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
             'derived_report_event_kind_compatibility.sql',
             'public_vpic_and_vin_retention.sql',
             'single_artifact_evidence_spine.sql',
+            'vehicle_recall_enrichment_event.sql',
         ), start=1)]
         selectors = (
             'test_candidate_manifest.CandidateManifestTests.test_unchanged_candidate_compares',
@@ -150,7 +151,7 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
         })
         self.assertEqual(result['status'], 'PASS', result['failed_sql_checks'])
 
-    def test_db02_accepts_the_complete_40_migration_inventory(self):
+    def test_db02_accepts_the_complete_41_migration_inventory(self):
         names = [
             '0001_tenant_registry.sql', '0002_event_journal.sql',
             '0003_completion_lock.sql', '0004_manifest_roots.sql',
@@ -182,6 +183,7 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
             '0038_derived_report_event_kind_compatibility.sql',
             '0039_public_vpic_and_vin_retention.sql',
             '0040_single_artifact_evidence_spine.sql',
+            '0041_vehicle_recall_enrichment_event.sql',
         ]
         selectors = (
             'test_migration_plan.MigrationPlanTests.test_order',
