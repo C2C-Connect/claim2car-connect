@@ -3,13 +3,14 @@
  * Does NOT queue evidence uploads (that remains the IndexedDB evidence queue).
  * Does NOT claim field qualification.
  */
-const SHELL_CACHE = "claim2car-shell-v1";
+const SHELL_CACHE = "claim2car-shell-v2";
 const SHELL_URLS = [
   "/",
   "/manifest.webmanifest",
   "/assets/app.css",
   "/assets/app.js",
   "/assets/offline_evidence_queue.mjs",
+  "/assets/field_ops_status.mjs",
   "/assets/icon.svg",
 ];
 
