@@ -47,5 +47,4 @@ class NhtsaRecallClient:
   for row in rows:
    if type(row) is not dict or not row.get("NHTSACampaignNumber"): raise RecallLookupError("INVALID_PROVIDER_RESPONSE")
    campaigns.append({k:(row.get(k)[:12000] if isinstance(row.get(k),str) else None) for k in FIELDS})
-  canonical=json.dumps(payload,ensure_ascii=False,sort_keys=True,separators=(",",":"))
-  return {"status":"RESULTS_FOUND" if campaigns else "NO_RESULTS_RETURNED","provider":"NHTSA_RECALLS_BY_VEHICLE","requested_at":requested_at or datetime.now(timezone.utc).isoformat(),"response_sha256":sha256(canonical.encode()).hexdigest(),"query":{"model_year":model_year,**clean},"campaigns":campaigns,"limitation":"Model-level context only. A returned campaign is not VIN applicability, repair completion, diagnosis, or crash causation."}
+  return {"status":"RESULTS_FOUND" if campaigns else "NO_RESULTS_RETURNED","provider":"NHTSA_RECALLS_BY_VEHICLE","requested_at":requested_at or datetime.now(timezone.utc).isoformat(),"response_sha256":sha256(bytes(body)).hexdigest(),"query":{"model_year":model_year,**clean},"campaigns":campaigns,"limitation":"Model-level context only. A returned campaign is not VIN applicability, repair completion, diagnosis, or crash causation."}
