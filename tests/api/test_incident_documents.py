@@ -2,6 +2,7 @@ import base64
 import hashlib
 import json
 import os
+import io
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
@@ -12,7 +13,7 @@ from app.main import Settings
 from database.capture_sessions import CaptureSessionStore, CaptureSessionConflict
 from database.incident_documents import (
     IncidentDocumentService, PrivateOcrClient,
-    suggest_labeled_fields,
+    suggest_labeled_fields, validate_document_image,
 )
 
 
@@ -119,6 +120,26 @@ class IncidentDocumentCryptoTests(unittest.TestCase):
             PrivateOcrClient("https://ocr.internal.example", "short")
         internal = PrivateOcrClient("http://claim2car-ocr:8081", "x" * 48)
         self.assertEqual(internal.endpoint, "http://claim2car-ocr:8081")
+
+
+class IncidentDocumentImageValidationTests(unittest.TestCase):
+    def test_supported_original_image_formats_validate_without_reencoding(self):
+        from PIL import Image
+        for image_format, mime_type in (("JPEG","image/jpeg"),("PNG","image/png"),("WEBP","image/webp")):
+            buffer = io.BytesIO()
+            Image.new("RGB",(16,12),(20,40,60)).save(buffer,format=image_format)
+            original = buffer.getvalue()
+            validate_document_image(original,mime_type)
+            self.assertTrue(original)
+
+    def test_invalid_signature_and_mime_mismatch_are_rejected(self):
+        with self.assertRaisesRegex(ValueError,"DOCUMENT_MEDIA_SIGNATURE_MISMATCH"):
+            validate_document_image(b"not an image","image/jpeg")
+        buffer = io.BytesIO()
+        from PIL import Image
+        Image.new("RGB",(8,8)).save(buffer,format="PNG")
+        with self.assertRaisesRegex(ValueError,"DOCUMENT_MEDIA_SIGNATURE_MISMATCH"):
+            validate_document_image(buffer.getvalue(),"image/jpeg")
 
 
 class IncidentDocumentFieldSuggestionTests(unittest.TestCase):
