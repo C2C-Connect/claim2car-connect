@@ -62,12 +62,12 @@ The dynamic 12-v1 slot builder already requests rear-camera capture using `captu
 4. Qualify the deployed application on the target physical iPad: Safari install, camera, offline capture, reconnect, sync, restart, retrieval, and reviewer flow.
 5. Complete the evidence-linked report, dealer acceptance, commercial obligation, and remaining formal M1 acceptance gates.
 
-The protected workflows are manual by design. No image has been published to OCIR and no OCI staging deployment is recorded as complete. The connected GitHub interface in this session exposes repository and workflow inspection but no manual workflow-dispatch operation; no protected action or approval was bypassed.
+The protected workflows are manual by design. The feature branch now includes a paired ARM64 OCR-worker publish/deploy path and OCI Vault secret-file injection, but no image has been published to OCIR and no OCI staging deployment is recorded as complete. The connected GitHub interface in this session exposes repository and workflow inspection but no manual workflow-dispatch operation; no protected action or approval was bypassed.
 
 ## Policy and safety boundaries
 
 - Frozen new-case protocol: `claims2car-12-v1`. 16-v1/16-v2 remain historical/readback compatibility only.
-- Broad `doc_ocr` and typed insurance-card, registration, and driver's-license OCR remain deferred.
+- The secure incident-document subsystem is implemented in the active feature branch: separate owner consent; encrypted originals and OCR derivatives; PaddleOCR service integration; encrypted field candidates; owner review/correction; append-only metadata events; and a tenant-scoped deletion outbox integrated with the supervised worker. It is not deployed, migration 0042 is not applied to staging, and no real-participant use is authorized.
 - The legal basis and operational restrictions for evidence collection without full owner authorization remain unresolved; no real-participant use until approved.
 - No live dispatch, live payment, payout activation, or automated fault determination.
 - Original-byte hash consistency does not prove scene authenticity, liability, ownership, or causation.
