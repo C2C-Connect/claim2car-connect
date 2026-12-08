@@ -10,6 +10,7 @@ import base64
 import binascii
 from datetime import datetime, timezone
 import hashlib
+import hmac
 import json
 import os
 import io
@@ -301,6 +302,7 @@ class IncidentDocumentService:
             except (ValueError, TypeError, binascii.Error, json.JSONDecodeError):
                 raise ValueError("DOCUMENT_ENCRYPTION_KEYRING_INVALID") from None
         self.sessions = sessions
+        self._keys = keyring
         self._ciphers = {key_id: AESGCM(material) for key_id, material in keyring.items()}
         self._cipher = self._ciphers[encryption_key_id]
         self._key_id = encryption_key_id
@@ -430,6 +432,18 @@ class IncidentDocumentService:
             str(tenant_id), session_id, document_id, document_type, side,
             source_sha, key_id or self._key_id,
         )).encode("utf-8")
+
+    def _confirmed_fields_digest(self, fields, key_id=None):
+        key_id = key_id or self._key_id
+        key = self._keys.get(key_id)
+        if key is None:
+            raise CaptureSessionConflict("DOCUMENT_IDEMPOTENCY_KEY_UNAVAILABLE")
+        canonical = json.dumps(
+            fields, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+            allow_nan=False,
+        ).encode("utf-8")
+        derived = hmac.new(key, b"Claim2Car incident document field digest v1", hashlib.sha256).digest()
+        return hmac.new(derived, canonical, hashlib.sha256).hexdigest()
 
     def _encrypt(self, data, aad):
         nonce = os.urandom(12)
@@ -811,18 +825,20 @@ class IncidentDocumentService:
             if key_id not in self._ciphers:
                 raise CaptureSessionConflict("DOCUMENT_ENCRYPTION_KEY_VERSION_UNAVAILABLE")
             aad_old = self._aad(actor.tenant_id, session_id, document_id, doc_type, side, source_sha, key_id)
-            extraction = json.loads(self._decrypt(
-                old_nonce, old_ciphertext, aad_old + b"|extraction", key_id
-            ).decode("utf-8"))
             prior_event_id = "incident-document-reviewed:" + request_id
             prior = next((event for event in history if event[3] == prior_event_id), None)
             if prior is not None:
+                prior_key_id = prior[2].get("field_digest_key_id")
                 if (prior[0] != "INCIDENT_DOCUMENT_REVIEWED" or prior[1] != actor.actor_id
-                        or extraction.get("confirmed_fields") != confirmed_fields):
+                        or prior[2].get("confirmed_fields_hmac")
+                           != self._confirmed_fields_digest(confirmed_fields, prior_key_id)):
                     raise CaptureSessionConflict("IDEMPOTENCY_CONFLICT")
                 return {"document_id": document_id, "review_status": "HUMAN_REVIEWED",
                         "confirmed_field_count": len(confirmed_fields),
                         "confirmed_field_names": sorted(confirmed_fields), "replayed": True}
+            extraction = json.loads(self._decrypt(
+                old_nonce, old_ciphertext, aad_old + b"|extraction", key_id
+            ).decode("utf-8"))
             source_row = conn.execute(
                 """SELECT source_nonce,source_ciphertext,source_byte_length
                      FROM faos.claim_case_documents
