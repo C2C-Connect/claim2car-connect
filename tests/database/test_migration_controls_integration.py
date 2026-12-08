@@ -78,7 +78,7 @@ class MigrationControlsIntegration(unittest.TestCase):
 
     def test_default_entry_point_clean_full_initialization_and_rerun(self):
         plan = self.authority_plan()
-        self.assertEqual(plan[-1].name,'0040_single_artifact_evidence_spine.sql')
+        self.assertEqual(plan[-1].name,'0041_owner_destination_selection.sql')
         with patch.dict(os.environ,{'MIGRATION_DATABASE_URL':self.url}):
             self.assertEqual(run_migrations(),tuple(item.name for item in plan))
             vpic_snapshot_function = self.admin_db.execute(
@@ -183,7 +183,7 @@ class MigrationControlsIntegration(unittest.TestCase):
 
     def test_manifest_binding_migration_backfills_existing_root_and_restores_rls(self):
         plan=self.authority_plan()
-        apply(self.conn,plan[:-8])
+        apply(self.conn,plan[:-9])
         from test_manifest_roots import ManifestRootTests
         admin_base=os.getenv('MIGRATION_TEST_ADMIN_URL','postgresql://postgres:synthetic-container-only@127.0.0.1:55432/claim2car_test')
         app_base=os.getenv('APP_DATABASE_URL','postgresql://faos_app:synthetic-app-only@127.0.0.1:55432/claim2car_test')
@@ -205,7 +205,7 @@ class MigrationControlsIntegration(unittest.TestCase):
                     '0036_consent_deletion_worker.sql',
                     '0037_damage_assessment_reports_and_derived_deletion.sql',
                     '0038_derived_report_event_kind_compatibility.sql',
-                    '0039_public_vpic_and_vin_retention.sql','0040_single_artifact_evidence_spine.sql',
+                    '0039_public_vpic_and_vin_retention.sql','0040_single_artifact_evidence_spine.sql','0041_owner_destination_selection.sql',
                 ))
                 with patch.dict(os.environ,env):
                     with tenant_transaction(fixture.conn,fixture.tenant):
