@@ -13,11 +13,27 @@
   <title>Claim2Car Connect</title>
   <link rel="stylesheet" href="/assets/app.css">
   <script type="module" src="/assets/app.js"></script>
+  <script type="module" src="/assets/field_ops_status.mjs"></script>
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", function () {
+        navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(function () {
+          /* Registration failure is non-fatal; shell still works online. */
+        });
+      });
+    }
+  </script>
 </head>
 <body>
   <header class="topbar">
     <a class="brand" href="/" aria-label="Claim2Car home"><span class="brand-mark">C2C</span><span>Claim2Car <small>CONNECT</small></span></a>
-    <span id="connection-state" class="status">Not connected</span>
+    <div class="field-ops-status" id="field-ops-status" aria-live="polite" aria-label="Field operations status">
+      <span id="connection-state" class="status">Not connected</span>
+      <span class="field-ops-chip" id="field-chip-network" data-tone="muted"><span class="field-ops-dot" aria-hidden="true"></span><span class="field-ops-label">Network · checking</span></span>
+      <span class="field-ops-chip" id="field-chip-auth" data-tone="muted"><span class="field-ops-dot" aria-hidden="true"></span><span class="field-ops-label">Auth · not connected</span></span>
+      <span class="field-ops-chip" id="field-chip-queue" data-tone="muted"><span class="field-ops-dot" aria-hidden="true"></span><span class="field-ops-label">Queue · idle</span></span>
+      <span class="field-ops-chip" id="field-chip-shell" data-tone="muted"><span class="field-ops-dot" aria-hidden="true"></span><span class="field-ops-label">Shell · checking</span></span>
+    </div>
   </header>
   <main class="shell">
     <section class="intro">
