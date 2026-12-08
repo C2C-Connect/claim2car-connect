@@ -1,6 +1,7 @@
 import { createIndexedDbEvidenceStore, createOfflineEvidenceQueue } from "./offline_evidence_queue.mjs";
 let SLOTS = [];
 let PROTOCOL_SLOTS = {};
+const incidentDocumentObjectUrls = new Set();
 let token = null;
 let identity = null;
 let activeSession = null;
@@ -86,8 +87,14 @@ function applyProtocolCaptureState() {
     $("sync-pending-evidence").textContent = "Capture protocol unavailable";
   }
 }
+function clearIncidentDocuments() {
+  for (const objectUrl of incidentDocumentObjectUrls) URL.revokeObjectURL(objectUrl);
+  incidentDocumentObjectUrls.clear();
+  const root = $("incident-documents");
+  if (root) root.replaceChildren();
+}
 function setCase(id, protocolVersion = activeProtocolVersion) {
-  $("incident-documents").replaceChildren();
+  clearIncidentDocuments();
   activeSession = id;
   spineSealed = false;
   pendingEvidenceCount = 0;
@@ -144,7 +151,7 @@ async function loadCaptureProtocols() {
 function disconnect() {
   token = null; identity = null; activeSession = null; activeReadiness = null;
   ownerDisclosure = null; spineSealed = false; pendingEvidenceCount = 0;
-  $("incident-documents").replaceChildren();
+  clearIncidentDocuments();
   $("consent-accepted").checked = false; $("consent-accepted").disabled = true;
   $("owner-disclosure").replaceChildren();
   $("owner-session-id").value = "";
@@ -446,7 +453,7 @@ async function uploadIncidentDocument() {
 async function refreshIncidentDocuments() {
   const id = $("session-id").value.trim();
   const root = $("incident-documents");
-  root.replaceChildren();
+  clearIncidentDocuments();
   if (!id) return message("operator-message","Open a persistent claim-case session first.",true);
   try {
     const result = await api("/api/v1/capture-sessions/" + encodeURIComponent(id) + "/incident-documents");
@@ -465,6 +472,40 @@ async function refreshIncidentDocuments() {
       digest.className = "fine";
       digest.textContent = "Original SHA-256: " + metadata.source_sha256
         + " · " + metadata.source_byte_length + " bytes";
+      const sourceView = document.createElement("button");
+      sourceView.className = "quiet";
+      sourceView.textContent = "View verified original image";
+      sourceView.addEventListener("click",async()=>{
+        sourceView.disabled = true;
+        try {
+          const response = await fetch("/api/v1/capture-sessions/" + encodeURIComponent(id)
+            + "/incident-documents/" + encodeURIComponent(metadata.document_id) + "/source",{
+              headers:authHeaders(),cache:"no-store"
+            });
+          if (!response.ok) throw new Error("ORIGINAL_DOCUMENT_RETRIEVAL_FAILED_" + response.status);
+          const buffer = await response.arrayBuffer();
+          const digestBytes = await crypto.subtle.digest("SHA-256",buffer);
+          const digestHex = Array.from(new Uint8Array(digestBytes),byte=>byte.toString(16).padStart(2,"0")).join("");
+          if (digestHex !== metadata.source_sha256
+              || response.headers.get("X-Source-SHA256") !== metadata.source_sha256) {
+            throw new Error("ORIGINAL_DOCUMENT_HASH_MISMATCH");
+          }
+          const blob = new Blob([buffer],{type:metadata.mime_type});
+          const objectUrl = URL.createObjectURL(blob);
+          incidentDocumentObjectUrls.add(objectUrl);
+          const image = document.createElement("img");
+          image.src = objectUrl;
+          image.alt = "Verified original " + metadata.document_type.replaceAll("_"," ") + " " + metadata.side;
+          image.decoding = "async";
+          image.referrerPolicy = "no-referrer";
+          image.style.maxWidth = "100%";
+          image.style.height = "auto";
+          card.insertBefore(image,sourceView.nextSibling);
+          sourceView.textContent = "Original verified · hide by switching case or disconnecting";
+        } catch(error) {
+          message("operator-message","Original document could not be verified: " + error.message,true);
+        } finally { sourceView.disabled = false; }
+      });
       const suggestions = document.createElement("pre");
       suggestions.className = "fine";
       const suggested = Array.isArray(details.ocr?.suggested_fields) ? details.ocr.suggested_fields : [];
@@ -502,7 +543,7 @@ async function refreshIncidentDocuments() {
           message("operator-message","Document review was not saved: " + error.message,true);
         } finally { save.disabled = false; }
       });
-      card.append(heading,digest,suggestions,rawText,fieldEditor,save);
+      card.append(heading,digest,sourceView,suggestions,rawText,fieldEditor,save);
       root.append(card);
     }
   } catch(error) {
@@ -1081,6 +1122,9 @@ $("owner-session-id").addEventListener("input",()=>{
 });
 $("sync-pending-evidence").addEventListener("click",()=>{ void retryPendingEvidence(); });
 window.addEventListener("online",()=>{ if(activeSession && token) void retryPendingEvidence(); });
+document.addEventListener("visibilitychange",()=>{
+  if (document.hidden) clearIncidentDocuments();
+});
 $("refresh-queue").addEventListener("click",refreshQueue);
 $("review-session-lookup-form").addEventListener("submit",openReviewSession);
 $("access-token").addEventListener("keydown",e=>{if(e.key==="Enter")connect();});
