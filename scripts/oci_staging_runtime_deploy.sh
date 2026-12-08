@@ -30,7 +30,7 @@ for f in runtime.env capture-runtime.json postgres-init.sql seed-tenant.sql; do 
 [[ "$(stat -c %u "$CONFIG/runtime.env")" == 0 && "$(stat -c %a "$CONFIG/runtime.env")" == 600 ]] || fail "runtime.env must be root-owned mode 0600."
 [[ "$(stat -c %u "$CONFIG/capture-runtime.json")" == 0 && "$(stat -c %a "$CONFIG/capture-runtime.json")" == 640 ]] || fail "capture-runtime.json must be root-owned mode 0640."
 source "$CONFIG/runtime.env"
-[[ -f "$CONFIG/deletion-worker.env" && "$(stat -c '%a' "$CONFIG/deletion-worker.env")" == "600" ]] || fail "Deletion-worker bootstrap secret file must exist with mode 0600."
+[[ -f "$CONFIG/deletion-worker.env" && "$(stat -c '%a' "$CONFIG/deletion-worker.env")" == "600" && "$(stat -c '%u:%g' "$CONFIG/deletion-worker.env")" == "0:0" ]] || fail "Deletion-worker bootstrap secret file must be root-owned mode 0600."
 source "$CONFIG/deletion-worker.env"
 install -d -o root -g 10001 -m 0750 "$CONFIG/secrets"
 printf '%s' "$C2C_DELETION_WORKER_DATABASE_URL" > "$CONFIG/secrets/deletion-worker-database-url"
