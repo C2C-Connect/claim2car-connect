@@ -542,7 +542,7 @@ async function refreshIncidentDocuments() {
           displayed = true;
         } catch(error) {
           message("operator-message","Original document could not be verified: " + error.message,true);
-        } finally { sourceView.disabled = displayed; }
+        } finally { sourceView.disabled = false; }
       });
       const suggestions = document.createElement("pre");
       suggestions.className = "fine";
