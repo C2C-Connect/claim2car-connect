@@ -111,3 +111,4 @@ if __name__ == '__main__':
         compare(json.loads(Path(args.first).read_text()), json.loads(Path(args.second).read_text()))
 
 REQUIRED += ['authority_migrations/0041_vehicle_recall_enrichment_event.sql', 'app/vehicle_intelligence/recalls.py', 'tests/vehicle_intelligence/test_recalls.py']
+REQUIRED += ['authority_migrations/0042_encrypted_incident_documents.sql','database/incident_documents.py','tests/api/test_incident_documents.py','workers/document_ocr/main.py']
