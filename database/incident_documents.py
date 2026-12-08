@@ -219,8 +219,25 @@ class IncidentDocumentService:
             raise ValueError("DOCUMENT_ENCRYPTION_KEY_INVALID") from None
         if len(key) != 32 or not isinstance(encryption_key_id, str) or not re.fullmatch(r"[A-Za-z0-9._-]{1,128}", encryption_key_id):
             raise ValueError("DOCUMENT_ENCRYPTION_KEY_CONFIGURATION_REQUIRED")
+        keyring = {encryption_key_id: key}
+        raw_keyring = os.environ.get("C2C_DOCUMENT_ENCRYPTION_KEYS_JSON", "")
+        if raw_keyring:
+            try:
+                parsed_keyring = json.loads(raw_keyring)
+                if type(parsed_keyring) is not dict or len(parsed_keyring) > 16:
+                    raise ValueError
+                for key_id, encoded in parsed_keyring.items():
+                    if not isinstance(key_id, str) or not re.fullmatch(r"[A-Za-z0-9._-]{1,128}", key_id):
+                        raise ValueError
+                    decoded = base64.b64decode(encoded, validate=True)
+                    if len(decoded) != 32:
+                        raise ValueError
+                    keyring[key_id] = decoded
+            except (ValueError, TypeError, binascii.Error, json.JSONDecodeError):
+                raise ValueError("DOCUMENT_ENCRYPTION_KEYRING_INVALID") from None
         self.sessions = sessions
-        self._cipher = AESGCM(key)
+        self._ciphers = {key_id: AESGCM(material) for key_id, material in keyring.items()}
+        self._cipher = self._ciphers[encryption_key_id]
         self._key_id = encryption_key_id
         self.ocr = ocr_client
 
@@ -343,19 +360,20 @@ class IncidentDocumentService:
             "replayed": replayed,
         }
 
-    def _aad(self, tenant_id, session_id, document_id, document_type, side, source_sha):
+    def _aad(self, tenant_id, session_id, document_id, document_type, side, source_sha, key_id=None):
         return "|".join((
             str(tenant_id), session_id, document_id, document_type, side,
-            source_sha, self._key_id,
+            source_sha, key_id or self._key_id,
         )).encode("utf-8")
 
     def _encrypt(self, data, aad):
         nonce = os.urandom(12)
         return nonce, self._cipher.encrypt(nonce, data, aad)
 
-    def _decrypt(self, nonce, ciphertext, aad):
+    def _decrypt(self, nonce, ciphertext, aad, key_id=None):
         try:
-            return self._cipher.decrypt(bytes(nonce), bytes(ciphertext), aad)
+            cipher = self._ciphers[key_id or self._key_id]
+            return cipher.decrypt(bytes(nonce), bytes(ciphertext), aad)
         except Exception:
             raise CaptureSessionConflict("DOCUMENT_ENCRYPTION_INTEGRITY_FAILURE") from None
 
@@ -516,15 +534,15 @@ class IncidentDocumentService:
             if row is None:
                 raise CaptureSessionNotFound("INCIDENT_DOCUMENT_NOT_FOUND")
             doc_type, side, mime, source_sha, length, source_nonce, source_ciphertext, extraction_nonce, extraction_ciphertext, key_id, ocr_status, review_status = row
-            if key_id != self._key_id:
+            if key_id not in self._ciphers:
                 raise CaptureSessionConflict("DOCUMENT_ENCRYPTION_KEY_VERSION_UNAVAILABLE")
-            aad = self._aad(actor.tenant_id, session_id, document_id, doc_type, side, source_sha)
+            aad = self._aad(actor.tenant_id, session_id, document_id, doc_type, side, source_sha, key_id)
             # Decrypt and verify the source bytes before exposing derived content.
-            source = self._decrypt(source_nonce, source_ciphertext, aad + b"|source")
+            source = self._decrypt(source_nonce, source_ciphertext, aad + b"|source", key_id)
             if len(source) != length or hashlib.sha256(source).hexdigest() != source_sha:
                 raise CaptureSessionConflict("DOCUMENT_SOURCE_INTEGRITY_FAILURE")
             extraction = json.loads(self._decrypt(
-                extraction_nonce, extraction_ciphertext, aad + b"|extraction"
+                extraction_nonce, extraction_ciphertext, aad + b"|extraction", key_id
             ).decode("utf-8"))
             return {
                 "document_id": document_id, "session_id": session_id,
@@ -567,12 +585,32 @@ class IncidentDocumentService:
                 raise ValueError("UNSUPPORTED_CONFIRMED_DOCUMENT_FIELD")
             if not self._active_document_consent(history, session, doc_type):
                 raise CaptureAuthorizationError("ACTIVE_DOCUMENT_PROCESSING_CONSENT_REQUIRED")
-            if key_id != self._key_id:
+            if key_id not in self._ciphers:
                 raise CaptureSessionConflict("DOCUMENT_ENCRYPTION_KEY_VERSION_UNAVAILABLE")
-            aad = self._aad(actor.tenant_id, session_id, document_id, doc_type, side, source_sha)
+            aad_old = self._aad(actor.tenant_id, session_id, document_id, doc_type, side, source_sha, key_id)
             extraction = json.loads(self._decrypt(
-                old_nonce, old_ciphertext, aad + b"|extraction"
+                old_nonce, old_ciphertext, aad_old + b"|extraction", key_id
             ).decode("utf-8"))
+            prior_event_id = "incident-document-reviewed:" + request_id
+            prior = next((event for event in history if event[3] == prior_event_id), None)
+            if prior is not None:
+                if (prior[0] != "INCIDENT_DOCUMENT_REVIEWED" or prior[1] != actor.actor_id
+                        or extraction.get("confirmed_fields") != confirmed_fields):
+                    raise CaptureSessionConflict("IDEMPOTENCY_CONFLICT")
+                return {"document_id": document_id, "review_status": "HUMAN_REVIEWED",
+                        "confirmed_field_count": len(confirmed_fields),
+                        "confirmed_field_names": sorted(confirmed_fields), "replayed": True}
+            source_row = conn.execute(
+                """SELECT source_nonce,source_ciphertext,source_byte_length
+                     FROM faos.claim_case_documents
+                    WHERE tenant_id=%s AND session_id=%s AND document_id=%s FOR UPDATE""",
+                (actor.tenant_id, session_id, document_id),
+            ).fetchone()
+            source = self._decrypt(source_row[0], source_row[1], aad_old + b"|source", key_id)
+            if len(source) != source_row[2] or hashlib.sha256(source).hexdigest() != source_sha:
+                raise CaptureSessionConflict("DOCUMENT_SOURCE_INTEGRITY_FAILURE")
+            aad_new = self._aad(actor.tenant_id, session_id, document_id, doc_type, side, source_sha, self._key_id)
+            source_nonce, source_ciphertext = self._encrypt(source, aad_new + b"|source")
             extraction["confirmed_fields"] = confirmed_fields
             extraction["human_review"] = {
                 "reviewed_by": actor.actor_id,
@@ -582,16 +620,17 @@ class IncidentDocumentService:
             new_nonce, new_ciphertext = self._encrypt(
                 json.dumps(extraction, ensure_ascii=False, sort_keys=True,
                            separators=(",", ":"), allow_nan=False).encode("utf-8"),
-                aad + b"|extraction",
+                aad_new + b"|extraction",
             )
             conn.execute(
                 """UPDATE faos.claim_case_documents
-                      SET extraction_nonce=%s,extraction_ciphertext=%s,
+                      SET source_nonce=%s,source_ciphertext=%s,
+                          extraction_nonce=%s,extraction_ciphertext=%s,encryption_key_id=%s,
                           review_status='HUMAN_REVIEWED',reviewed_by=%s,
                           reviewed_at=clock_timestamp(),updated_at=clock_timestamp()
                     WHERE tenant_id=%s AND session_id=%s AND document_id=%s""",
-                (new_nonce, new_ciphertext, actor.actor_id,
-                 actor.tenant_id, session_id, document_id),
+                (source_nonce, source_ciphertext, new_nonce, new_ciphertext, self._key_id,
+                 actor.actor_id, actor.tenant_id, session_id, document_id),
             )
             self._append(
                 conn, actor, session_id, history,
