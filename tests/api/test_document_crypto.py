@@ -56,3 +56,28 @@ def test_environment_key_fails_closed(monkeypatch):
     monkeypatch.setenv("C2C_DOCUMENT_KEK_ID", "key-v1")
     with pytest.raises(DocumentKeyUnavailable):
         DocumentCipher.from_environment()
+
+
+def test_keyring_can_read_older_wrapped_document_key(monkeypatch):
+    import json
+    old = b"o" * 32
+    active = b"n" * 32
+    original = DocumentCipher(old, "vault-key-v1").encrypt_original(
+        "00000000-0000-0000-0000-000000000001",
+        "00000000-0000-0000-0000-000000000002",
+        "00000000-0000-0000-0000-000000000003",
+        b"older encrypted original",
+    )
+    monkeypatch.setenv("C2C_DOCUMENT_KEK_ID", "vault-key-v2")
+    monkeypatch.setenv("C2C_DOCUMENT_KEK_KEYRING_JSON", json.dumps({
+        "vault-key-v1": base64.b64encode(old).decode(),
+        "vault-key-v2": base64.b64encode(active).decode(),
+    }))
+    rotated = DocumentCipher.from_environment()
+    assert rotated.decrypt_original(
+        "00000000-0000-0000-0000-000000000001",
+        "00000000-0000-0000-0000-000000000002",
+        "00000000-0000-0000-0000-000000000003",
+        original.ciphertext, original.source_sha256, original.original_nonce,
+        original.wrapped_data_key, original.wrap_nonce, original.key_id,
+    ) == b"older encrypted original"
