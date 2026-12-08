@@ -253,8 +253,8 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
             '0040_single_artifact_evidence_spine.sql',
             ]))
 
-    def test_rejects_unreviewed_migration_after_0041(self):
-        with self.assertRaisesRegex(AssertionError, 'UNEXPECTED_AUTHORITY_MIGRATION_AFTER_0041'):
+    def test_rejects_unreviewed_migration_after_0042(self):
+        with self.assertRaisesRegex(AssertionError, 'UNEXPECTED_AUTHORITY_MIGRATION_AFTER_0042'):
             validate_authority_migration_inventory(self.inventory([
                 '0017_event_contract_parity.sql',
                 '0018_capture_protocol_session_binding.sql',
