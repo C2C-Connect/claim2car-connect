@@ -21,6 +21,17 @@ def test_bootstrap_credentials_and_permissions(tmp_path):
  assert "C2C_DELETION_WORKER_TENANT_ID=" in worker_env
  assert "C2C_ARTIFACT_STORAGE_ROOT=/var/lib/claim2car/evidence" in worker_env
  assert "C2C_DELETION_WORKER_DATABASE_URL" not in (out/"runtime.env").read_text()
+ for name in ("C2C_INCIDENT_DOCUMENTS_ENABLED","C2C_DOCUMENT_ENCRYPTION_KEY","C2C_DOCUMENT_ENCRYPTION_KEY_ID","C2C_OCR_SERVICE_URL","C2C_OCR_SERVICE_TOKEN"):
+  assert f"export {name}=" in runtime_env
+ assert "export C2C_INCIDENT_DOCUMENTS_ENABLED=true" in runtime_env
+ assert "export C2C_OCR_SERVICE_URL=http://claim2car-ocr:8081" in runtime_env
+ doc_key=runtime_env.split("export C2C_DOCUMENT_ENCRYPTION_KEY=",1)[1].splitlines()[0].strip("'")
+ ocr_token=runtime_env.split("export C2C_OCR_SERVICE_TOKEN=",1)[1].splitlines()[0].strip("'")
+ import base64
+ assert len(base64.b64decode(doc_key,validate=True))==32
+ assert len(ocr_token)>=64
+ assert doc_key not in (out/"capture-runtime.json").read_text()
+ assert ocr_token not in (out/"capture-runtime.json").read_text()
  assert "faos_deletion_worker" not in (out/"capture-runtime.json").read_text()
  c=json.loads((out/"capture-runtime.json").read_text()); assert len(c["credentials"])==3
  assert {x["actor_role"] for x in c["credentials"]}=={"owner","operator","reviewer"}
