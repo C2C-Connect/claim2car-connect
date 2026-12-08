@@ -135,6 +135,20 @@ class IncidentDocumentFieldSuggestionTests(unittest.TestCase):
         self.assertEqual(by_name["policy_number"]["engine_confidence"], 0.91)
         self.assertEqual(by_name["effective_date"]["source_block_index"], 1)
 
+    def test_label_and_value_on_adjacent_ocr_lines_keep_value_provenance(self):
+        suggestions = suggest_labeled_fields("insurance_card", [
+            {"text": "Policy Number", "confidence": 0.71,
+             "bbox_xyxy_pixels": [0, 0, 10, 10]},
+            {"text": "SYNTHETIC-123", "confidence": 0.94,
+             "bbox_xyxy_pixels": [0, 12, 10, 20]},
+        ])
+        policy = next(item for item in suggestions if item["field_name"] == "policy_number")
+        self.assertEqual(policy["value"], "SYNTHETIC-123")
+        self.assertEqual(policy["source_block_index"], 0)
+        self.assertEqual(policy["value_block_index"], 1)
+        self.assertEqual(policy["engine_confidence"], 0.94)
+        self.assertEqual(policy["status"], "UNCONFIRMED_OCR_SUGGESTION")
+
     def test_driver_license_field_scope_is_explicit(self):
         suggestions = suggest_labeled_fields("drivers_license", [
             {"text": "DOB: 01/02/1990", "confidence": 0.77,
