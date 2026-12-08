@@ -77,7 +77,8 @@ ocr_secret_b64="$(secret_content "$OCI_OCR_SERVICE_TOKEN_SECRET_OCID")" || fail 
 printf '%s' "$ocr_secret_b64" | base64 --decode > "$CONFIG/secrets/ocr-token" || fail "OCR service token Vault payload is not valid base64."
 token_length="$(wc -c < "$CONFIG/secrets/ocr-token" | tr -d ' ')"
 [[ "$token_length" =~ ^[0-9]+$ ]] && (( token_length>=43 && token_length<=128 )) || fail "OCR service token length is invalid."
-grep -Eq '^[A-Za-z0-9_-]{43,128}"$(mktemp /run/claim2car-ocir-auth.XXXXXX)" || fail "Unable to create ephemeral registry auth file."
+grep -Eq '^[A-Za-z0-9_-]{43,128}$' "$CONFIG/secrets/ocr-token" || fail "OCR service token format is invalid."
+authfile="$(mktemp /run/claim2car-ocir-auth.XXXXXX)" || fail "Unable to create ephemeral registry auth file."
 cleanup_authfile() { rm -f "$authfile"; }
 trap cleanup_authfile EXIT
 chmod 0600 "$authfile"
