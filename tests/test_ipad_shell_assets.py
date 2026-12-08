@@ -55,6 +55,9 @@ class IpadShellAssetTests(unittest.TestCase):
         self.assertIn("Save human-confirmed fields", source)
         self.assertIn("UNCONFIRMED_OCR_SUGGESTION", source)
         self.assertIn("FormData", source)
+        self.assertIn("/source", source)
+        self.assertIn("crypto.subtle.digest", source)
+        self.assertIn("clearIncidentDocuments", source)
 
     def test_touch_and_safe_area_rules_are_present(self):
         css = (WEB / "assets" / "app.css").read_text(encoding="utf-8")
