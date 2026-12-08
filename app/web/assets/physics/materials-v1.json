@@ -1,0 +1,13 @@
+{
+  "version": "materials-v1",
+  "yield_mpa": {
+    "boron_steel": { "min": 1500, "max": 1500 },
+    "uhss": { "min": 1000, "max": 1000 },
+    "ahss": { "min": 780, "max": 780 },
+    "hsla": { "min": 550, "max": 550 },
+    "structural_composite": { "min": 400, "max": 400 },
+    "aluminum_6000": { "min": 275, "max": 275 },
+    "mild_steel": { "min": 250, "max": 250 }
+  },
+  "notes": "Representative quasi-static yield values as [min,max] intervals. Phase 0 uses point values (min===max). Later phases may widen envelopes from OEM provenance. VIN suggestion may map to these keys; operator override is allowed and must be logged."
+}
