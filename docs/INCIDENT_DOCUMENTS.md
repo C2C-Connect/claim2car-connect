@@ -5,7 +5,7 @@
 Insurance cards, vehicle registrations, and driver's licenses are stored as
 separate incident-linked document records. They are **not** capture slots and
 do not change the frozen `claims2car-12-v1` manifest. Front/back sides are
-separate document records. Accepted source formats are JPEG, PNG, and WebP;
+separate document records. Accepted source formats are JPEG, PNG, WebP, and native iPad HEIC;
 PDF and video are not accepted by this version.
 
 ## Data path
