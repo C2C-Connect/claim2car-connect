@@ -764,7 +764,8 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
             if incident_documents is None:
                 _fail(503, 'INCIDENT_DOCUMENT_PROCESSING_NOT_CONFIGURED')
             return invoke_evidence(
-                incident_documents.get_document, authorization, session_id, document_id
+                incident_documents.get_document, authorization, session_id,
+                document_id=document_id,
             )
 
         @api.post('/v1/capture-sessions/{session_id}/incident-documents/{document_id}/review')
@@ -775,8 +776,9 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
             if incident_documents is None:
                 _fail(503, 'INCIDENT_DOCUMENT_PROCESSING_NOT_CONFIGURED')
             return invoke_evidence(
-                incident_documents.review_document, authorization, session_id, document_id,
-                request_id=body.request_id, confirmed_fields=body.confirmed_fields,
+                incident_documents.review_document, authorization, session_id,
+                document_id=document_id, request_id=body.request_id,
+                confirmed_fields=body.confirmed_fields,
             )
 
         @api.post('/v1/capture-sessions/{session_id}/incident-intake')
