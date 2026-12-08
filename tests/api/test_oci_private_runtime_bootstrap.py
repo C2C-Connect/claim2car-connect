@@ -129,6 +129,8 @@ def test_deploy_script_shell_syntax_and_expanded_variables():
     assert "C2C_OCR_SERVICE_TOKEN_FILE" in content
     assert "secret-bundle get" in content
     assert "--network-alias claim2car-ocr" in content
+    assert "podman network create --internal \"$OCR_NETWORK\"" in content
+    assert 'podman network connect "$OCR_NETWORK" "$APP_CONTAINER"' in content
     assert "--network-alias" not in content.split("run_worker(){",1)[1].split("}",1)[0]
 
 
