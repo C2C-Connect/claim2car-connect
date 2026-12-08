@@ -118,6 +118,32 @@ def verify(report,admin,connections,fixture_connections,tenants,session):
     ).fetchone()
     expect(document_permissions == (True,False,True,False,False),
            'INCIDENT_DOCUMENT_DIRECT_TABLE_PRIVILEGES_INVALID')
+    document_policies = admin.execute(
+        "SELECT tablename,count(*) FROM pg_policies WHERE schemaname='faos' "
+        "AND tablename IN ('incident_documents','incident_document_extractions','incident_document_deletion_outbox') "
+        "GROUP BY tablename ORDER BY tablename"
+    ).fetchall()
+    expect(document_policies == [
+        ('incident_document_deletion_outbox',1),
+        ('incident_document_extractions',2),
+        ('incident_documents',2),
+    ], 'INCIDENT_DOCUMENT_TENANT_POLICIES_MISSING')
+    document_functions = admin.execute(
+        "SELECT p.proname,p.prosecdef,r.rolname,"
+        "has_function_privilege('faos_app',p.oid,'EXECUTE'),"
+        "has_function_privilege('faos_deletion_worker',p.oid,'EXECUTE') "
+        "FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace "
+        "JOIN pg_roles r ON r.oid=p.proowner WHERE n.nspname='faos' "
+        "AND p.proname IN ('register_incident_document','save_incident_document_extraction',"
+        "'enqueue_incident_document_deletions','claim_pending_incident_document_deletions_for_worker',"
+        "'complete_incident_document_deletion_attempt') ORDER BY p.proname"
+    ).fetchall()
+    expect(len(document_functions)==5
+           and all(row[1] and row[2]=='faos_writer' for row in document_functions),
+           'INCIDENT_DOCUMENT_SECURITY_DEFINER_OWNERSHIP_INVALID')
+    expect(all((row[3] is True and row[4] is False) for row in document_functions[:3])
+           and all((row[3] is False and row[4] is True) for row in document_functions[3:]),
+           'INCIDENT_DOCUMENT_FUNCTION_EXECUTE_BOUNDARY_INVALID')
     ids = {key:str(uuid.uuid4()) for key in ('user','membership','group','location','brand','extra_brand','request','claim','shop_partner','shop_acceptance','shop_intent')}
     seal = 'matrix-seal-'+uuid.uuid4().hex
     digest = '0'*64
