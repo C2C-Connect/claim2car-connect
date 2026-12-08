@@ -35,6 +35,7 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
             '0038_derived_report_event_kind_compatibility.sql',
             '0039_public_vpic_and_vin_retention.sql',
             '0040_single_artifact_evidence_spine.sql',
+            '0041_vehicle_recall_enrichment_event.sql',
         ]))
 
     def test_requires_event_contract_parity_migration(self):
@@ -245,8 +246,8 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
             '0040_single_artifact_evidence_spine.sql',
             ]))
 
-    def test_rejects_unreviewed_migration_after_0040(self):
-        with self.assertRaisesRegex(AssertionError, 'UNEXPECTED_AUTHORITY_MIGRATION_AFTER_0040'):
+    def test_rejects_unreviewed_migration_after_0041(self):
+        with self.assertRaisesRegex(AssertionError, 'UNEXPECTED_AUTHORITY_MIGRATION_AFTER_0041'):
             validate_authority_migration_inventory(self.inventory([
                 '0017_event_contract_parity.sql',
                 '0018_capture_protocol_session_binding.sql',
