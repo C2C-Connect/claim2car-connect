@@ -10,7 +10,6 @@ import base64
 import binascii
 from datetime import datetime, timezone
 import hashlib
-import hmac
 import json
 import os
 import re
