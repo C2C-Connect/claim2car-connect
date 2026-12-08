@@ -1247,7 +1247,16 @@ $("record-incident-consent").addEventListener("click",()=>recordIncidentConsent(
 $("withdraw-incident-consent").addEventListener("click",()=>recordIncidentConsent(false));
 $("record-incident-document-consent").addEventListener("click",()=>recordIncidentDocumentConsent(true));
 $("withdraw-incident-document-consent").addEventListener("click",()=>recordIncidentDocumentConsent(false));
-$("incident-document-consent-type").addEventListener("change",()=>{$("incident-document-consent-accepted").checked=false;});
+$("incident-document-consent-type").addEventListener("change",()=>{
+  incidentDocumentDisclosure = null;
+  $("incident-document-consent-accepted").checked = false;
+  $("incident-document-consent-accepted").disabled = true;
+  $("incident-document-disclosure").replaceChildren();
+  const notice = document.createElement("p");
+  notice.textContent = "Load the exact server-owned disclosure for the selected document type.";
+  $("incident-document-disclosure").append(notice);
+});
+$("load-incident-document-disclosure").addEventListener("click",loadIncidentDocumentDisclosure);
 $("upload-incident-document").addEventListener("click",uploadIncidentDocument);
 $("refresh-incident-documents").addEventListener("click",refreshIncidentDocuments);
 $("submit-incident-intake").addEventListener("click",submitIncidentIntake);
