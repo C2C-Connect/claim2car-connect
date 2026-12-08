@@ -70,7 +70,7 @@ podman exec -i "$DB_CONTAINER" psql -U postgres -d claim2car -v ON_ERROR_STOP=1 
 systemctl enable --now podman-restart.service >/dev/null 2>&1 || fail "Podman restart service unavailable; reboot persistence cannot be guaranteed."
 previous_ocr=""; [[ -f "$CONFIG/last-ocr-image-ref" ]] && previous_ocr="$(cat "$CONFIG/last-ocr-image-ref")"
 run_ocr(){ podman stop "$OCR_CONTAINER" >/dev/null 2>&1 || true; podman rm "$OCR_CONTAINER" >/dev/null 2>&1 || true; podman run -d --name "$OCR_CONTAINER" --restart=always --network "$OCR_NETWORK" --network-alias claim2car-ocr --user 10001:10001 --read-only --cap-drop=ALL --security-opt=no-new-privileges --memory=4g --cpus=2 --pids-limit=256 --tmpfs /tmp:rw,nosuid,nodev,noexec,size=512m,uid=10001,gid=10001 -e C2C_OCR_SERVICE_TOKEN="$C2C_OCR_SERVICE_TOKEN" "$1" >/dev/null; }
-wait_for_ocr(){ for i in $(seq 1 90); do if podman exec "$OCR_CONTAINER" python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/health/live',timeout=3).read()" >/dev/null 2>&1; then return 0; fi; sleep 2; done; return 1; }
+wait_for_ocr(){ for i in $(seq 1 90); do if podman exec "$OCR_CONTAINER" python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/health/ready',timeout=3).read()" >/dev/null 2>&1; then return 0; fi; sleep 2; done; return 1; }
 restore_ocr(){ local ref="$1"; [[ -n "$ref" ]] || return 1; run_ocr "$ref" && wait_for_ocr; }
 if ! run_ocr "$OCR_IMAGE_REF" || ! wait_for_ocr; then
  podman logs "$OCR_CONTAINER" >&2 || true
