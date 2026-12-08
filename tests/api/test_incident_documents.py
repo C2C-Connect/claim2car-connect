@@ -64,6 +64,33 @@ class IncidentDocumentCryptoTests(unittest.TestCase):
             ocr_client=self.ocr,
         )
 
+    def test_document_consent_must_follow_the_current_capture_consent_grant(self):
+        session = SimpleNamespace(owner_actor_id="owner-1")
+        capture_accepted = ("CONSENT_RECORDED","owner-1",{
+            "accepted":True,"owner_actor_id":"owner-1","scope":"capture_review"
+        },"capture-accepted")
+        document_accepted = ("INCIDENT_DOCUMENT_CONSENT_RECORDED","owner-1",{
+            "accepted":True,"owner_actor_id":"owner-1","document_type":"drivers_license",
+            "scope":"incident_document:drivers_license"
+        },"document-accepted")
+        capture_withdrawn = ("CONSENT_RECORDED","owner-1",{
+            "accepted":False,"owner_actor_id":"owner-1","scope":"capture_review"
+        },"capture-withdrawn")
+        capture_reaccepted = ("CONSENT_RECORDED","owner-1",{
+            "accepted":True,"owner_actor_id":"owner-1","scope":"capture_review"
+        },"capture-reaccepted")
+        history = [capture_accepted,document_accepted,capture_withdrawn,capture_reaccepted]
+        self.assertFalse(IncidentDocumentService._active_document_consent(
+            history,session,"drivers_license"
+        ))
+        history.append(("INCIDENT_DOCUMENT_CONSENT_RECORDED","owner-1",{
+            "accepted":True,"owner_actor_id":"owner-1","document_type":"drivers_license",
+            "scope":"incident_document:drivers_license"
+        },"document-reaccepted"))
+        self.assertTrue(IncidentDocumentService._active_document_consent(
+            history,session,"drivers_license"
+        ))
+
     def test_document_consent_rejects_missing_or_stale_disclosure_digest(self):
         for version,digest in ((None,None),("incident-document-v1","0"*64)):
             with self.subTest(version=version,digest=digest):
