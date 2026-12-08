@@ -32,6 +32,7 @@ from database.collision_lifecycle import CollisionLifecycleConflict, CollisionLi
 from database.incident_intake import IncidentIntakeService
 from database.incident_documents import (
     IncidentDocumentService, PrivateOcrClient, MAX_DOCUMENT_BYTES,
+    load_incident_document_disclosure,
 )
 from database.capture_sessions import (
     CaptureAuthorizationError, CaptureSessionConflict, CaptureSessionNotFound,
