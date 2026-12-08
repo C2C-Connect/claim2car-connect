@@ -88,6 +88,7 @@ class MigrationControlsIntegration(unittest.TestCase):
             self.assertIn('VEHICLE_RECALLS_ENRICHED', event_constraint)
             self.assertIn('ARTIFACT_QUALITY_ANALYZED', event_constraint)
             self.assertIn('INCIDENT_DOCUMENT_REVIEWED', event_constraint)
+            self.assertIn('INCIDENT_DOCUMENT_OCR_RETRY_FAILED', event_constraint)
             self.assertTrue(self.admin_db.execute("SELECT c.relrowsecurity AND c.relforcerowsecurity FROM pg_class c WHERE c.oid='faos.claim_case_documents'::regclass").fetchone()[0])
             vpic_snapshot_function = self.admin_db.execute(
                 "SELECT pg_get_functiondef('faos.record_vehicle_decode_snapshot(uuid,uuid,text,uuid,text,text,timestamptz,text,text,text,jsonb,text,text)'::regprocedure)"
