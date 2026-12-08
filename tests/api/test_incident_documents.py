@@ -202,9 +202,9 @@ class IncidentDocumentCryptoTests(unittest.TestCase):
             )
         self.assertEqual(result["review_status"],"HUMAN_REVIEWED")
         update_params = conn.execute.call_args_list[2].args[1]
-        self.assertEqual(update_params[7],"HUMAN_REVIEWED")
-        self.assertEqual(update_params[8],"owner-1")
-        self.assertEqual(update_params[9],reviewed_at)
+        self.assertEqual(update_params[6],"HUMAN_REVIEWED")
+        self.assertEqual(update_params[7],"owner-1")
+        self.assertEqual(update_params[8],reviewed_at)
         new_aad = self.service._aad(tenant_id,session_id,document_id,
                                     "drivers_license","front",source_sha,key_id)
         persisted = json.loads(self.service._decrypt(
