@@ -88,6 +88,29 @@ class MigrationControlsIntegration(unittest.TestCase):
             self.assertIn('VEHICLE_RECALLS_ENRICHED', event_constraint)
             self.assertIn('INCIDENT_DOCUMENT_REGISTERED', event_constraint)
             self.assertIn('INCIDENT_DOCUMENT_EXTRACTION_ACCESSED', event_constraint)
+            document_rls = self.admin_db.execute(
+                "SELECT c.relname,c.relrowsecurity,c.relforcerowsecurity "
+                "FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace "
+                "WHERE n.nspname='faos' AND c.relname IN "
+                "('incident_documents','incident_document_extractions','incident_document_deletion_outbox') "
+                "ORDER BY c.relname"
+            ).fetchall()
+            self.assertEqual(document_rls, [
+                ('incident_document_deletion_outbox',True,True),
+                ('incident_document_extractions',True,True),
+                ('incident_documents',True,True),
+            ])
+            document_permissions = self.admin_db.execute(
+                "SELECT has_table_privilege('faos_app','faos.incident_documents','SELECT'),"
+                "has_table_privilege('faos_app','faos.incident_documents','INSERT'),"
+                "has_table_privilege('faos_app','faos.incident_document_extractions','SELECT'),"
+                "has_table_privilege('faos_app','faos.incident_document_extractions','UPDATE'),"
+                "has_table_privilege('faos_deletion_worker','faos.incident_document_deletion_outbox','SELECT'),"
+                "has_function_privilege('faos_app','faos.register_incident_document(uuid,text,uuid,uuid,uuid,text,text,text,text,text,integer,text,bytea,bytea,bytea,text,text)','EXECUTE'),"
+                "has_function_privilege('faos_deletion_worker','faos.claim_pending_incident_document_deletions_for_worker(uuid,integer,integer)','EXECUTE'),"
+                "has_function_privilege('faos_app','faos.claim_pending_incident_document_deletions_for_worker(uuid,integer,integer)','EXECUTE')"
+            ).fetchone()
+            self.assertEqual(document_permissions,(True,False,True,False,False,True,True,False))
             self.assertIn('ARTIFACT_QUALITY_ANALYZED', event_constraint)
             vpic_snapshot_function = self.admin_db.execute(
                 "SELECT pg_get_functiondef('faos.record_vehicle_decode_snapshot(uuid,uuid,text,uuid,text,text,timestamptz,text,text,text,jsonb,text,text)'::regprocedure)"
