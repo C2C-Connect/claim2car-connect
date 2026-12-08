@@ -39,6 +39,23 @@ class IpadShellAssetTests(unittest.TestCase):
         self.assertIn('/vehicle-recalls', source)
         self.assertIn('/quality-analysis', source)
 
+    def test_incident_document_capture_consent_and_review_are_wired(self):
+        html = (WEB / "index.html").read_text(encoding="utf-8")
+        source = (WEB / "assets" / "app.js").read_text(encoding="utf-8")
+        for element_id in (
+            "incident-document-type", "incident-document-side", "incident-document-file",
+            "upload-incident-document", "refresh-incident-documents",
+            "incident-document-consent-type", "incident-document-consent-accepted",
+            "record-incident-document-consent", "withdraw-incident-document-consent",
+            "incident-documents",
+        ):
+            self.assertIn('id="' + element_id + '"', html)
+        self.assertIn("/incident-document-consent", source)
+        self.assertIn("/incident-documents", source)
+        self.assertIn("Save human-confirmed fields", source)
+        self.assertIn("UNCONFIRMED_OCR_SUGGESTION", source)
+        self.assertIn("FormData", source)
+
     def test_touch_and_safe_area_rules_are_present(self):
         css = (WEB / "assets" / "app.css").read_text(encoding="utf-8")
         self.assertIn("env(safe-area-inset-top, 0px)", css)
