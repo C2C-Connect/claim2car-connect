@@ -102,7 +102,7 @@ REQUIRED += [
     'database/incident_documents.py',
     'tests/api/test_incident_documents.py','tests/api/test_capture_api.py','tests/api/test_health.py',
     'tests/api/test_oci_runcommand_deploy.py',
-    'workers/document_ocr/main.py','workers/document_ocr/Dockerfile','workers/document_ocr/requirements.txt',
+    'workers/document_ocr/main.py','workers/document_ocr/Dockerfile','workers/document_ocr/requirements.txt','tests/api/test_document_ocr_worker.py',
     'app/capture_api.py','app/domain_events.py','app/main.py',
     'app/web/index.html','app/web/assets/app.js','app/web/assets/app.css','tests/test_ipad_shell_assets.py',
     'requirements-api.txt',
