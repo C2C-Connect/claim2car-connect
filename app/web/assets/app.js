@@ -498,7 +498,18 @@ async function refreshIncidentDocuments() {
       const sourceView = document.createElement("button");
       sourceView.className = "quiet";
       sourceView.textContent = "View verified original image";
+      let sourceImage = null;
+      let sourceObjectUrl = null;
       sourceView.addEventListener("click",async()=>{
+        if (sourceImage) {
+          sourceImage.remove();
+          URL.revokeObjectURL(sourceObjectUrl);
+          incidentDocumentObjectUrls.delete(sourceObjectUrl);
+          sourceImage = null;
+          sourceObjectUrl = null;
+          sourceView.textContent = "View verified original image";
+          return;
+        }
         sourceView.disabled = true;
         let displayed = false;
         try {
@@ -525,7 +536,9 @@ async function refreshIncidentDocuments() {
           image.style.maxWidth = "100%";
           image.style.height = "auto";
           card.insertBefore(image,sourceView.nextSibling);
-          sourceView.textContent = "Original verified · hide by switching case or disconnecting";
+          sourceImage = image;
+          sourceObjectUrl = objectUrl;
+          sourceView.textContent = "Hide original image";
           displayed = true;
         } catch(error) {
           message("operator-message","Original document could not be verified: " + error.message,true);
