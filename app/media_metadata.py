@@ -12,6 +12,7 @@ _ALIASES = {
     "image/jpg": "image/jpeg",
     "image/pjpeg": "image/jpeg",
     "image/x-png": "image/png",
+    "image/heif": "image/heic",
 }
 
 
