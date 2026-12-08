@@ -8,6 +8,7 @@ let activeSession = null;
 let activeProtocolVersion = "claims2car-12-v1";
 let activeReadiness = null;
 let ownerDisclosure = null;
+let incidentDocumentDisclosure = null;
 let spineSealed = false;
 let pendingEvidenceCount = 0;
 let pendingClaimCase = null;
@@ -404,16 +405,71 @@ async function recordIncidentConsent(accepted = true) {
     if (!accepted && activeSession === id) clearIncidentDocuments();
   } catch(error) { message("incident-message",error.message,true); }
 }
+async function loadIncidentDocumentDisclosure() {
+  const id = $("owner-session-id").value.trim();
+  const documentType = $("incident-document-consent-type").value;
+  const button = $("load-incident-document-disclosure");
+  const panel = $("incident-document-disclosure");
+  if (!id) return message("incident-document-consent-message","Enter the owner session ID before loading its document disclosure.",true);
+  button.disabled = true;
+  incidentDocumentDisclosure = null;
+  $("incident-document-consent-accepted").checked = false;
+  $("incident-document-consent-accepted").disabled = true;
+  panel.replaceChildren();
+  try {
+    const disclosure = await api("/api/v1/incident-document-disclosure");
+    if (disclosure.disclosure_version !== "incident-document-v1"
+        || !/^[0-9a-f]{64}$/.test(disclosure.sha256 || "")
+        || !Array.isArray(disclosure.sections) || disclosure.sections.length < 6) {
+      throw new Error("INCIDENT_DOCUMENT_DISCLOSURE_BINDING_INVALID");
+    }
+    incidentDocumentDisclosure = {
+      session_id:id, document_type:documentType,
+      disclosure_version:disclosure.disclosure_version,
+      disclosure_sha256:disclosure.sha256,
+    };
+    const heading = document.createElement("strong");
+    heading.textContent = disclosure.title + " · " + disclosure.disclosure_version;
+    panel.append(heading);
+    disclosure.sections.forEach((section,index) => {
+      const paragraph = document.createElement("p");
+      paragraph.textContent = (index + 1) + ". " + section;
+      panel.append(paragraph);
+    });
+    const digest = document.createElement("p");
+    digest.className = "fine";
+    digest.textContent = "Disclosure SHA-256 · " + disclosure.sha256;
+    panel.append(digest);
+    $("incident-document-consent-accepted").disabled = false;
+    message("incident-document-consent-message","Exact server-owned disclosure loaded for " + documentType.replaceAll("_"," ") + ". Review every section before deciding.");
+  } catch(error) {
+    panel.textContent = "The exact disclosure could not be loaded. Consent remains disabled.";
+    message("incident-document-consent-message",error.message,true);
+  } finally { button.disabled = false; }
+}
 async function recordIncidentDocumentConsent(accepted) {
   const id = $("owner-session-id").value.trim();
   const documentType = $("incident-document-consent-type").value;
   if (!id || (accepted && !$("incident-document-consent-accepted").checked)) {
     return message("incident-document-consent-message","Enter the case ID and explicitly accept the selected document notice.",true);
   }
+  if (accepted && (!incidentDocumentDisclosure
+      || incidentDocumentDisclosure.session_id !== id
+      || incidentDocumentDisclosure.document_type !== documentType)) {
+    return message("incident-document-consent-message","Load the exact disclosure for this case and document type before accepting.",true);
+  }
   try {
     const result = await api("/api/v1/capture-sessions/" + encodeURIComponent(id) + "/incident-document-consent",{
       method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({request_id:uuid(),document_type:documentType,accepted})
+      body:JSON.stringify({
+        request_id:uuid(),document_type:documentType,accepted,
+        disclosure_version:incidentDocumentDisclosure?.session_id === id
+          && incidentDocumentDisclosure?.document_type === documentType
+          ? incidentDocumentDisclosure.disclosure_version : undefined,
+        disclosure_sha256:incidentDocumentDisclosure?.session_id === id
+          && incidentDocumentDisclosure?.document_type === documentType
+          ? incidentDocumentDisclosure.disclosure_sha256 : undefined,
+      })
     });
     message("incident-document-consent-message",accepted
       ? "Separate " + documentType.replaceAll("_"," ") + " consent recorded."
@@ -1204,7 +1260,10 @@ $("seal-case").addEventListener("click",sealCase);
 $("load-owner-disclosure").addEventListener("click",loadOwnerDisclosure);
 $("owner-session-id").addEventListener("input",()=>{
   ownerDisclosure = null;
+  incidentDocumentDisclosure = null;
   $("incident-document-consent-accepted").checked = false;
+  $("incident-document-consent-accepted").disabled = true;
+  $("incident-document-disclosure").replaceChildren();
   $("consent-accepted").checked = false;
   $("consent-accepted").disabled = true;
   $("owner-disclosure").replaceChildren();
