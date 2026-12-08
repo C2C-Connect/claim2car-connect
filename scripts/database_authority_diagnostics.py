@@ -53,7 +53,7 @@ def validate_authority_migration_inventory(inventory):
     expect('0039_public_vpic_and_vin_retention.sql' in names,'PUBLIC_VPIC_AND_VIN_RETENTION_MIGRATION_REQUIRED')
     expect('0040_single_artifact_evidence_spine.sql' in names,'SINGLE_ARTIFACT_EVIDENCE_SPINE_MIGRATION_REQUIRED')
     expect('0041_vehicle_recall_enrichment_event.sql' in names,'VEHICLE_RECALL_ENRICHMENT_MIGRATION_REQUIRED')
-    expect(names.index('0038_derived_report_event_kind_compatibility.sql') < names.index('0039_public_vpic_and_vin_retention.sql') < names.index('0040_single_artifact_evidence_spine.sql') < names.index('0041_vehicle_recall_enrichment_event.sql'),'EVIDENCE_SPINE_MIGRATION_ORDER_INVALID')
+    expect(names.index('0038_derived_report_event_kind_compatibility.sql') < names.index('0039_public_vpic_and_vin_retention.sql') < names.index('0040_single_artifact_evidence_spine.sql') < names.index('0041_vehicle_recall_enrichment_event.sql') < names.index('0042_encrypted_incident_documents.sql'),'EVIDENCE_SPINE_MIGRATION_ORDER_INVALID')
     expect('0033_damage_assessment_report_and_deletion.sql' in names,'DAMAGE_ASSESSMENT_REPORT_MIGRATION_REQUIRED')
     expect('0034_gavel_12_v1_default.sql' in names,'GAVEL_12_V1_DEFAULT_MIGRATION_REQUIRED')
     expect('0035_consent_withdrawal_queue_ack.sql' in names,'CONSENT_WITHDRAWAL_QUEUE_ACK_MIGRATION_REQUIRED')
@@ -63,7 +63,8 @@ def validate_authority_migration_inventory(inventory):
     expect(names.index('0024_audited_capture_exceptions_pause_resume.sql') < names.index('0025_square_sandbox_payment_intents.sql') < names.index('0026_square_sandbox_webhook_reconciliation.sql') < names.index('0027_capture_protocol_16_v2.sql'),
            'AUTHORITY_MIGRATION_ORDER_INVALID')
     expect(names.index('0027_capture_protocol_16_v2.sql') < names.index('0028_persistent_event_hash_chain.sql') < names.index('0029_manifest_root_chain_context_binding.sql') < names.index('0030_runtime_manifest_registration.sql') < names.index('0031_faos_v2_manifest_root_protocol.sql') < names.index('0032_original_artifact_deletion_outbox.sql') < names.index('0033_damage_assessment_report_and_deletion.sql') < names.index('0034_gavel_12_v1_default.sql') < names.index('0035_consent_withdrawal_queue_ack.sql') < names.index('0036_consent_deletion_worker.sql') < names.index('0037_damage_assessment_reports_and_derived_deletion.sql') < names.index('0038_derived_report_event_kind_compatibility.sql') < names.index('0039_public_vpic_and_vin_retention.sql') < names.index('0040_single_artifact_evidence_spine.sql') < names.index('0041_vehicle_recall_enrichment_event.sql'),'AUTHORITY_MIGRATION_ORDER_INVALID')
-    expect(names[-1]=='0041_vehicle_recall_enrichment_event.sql','UNEXPECTED_AUTHORITY_MIGRATION_AFTER_0041')
+    expect(names[-1]=='0041_vehicle_recall_enrichment_event.sql',
+        '0042_encrypted_incident_documents.sql','UNEXPECTED_AUTHORITY_MIGRATION_AFTER_0041')
 
 def denied(conn,tenant,event):
     with tenant_transaction(conn,tenant):
