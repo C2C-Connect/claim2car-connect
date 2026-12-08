@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="/assets/app.css">
   <script type="module" src="/assets/app.js"></script>
   <script type="module" src="/assets/field_ops_status.mjs"></script>
+  <script type="module" src="/assets/physics/physics_indicators_ui.mjs"></script>
   <script>
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", function () {
@@ -108,6 +109,10 @@
         <h4>Vehicle reference</h4>
         <label for="vin">VIN</label><input id="vin" maxlength="17" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="17-character VIN" enterkeyhint="done">
         <button id="save-vin" class="secondary">Validate and record VIN</button>
+        <div class="rule"></div>
+        <section id="physics-indicators-panel" class="panel" aria-label="Advisory structural indicators">
+          <!-- Mounted by physics_indicators_ui.mjs: pure offline indicators, not adjudication. -->
+        </section>
         <div class="rule"></div>
         <h4>Original evidence capture</h4>
         <p class="fine">Choose a photo for each slot. On iPad Safari, the rear-camera capture option is offered where supported; operators may also choose an existing photo. The original file bytes are saved in this browser's IndexedDB queue before upload and are synchronized unchanged in FIFO order. Pending originals can be retried after connectivity returns or the page is reopened. Pending originals are AES-GCM encrypted in IndexedDB with authenticated capture metadata using a key derived from the operator token held only in memory; re-enter the same token to recover and sync. This is not WORM storage or a field-qualified durability guarantee. Do not use real participant evidence until the staging, legal, and device gates are satisfied. Review each image yourself and check its quality box only when the required view is clear and usable; this is an advisory operator attestation, not an automated image-quality assessment.</p>
