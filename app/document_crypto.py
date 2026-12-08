@@ -12,6 +12,7 @@ from dataclasses import dataclass
 import hashlib
 import json
 import os
+from pathlib import Path
 import re
 import secrets
 from uuid import UUID
@@ -56,7 +57,13 @@ class DocumentCipher:
     def from_environment(cls):
         key_id = os.environ.get("C2C_DOCUMENT_KEK_ID", "")
         ring_json = os.environ.get("C2C_DOCUMENT_KEK_KEYRING_JSON", "")
+        ring_file = os.environ.get("C2C_DOCUMENT_KEK_KEYRING_FILE", "")
         try:
+            if ring_file:
+                path = Path(ring_file)
+                if path.is_symlink() or not path.is_file():
+                    raise ValueError()
+                ring_json = path.read_text(encoding="utf-8")
             if ring_json:
                 parsed = json.loads(ring_json)
                 if type(parsed) is not dict or key_id not in parsed:
