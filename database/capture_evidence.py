@@ -639,6 +639,10 @@ class CaptureEvidenceService:
                 ).fetchone()
                 if _session.scope == "persistent-claim-case" and _session.claim_id:
                     conn.execute(
+                        "SELECT faos.enqueue_incident_document_deletions(%s::uuid,%s::text,%s::text,%s::text)",
+                        (actor.tenant_id, session_id, actor.actor_id, event_id),
+                    ).fetchone()
+                    conn.execute(
                         "SELECT faos.revoke_collision_vehicle_source(%s::uuid,%s::text,%s::text)",
                         (actor.tenant_id, session_id, actor.actor_id),
                     )
