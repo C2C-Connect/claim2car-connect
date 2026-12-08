@@ -47,6 +47,7 @@ from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL, HISTORICAL_16_V1_CAP
 from app.damage_localization import zone_for_slot
 from app.vision.photo_baseline import PhotoBaselineError, analyze_photo_bytes
 from app.vehicle_intelligence.vpic import VpicClient
+from app.vehicle_intelligence.recalls import NhtsaRecallClient
 from backend.app.reports.damage_assessment import (
     CameraAngle, DamageAssessment, DamageEvidenceImage, DamageFinding,
     DamageReportError, RepairEstimateLine, render_damage_assessment_pdf,
@@ -57,6 +58,7 @@ NO_STORE_HEADERS = {'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosn
 CONFIGURATION_SIZE_LIMIT = 65536
 MAX_CREDENTIALS = 128
 _vpic_client = VpicClient()
+_nhtsa_recall_client = NhtsaRecallClient()
 
 @dataclass(frozen=True)
 class CaptureRuntime:
@@ -152,6 +154,12 @@ class VehicleProfileRequest(BaseModel):
     vin: StrictStr = Field(min_length=5, max_length=17)
     checksum_applicability: StrictStr = "AUTO"
     operator_body_class: StrictStr | None = None
+    class Config:
+        extra = 'forbid'
+
+class VehicleRecallsRequest(BaseModel):
+    """Idempotent request to enrich the current server-verified vehicle profile."""
+    request_id: UUID
     class Config:
         extra = 'forbid'
 
@@ -707,6 +715,18 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
                 evidence.decode_vehicle_profile, authorization, session_id,
                 request_id=body.request_id, vin=body.vin, checksum_applicability=body.checksum_applicability, operator_body_class=body.operator_body_class, decoder=_vpic_client,
             )
+
+        @api.post('/v1/capture-sessions/{session_id}/vehicle-recalls')
+        def enrich_vehicle_recalls(session_id: UUID, body: VehicleRecallsRequest,
+                                   authorization: str = Depends(authorize)):
+            return invoke_evidence(
+                evidence.enrich_vehicle_recalls, authorization, session_id,
+                request_id=body.request_id, client=_nhtsa_recall_client,
+            )
+
+        @api.get('/v1/capture-sessions/{session_id}/vehicle-intelligence')
+        def get_vehicle_intelligence(session_id: UUID, authorization: str = Depends(authorize)):
+            return invoke_evidence(evidence.get_vehicle_intelligence, authorization, session_id)
 
         @api.post('/v1/capture-sessions/{session_id}/artifacts')
         def register_artifact(session_id: UUID, body: EvidenceArtifactRequest, authorization: str = Depends(authorize)):
