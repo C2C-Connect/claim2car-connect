@@ -263,6 +263,7 @@ BEGIN
  SELECT * INTO withdrawal FROM faos.events WHERE tenant_id=p_tenant AND session_id=p_session
   AND event_id=p_withdrawal_event_id AND actor=p_owner
   AND kind IN ('CONSENT_RECORDED','INCIDENT_DOCUMENT_CONSENT_RECORDED')
+  AND actor=p_owner AND payload_json::jsonb->>'owner_actor_id'=p_owner
   AND payload_json::jsonb->>'accepted'='false';
  IF NOT FOUND THEN RAISE EXCEPTION 'DOCUMENT_WITHDRAWAL_EVENT_REQUIRED'; END IF;
  IF withdrawal.kind='CONSENT_RECORDED' AND NOT EXISTS(
