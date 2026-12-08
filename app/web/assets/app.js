@@ -511,7 +511,6 @@ async function refreshIncidentDocuments() {
           return;
         }
         sourceView.disabled = true;
-        let displayed = false;
         try {
           const response = await fetch("/api/v1/capture-sessions/" + encodeURIComponent(id)
             + "/incident-documents/" + encodeURIComponent(metadata.document_id) + "/source",{
@@ -539,7 +538,6 @@ async function refreshIncidentDocuments() {
           sourceImage = image;
           sourceObjectUrl = objectUrl;
           sourceView.textContent = "Hide original image";
-          displayed = true;
         } catch(error) {
           message("operator-message","Original document could not be verified: " + error.message,true);
         } finally { sourceView.disabled = false; }
