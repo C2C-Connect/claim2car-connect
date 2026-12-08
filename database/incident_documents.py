@@ -871,6 +871,9 @@ class IncidentDocumentService:
                 (source_nonce, source_ciphertext, new_nonce, new_ciphertext, self._key_id,
                  actor.actor_id, actor.tenant_id, session_id, document_id),
             )
+            # The append-only journal stores only a keyed digest, never field
+            # values. The digest is also the idempotency proof used on replay.
+            confirmed_fields_hmac = self._confirmed_fields_digest(confirmed_fields)
             self._append(
                 conn, actor, session_id, history,
                 event_id="incident-document-reviewed:" + request_id,
@@ -879,6 +882,8 @@ class IncidentDocumentService:
                 payload={"document_id": document_id, "request_id": request_id,
                          "document_type": doc_type, "source_sha256": source_sha,
                          "field_names": sorted(confirmed_fields),
+                         "field_digest_key_id": self._key_id,
+                         "confirmed_fields_hmac": confirmed_fields_hmac,
                          "review_status": "HUMAN_REVIEWED"},
             )
             return {"document_id": document_id, "review_status": "HUMAN_REVIEWED",
