@@ -96,6 +96,8 @@ REQUIRED += ['frontend/app/styles.css','.github/workflows/frontend-guided-captur
 REQUIRED += ['authority_migrations/0039_public_vpic_and_vin_retention.sql', 'authority_migrations/0040_single_artifact_evidence_spine.sql', 'database/capture_evidence.py', 'database/evidence_spine.py', 'database/collision_lifecycle.py', 'app/vehicle_intelligence/vpic.py', 'tests/database/test_capture_http_integration.py']
 
 REQUIRED += ['frontend/tests/public_vpic_m1_flow.test.mjs']
+REQUIRED += ['authority_migrations/0041_vehicle_recall_enrichment_event.sql', 'app/vehicle_intelligence/recalls.py', 'tests/vehicle_intelligence/test_recalls.py']
+REQUIRED += ['authority_migrations/0042_encrypted_incident_documents.sql','database/incident_documents.py','tests/api/test_incident_documents.py','workers/document_ocr/main.py']
 
 if __name__ == '__main__':
     parser=argparse.ArgumentParser()
@@ -110,5 +112,3 @@ if __name__ == '__main__':
             parser.error('compare requires two manifests')
         compare(json.loads(Path(args.first).read_text()), json.loads(Path(args.second).read_text()))
 
-REQUIRED += ['authority_migrations/0041_vehicle_recall_enrichment_event.sql', 'app/vehicle_intelligence/recalls.py', 'tests/vehicle_intelligence/test_recalls.py']
-REQUIRED += ['authority_migrations/0042_encrypted_incident_documents.sql','database/incident_documents.py','tests/api/test_incident_documents.py','workers/document_ocr/main.py']
