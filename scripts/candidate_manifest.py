@@ -104,7 +104,7 @@ REQUIRED += [
     'tests/api/test_oci_runcommand_deploy.py',
     'workers/document_ocr/main.py','workers/document_ocr/Dockerfile','workers/document_ocr/requirements.txt',
     'app/capture_api.py','app/domain_events.py','app/main.py',
-    'app/web/index.html','app/web/assets/app.js','tests/test_ipad_shell_assets.py',
+    'app/web/index.html','app/web/assets/app.js','app/web/assets/app.css','tests/test_ipad_shell_assets.py',
     'requirements-api.txt',
     'scripts/oci_staging_runtime_deploy.sh','scripts/oci_staging_runcommand_deploy.py',
     'infra/oci/staging/cloud-init.yaml',
