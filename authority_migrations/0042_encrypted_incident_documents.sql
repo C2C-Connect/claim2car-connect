@@ -18,7 +18,8 @@ ALTER TABLE faos.events ADD CONSTRAINT events_kind_check CHECK(kind IN (
  'CONSENT_ARTIFACT_DELETION_ATTENTION_REQUIRED',
  'EVIDENCE_SPINE_SEALED','EVIDENCE_SPINE_REVIEW_RECORDED',
  'INCIDENT_DOCUMENT_CONSENT_RECORDED','INCIDENT_DOCUMENT_REGISTERED',
- 'INCIDENT_DOCUMENT_OCR_COMPLETED','INCIDENT_DOCUMENT_EXTRACTION_CORRECTED'
+ 'INCIDENT_DOCUMENT_OCR_COMPLETED','INCIDENT_DOCUMENT_EXTRACTION_CORRECTED',
+ 'INCIDENT_DOCUMENT_EXTRACTION_ACCESSED'
 ));
 
 CREATE TABLE faos.incident_documents (
@@ -94,6 +95,7 @@ CREATE POLICY incident_document_extractions_writer_tenant ON faos.incident_docum
 REVOKE ALL ON faos.incident_document_extractions FROM PUBLIC,faos_app,faos_writer;
 GRANT SELECT ON faos.incident_document_extractions TO faos_app;
 GRANT SELECT,INSERT,UPDATE,DELETE ON faos.incident_document_extractions TO faos_writer;
+GRANT SELECT,INSERT,UPDATE ON faos.incident_documents TO faos_writer;
 
 CREATE TABLE faos.incident_document_deletion_outbox (
  tenant_id uuid NOT NULL,
@@ -128,6 +130,7 @@ ALTER TABLE faos.incident_document_deletion_outbox FORCE ROW LEVEL SECURITY;
 CREATE POLICY incident_document_deletion_writer_tenant ON faos.incident_document_deletion_outbox
  TO faos_writer USING(tenant_id=faos.tenant_id()) WITH CHECK(tenant_id=faos.tenant_id());
 REVOKE ALL ON faos.incident_document_deletion_outbox FROM PUBLIC,faos_app,faos_writer;
+GRANT SELECT,INSERT,UPDATE ON faos.incident_document_deletion_outbox TO faos_writer;
 
 CREATE FUNCTION faos.register_incident_document(
  p_tenant uuid,p_session text,p_claim uuid,p_document uuid,p_request uuid,
@@ -136,7 +139,7 @@ CREATE FUNCTION faos.register_incident_document(
  p_wrap_nonce bytea,p_key_id text,p_actor text
 ) RETURNS text LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,faos,pg_temp AS $$
-DECLARE owner_id text; capture_consent jsonb; document_consent jsonb; existing faos.incident_documents%ROWTYPE;
+DECLARE owner_id text; creator_id text; capture_consent jsonb; document_consent jsonb; existing faos.incident_documents%ROWTYPE;
 BEGIN
  IF faos.tenant_id() IS NULL OR p_tenant IS DISTINCT FROM faos.tenant_id() THEN RAISE EXCEPTION 'TENANT_CONTEXT_MISMATCH'; END IF;
  IF NOT pg_has_role(session_user,'faos_app','MEMBER') THEN RAISE EXCEPTION 'INCIDENT_DOCUMENT_APP_REQUIRED'; END IF;
@@ -149,10 +152,10 @@ BEGIN
  OR p_actor IS NULL OR length(trim(p_actor)) NOT BETWEEN 1 AND 128 THEN
   RAISE EXCEPTION 'INVALID_INCIDENT_DOCUMENT_METADATA';
  END IF;
- SELECT owner_actor_id INTO owner_id FROM faos.claim_cases
+ SELECT owner_actor_id,created_by INTO owner_id,creator_id FROM faos.claim_cases
   WHERE tenant_id=p_tenant AND claim_id=p_claim AND capture_session_id=p_session FOR UPDATE;
- IF owner_id IS NULL OR owner_id IS DISTINCT FROM p_actor THEN
-  RAISE EXCEPTION 'INCIDENT_DOCUMENT_OWNER_REQUIRED';
+ IF owner_id IS NULL OR p_actor NOT IN (owner_id,creator_id) THEN
+  RAISE EXCEPTION 'INCIDENT_DOCUMENT_UPLOAD_AUTHORITY_DENIED';
  END IF;
  SELECT payload_json::jsonb INTO capture_consent FROM faos.events
   WHERE tenant_id=p_tenant AND session_id=p_session AND kind='CONSENT_RECORDED'
@@ -210,11 +213,8 @@ BEGIN
    AND e.sequence=(SELECT max(sequence) FROM faos.events WHERE tenant_id=p_tenant AND session_id=p_session AND kind='INCIDENT_DOCUMENT_CONSENT_RECORDED')) THEN
   RAISE EXCEPTION 'ACTIVE_INCIDENT_DOCUMENT_CONSENT_REQUIRED';
  END IF;
- IF p_status='HUMAN_CORRECTED' AND p_actor NOT IN (owner_id) THEN
-  IF NOT EXISTS(SELECT 1 FROM faos.users u JOIN faos.memberships m ON m.tenant_id=u.tenant_id AND m.user_id=u.user_id
-    WHERE u.tenant_id=p_tenant AND m.subject_id=p_actor AND m.role IN ('supervisor','reviewer')) THEN
-   RAISE EXCEPTION 'INCIDENT_DOCUMENT_CORRECTION_AUTHORITY_REQUIRED';
-  END IF;
+ IF p_status='HUMAN_CORRECTED' AND p_actor IS DISTINCT FROM owner_id THEN
+  RAISE EXCEPTION 'INCIDENT_DOCUMENT_OWNER_CORRECTION_REQUIRED';
  END IF;
  UPDATE faos.incident_document_extractions SET is_current=false
   WHERE tenant_id=p_tenant AND session_id=p_session AND document_id=p_document AND is_current;
