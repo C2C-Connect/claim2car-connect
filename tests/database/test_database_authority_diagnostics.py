@@ -36,6 +36,7 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
             '0039_public_vpic_and_vin_retention.sql',
             '0040_single_artifact_evidence_spine.sql',
             '0041_vehicle_recall_enrichment_event.sql',
+            '0042_encrypted_incident_documents.sql',
         ]))
 
     def test_requires_event_contract_parity_migration(self):
