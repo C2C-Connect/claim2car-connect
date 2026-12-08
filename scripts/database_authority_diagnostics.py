@@ -53,7 +53,7 @@ def validate_authority_migration_inventory(inventory):
     expect('0039_public_vpic_and_vin_retention.sql' in names,'PUBLIC_VPIC_AND_VIN_RETENTION_MIGRATION_REQUIRED')
     expect('0040_single_artifact_evidence_spine.sql' in names,'SINGLE_ARTIFACT_EVIDENCE_SPINE_MIGRATION_REQUIRED')
     expect('0041_vehicle_recall_enrichment_event.sql' in names,'VEHICLE_RECALL_ENRICHMENT_MIGRATION_REQUIRED')
-    expect(names.index('0038_derived_report_event_kind_compatibility.sql') < names.index('0039_public_vpic_and_vin_retention.sql') < names.index('0040_single_artifact_evidence_spine.sql') < names.index('0041_vehicle_recall_enrichment_event.sql'),'EVIDENCE_SPINE_MIGRATION_ORDER_INVALID')
+    expect(names.index('0038_derived_report_event_kind_compatibility.sql') < names.index('0039_public_vpic_and_vin_retention.sql') < names.index('0040_single_artifact_evidence_spine.sql') < names.index('0041_vehicle_recall_enrichment_event.sql') < names.index('0042_encrypted_incident_documents.sql'),'EVIDENCE_SPINE_MIGRATION_ORDER_INVALID')
     expect('0033_damage_assessment_report_and_deletion.sql' in names,'DAMAGE_ASSESSMENT_REPORT_MIGRATION_REQUIRED')
     expect('0034_gavel_12_v1_default.sql' in names,'GAVEL_12_V1_DEFAULT_MIGRATION_REQUIRED')
     expect('0035_consent_withdrawal_queue_ack.sql' in names,'CONSENT_WITHDRAWAL_QUEUE_ACK_MIGRATION_REQUIRED')
@@ -97,6 +97,27 @@ def verify(report,admin,connections,fixture_connections,tenants,session):
     report['checks'].append(matrix)
     actual = admin.execute("SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_attribute a ON a.attrelid=c.oid WHERE n.nspname='faos' AND c.relkind IN ('r','p') AND a.attname='tenant_id' AND NOT a.attisdropped AND c.relname<>'tenant_login_bindings' AND c.relname NOT IN ('collision_lifecycle_records','vehicles','collision_vehicle_links','collision_participants','collision_claim_links','collision_events','collision_outbox','vehicle_identity_sources','vehicle_decode_snapshots','square_sandbox_payment_order_map','incident_documents','incident_document_extractions','incident_document_deletion_outbox')").fetchall()
     expect({row[0] for row in actual}==set(TABLES),'TENANT_TABLE_SCOPE_CHANGED')
+    document_tables = admin.execute(
+        "SELECT c.relname,c.relrowsecurity,c.relforcerowsecurity "
+        "FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace "
+        "WHERE n.nspname='faos' AND c.relname IN "
+        "('incident_documents','incident_document_extractions','incident_document_deletion_outbox') "
+        "ORDER BY c.relname"
+    ).fetchall()
+    expect(document_tables == [
+        ('incident_document_deletion_outbox',True,True),
+        ('incident_document_extractions',True,True),
+        ('incident_documents',True,True),
+    ], 'INCIDENT_DOCUMENT_TENANT_RLS_NOT_FORCED')
+    document_permissions = admin.execute(
+        "SELECT has_table_privilege('faos_app','faos.incident_documents','SELECT'),"
+        "has_table_privilege('faos_app','faos.incident_documents','INSERT'),"
+        "has_table_privilege('faos_app','faos.incident_document_extractions','SELECT'),"
+        "has_table_privilege('faos_app','faos.incident_document_extractions','UPDATE'),"
+        "has_table_privilege('faos_deletion_worker','faos.incident_document_deletion_outbox','SELECT')"
+    ).fetchone()
+    expect(document_permissions == (True,False,True,False,False),
+           'INCIDENT_DOCUMENT_DIRECT_TABLE_PRIVILEGES_INVALID')
     ids = {key:str(uuid.uuid4()) for key in ('user','membership','group','location','brand','extra_brand','request','claim','shop_partner','shop_acceptance','shop_intent')}
     seal = 'matrix-seal-'+uuid.uuid4().hex
     digest = '0'*64
