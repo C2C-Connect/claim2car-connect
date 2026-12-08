@@ -12,7 +12,8 @@ from unittest.mock import patch
 from PIL import Image
 
 from app.artifact_storage import OriginalByteStore
-from database.capture_evidence import CaptureEvidenceService
+from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL
+from database.capture_evidence import CaptureEvidenceService, load_disclosure_contract
 from database.capture_sessions import CaptureSessionNotFound
 from database.incident_documents import (
     DocumentOcrUnavailable,
@@ -150,11 +151,16 @@ class IncidentDocumentDatabaseIntegration(unittest.TestCase):
             self.assertNotIn("SYNTHETIC-123", journal_text)
             self.assertIn("confirmed_fields_hmac", journal_text)
 
-            withdrawn = service.record_consent(
+            # Withdrawing the parent capture consent purges all document
+            # sidecars and invalidates older document-specific grants.
+            capture_disclosure, capture_disclosure_sha = load_disclosure_contract()
+            capture.record_consent(
                 self.db.owner_auth(), session_id, request_id=uuid.uuid4(),
-                document_type="drivers_license", accepted=False,
+                accepted=False, scope="capture_review",
+                capture_protocol_version=DEFAULT_CAPTURE_PROTOCOL,
+                disclosure_version=capture_disclosure["disclosure_version"],
+                disclosure_sha256=capture_disclosure_sha,
             )
-            self.assertFalse(withdrawn["accepted"])
             remaining = self.db.f.seed.execute(
                 "SELECT count(*) FROM faos.claim_case_documents WHERE tenant_id=%s AND session_id=%s",
                 (self.db.f.tenants[0], session_id),
@@ -162,6 +168,47 @@ class IncidentDocumentDatabaseIntegration(unittest.TestCase):
             self.assertEqual(remaining, 0)
             with self.assertRaises(CaptureSessionNotFound):
                 service.get_document(self.db.owner_auth(), session_id, document_id)
+
+            record_bound_owner_consent(
+                capture, self.db.owner_auth(), session_id, uuid.uuid4()
+            )
+            with patch.object(ocr, "process", return_value=ocr_result):
+                with self.assertRaisesRegex(Exception,"ACTIVE_DOCUMENT_PROCESSING_CONSENT_REQUIRED"):
+                    service.capture_document(
+                        self.db.auth(), session_id, request_id=uuid.uuid4(),
+                        document_type="drivers_license", side="front",
+                        raw=raw, mime_type="image/png",
+                    )
+
+            # A new parent-consent epoch requires a fresh, separately bound
+            # document disclosure and grant before the next upload.
+            disclosure, disclosure_sha256 = load_incident_document_disclosure()
+            service.record_consent(
+                self.db.owner_auth(), session_id, request_id=uuid.uuid4(),
+                document_type="drivers_license", accepted=True,
+                disclosure_version=disclosure["disclosure_version"],
+                disclosure_sha256=disclosure_sha256,
+            )
+            with patch.object(ocr, "process", return_value=ocr_result):
+                next_document = service.capture_document(
+                    self.db.auth(), session_id, request_id=uuid.uuid4(),
+                    document_type="drivers_license", side="front",
+                    raw=raw, mime_type="image/png",
+                )
+            final_withdrawal = service.record_consent(
+                self.db.owner_auth(), session_id, request_id=uuid.uuid4(),
+                document_type="drivers_license", accepted=False,
+            )
+            self.assertFalse(final_withdrawal["accepted"])
+            remaining = self.db.f.seed.execute(
+                "SELECT count(*) FROM faos.claim_case_documents WHERE tenant_id=%s AND session_id=%s",
+                (self.db.f.tenants[0], session_id),
+            ).fetchone()[0]
+            self.assertEqual(remaining, 0)
+            with self.assertRaises(CaptureSessionNotFound):
+                service.get_document(
+                    self.db.owner_auth(), session_id, next_document["document_id"]
+                )
 
 
 if __name__ == "__main__":
