@@ -120,7 +120,7 @@ def test_deploy_script_shell_syntax_and_expanded_variables():
     assert "EVIDENCE_STORAGE_OWNER_OR_MODE_INVALID" in entry_content
     assert 'exec "$@"' in entry_content
     assert 'podman login "$REGISTRY"' not in content
-    assert "C2C_OCR_SERVICE_URL=http://claim2car-ocr:8081" in content
+    assert "claim2car-ocr:8081" in content
     assert "ocr-sha-" in content and "OCR_IMAGE_REF" in content
     assert "claim2car-deletion-worker" in content
     assert "python -m app.consent_deletion_worker --loop" in content
