@@ -107,7 +107,19 @@ ocr_arch="$(podman image inspect "$OCR_IMAGE_TAG" --format '{{.Os}}/{{.Architect
 ocr_digest="$(podman image inspect "$OCR_IMAGE_TAG" --format '{{.Digest}}')"
 [[ "$ocr_digest" =~ ^sha256:[a-f0-9]{64}$ ]] || fail "OCR image did not resolve to an immutable manifest digest."
 OCR_IMAGE_REF="${OCR_IMAGE_TAG}@${ocr_digest}"
-podman network exists "$NETWORK" || podman network create "$NETWORK"
+podman network exists "$NETWORK" || podman network create "$NETWORK" >/dev/null
+if podman network exists "$DATA_NETWORK"; then
+ data_network_internal="$(podman network inspect "$DATA_NETWORK" --format '{{.Internal}}')"
+ [[ "$data_network_internal" == "true" ]] || fail "Existing database network is not isolated/internal."
+else
+ podman network create --internal "$DATA_NETWORK" >/dev/null
+fi
+if podman network exists "$OCR_NETWORK"; then
+ ocr_network_internal="$(podman network inspect "$OCR_NETWORK" --format '{{.Internal}}')"
+ [[ "$ocr_network_internal" == "true" ]] || fail "Existing OCR network is not isolated/internal."
+else
+ podman network create --internal "$OCR_NETWORK" >/dev/null
+fi
 if ! podman container exists "$DB_CONTAINER"; then
  podman run -d --name "$DB_CONTAINER" --restart=always --network "$DATA_NETWORK" --network-alias claim2car-db -e POSTGRES_PASSWORD="$PG_ADMIN_PASSWORD" -e POSTGRES_DB=postgres -e PGDATA=/var/lib/postgresql/data/pgdata -p 127.0.0.1:5432:5432 -v "$ROOT/postgres:/var/lib/postgresql/data:Z" -v "$CONFIG/postgres-init.sql:/docker-entrypoint-initdb.d/00-bootstrap.sql:ro,Z" "$DB_IMAGE"
 else
