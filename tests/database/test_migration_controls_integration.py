@@ -91,6 +91,7 @@ class MigrationControlsIntegration(unittest.TestCase):
             self.assertIn('INCIDENT_DOCUMENT_OCR_RETRY_FAILED', event_constraint)
             self.assertTrue(self.admin_db.execute("SELECT c.relrowsecurity AND c.relforcerowsecurity FROM pg_class c WHERE c.oid='faos.claim_case_documents'::regclass").fetchone()[0])
             self.assertEqual(self.admin_db.execute("SELECT count(*) FROM pg_trigger WHERE tgrelid='faos.events'::regclass AND tgname='claim_case_documents_withdrawal_purge' AND NOT tgisinternal").fetchone()[0],1)
+            self.assertTrue(self.admin_db.execute("SELECT has_schema_privilege('faos_writer','faos','USAGE')").fetchone()[0])
             self.assertFalse(self.admin_db.execute("SELECT has_table_privilege('faos_app','faos.claim_case_documents','DELETE')").fetchone()[0])
             self.assertTrue(self.admin_db.execute("SELECT has_column_privilege('faos_app','faos.claim_case_documents','extraction_ciphertext','UPDATE')").fetchone()[0])
             vpic_snapshot_function = self.admin_db.execute(
