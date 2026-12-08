@@ -260,6 +260,104 @@ class ConsentDeletionWorker:
                 summary["retry_scheduled"] += 1
             summary["attention_required"] += int(bool(attention_required))
 
+        # Incident-document originals use their own consent-scoped outbox.
+        # The same tenant-bound worker and persistent byte store process them;
+        # plaintext OCR derivatives and wrapped data keys are removed atomically
+        # with the durable deletion receipt.
+        with tenant_transaction(self.connection, self.tenant_id):
+            document_jobs = self.connection.execute(
+                """
+                SELECT session_id,document_id,requested_by,attempt_count,lease_token
+                  FROM faos.claim_pending_incident_document_deletions_for_worker(
+                       %s::uuid,%s::integer,%s::integer
+                  )
+                """,
+                (self.tenant_id, self.batch_size, self.lease_seconds),
+            ).fetchall() or []
+        summary["incident_documents_claimed"] = len(document_jobs)
+        summary["claimed"] += len(document_jobs)
+        summary["incident_documents_deleted"] = 0
+        summary["incident_documents_already_absent"] = 0
+        summary["incident_documents_retry_scheduled"] = 0
+        for session_id, document_id, _requested_by, attempt_count, lease_token in document_jobs:
+            session_id = str(session_id)
+            document_id = str(document_id)
+            try:
+                key = ArtifactKey(self.tenant_id, UUID(session_id), UUID(document_id))
+                removed = self.byte_store.delete(key)
+                outcome = "DELETED" if removed else "ALREADY_ABSENT"
+                error_code = None
+            except Exception as error:
+                outcome = "FAILED"
+                error_code = (
+                    "ARTIFACT_STORAGE_UNAVAILABLE"
+                    if isinstance(error, ArtifactStorageUnavailable)
+                    else "DELETION_ATTEMPT_FAILED"
+                )
+            try:
+                with tenant_transaction(self.connection, self.tenant_id):
+                    result = self.connection.execute(
+                        """
+                        SELECT status,next_attempt_at,attention_required
+                          FROM faos.complete_incident_document_deletion_attempt(
+                               %s::uuid,%s::text,%s::uuid,%s::uuid,%s::text,%s::text
+                          )
+                        """,
+                        (self.tenant_id, session_id, document_id, lease_token, outcome, error_code),
+                    ).fetchone()
+                    if result is None:
+                        raise RuntimeError("INCIDENT_DOCUMENT_DELETION_COMPLETION_MISSING")
+                    status, next_attempt_at, attention_required = result
+                    self._append_event(
+                        session_id,
+                        f"incident-document-deletion-attempt:{document_id}:{attempt_count}",
+                        "CONSENT_ARTIFACT_DELETION_ATTEMPT_RECORDED",
+                        "consent withdrawal incident document deletion attempt recorded",
+                        {"artifact_id": document_id, "attempt_count": int(attempt_count),
+                         "error_code": error_code, "execution_mode": "BACKGROUND_WORKER",
+                         "outcome": outcome, "artifact_class": "INCIDENT_DOCUMENT"},
+                    )
+                    if status in ("DELETED", "ALREADY_ABSENT"):
+                        self._append_event(
+                            session_id,
+                            f"incident-document-deletion-completed:{document_id}",
+                            "CONSENT_ARTIFACT_DELETION_COMPLETED",
+                            "consent withdrawal incident document deletion completed",
+                            {"artifact_id": document_id, "attempt_count": int(attempt_count),
+                             "status": status, "artifact_class": "INCIDENT_DOCUMENT"},
+                        )
+                    else:
+                        self._append_event(
+                            session_id,
+                            f"incident-document-deletion-retry:{document_id}:{attempt_count}",
+                            "CONSENT_ARTIFACT_DELETION_RETRY_SCHEDULED",
+                            "consent withdrawal incident document deletion retry scheduled",
+                            {"artifact_id": document_id, "attempt_count": int(attempt_count),
+                             "error_code": error_code, "next_attempt_at": _iso(next_attempt_at),
+                             "artifact_class": "INCIDENT_DOCUMENT"},
+                        )
+                    if attention_required:
+                        self._append_event(
+                            session_id,
+                            f"incident-document-deletion-attention:{document_id}",
+                            "CONSENT_ARTIFACT_DELETION_ATTENTION_REQUIRED",
+                            "consent withdrawal incident document deletion requires operator attention",
+                            {"artifact_id": document_id, "attempt_count": int(attempt_count),
+                             "error_code": error_code, "artifact_class": "INCIDENT_DOCUMENT"},
+                        )
+            except Exception as error:
+                if "DELETION_LEASE_LOST" in str(error):
+                    summary["lease_lost"] += 1
+                    continue
+                raise
+            if status in ("DELETED", "ALREADY_ABSENT"):
+                summary["incident_documents_deleted"] += 1
+                if status == "ALREADY_ABSENT":
+                    summary["incident_documents_already_absent"] += 1
+            else:
+                summary["incident_documents_retry_scheduled"] += 1
+            summary["attention_required"] += int(bool(attention_required))
+
         _json_log(logging.INFO, "deletion_worker_cycle_completed", **summary)
         if summary["attention_required"]:
             _json_log(
