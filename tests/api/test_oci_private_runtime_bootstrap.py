@@ -335,15 +335,18 @@ def test_runtime_deploy_verifies_exact_revision_for_rollback_and_only_records_re
     assert "wait_for_app()" in content
     assert 'data.get("revision")==sys.argv[1]' in content
     assert "grep -Fq \"$expected_revision\"" not in content
+    assert 'wait_for_ocr(){' in content
+    assert 'if ! run_ocr "$OCR_IMAGE_REF" || ! wait_for_ocr; then' in content
     assert 'wait_for_app "$revision"' in content
     assert 'if ! run_app "$IMAGE_REF" || ! wait_for_app "$revision"; then' in content
+    assert content.index('if ! run_ocr "$OCR_IMAGE_REF"') < content.index('if ! run_app "$IMAGE_REF"')
     assert 'if run_app "$previous" && wait_for_app "$previous_revision"; then' in content
     assert 'previous_revision="$(image_revision "$previous")"' in content
     assert 'wait_for_app "$previous_revision"' in content
     assert "rollback image readiness and exact revision verified" in content
     assert "rollback image also failed readiness/revision verification" in content
     assert "Database migrations are not automatically reversed" in content
-    record_image_line=content.index("printf",content.index("systemctl enable --now podman-restart.service"))
+    record_image_line=content.index('printf \'%s\\n\' "$IMAGE_REF"')
     assert content.index('wait_for_app "$revision"') < record_image_line
 
 
