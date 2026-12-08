@@ -63,6 +63,22 @@ class IpadShellAssetTests(unittest.TestCase):
         self.assertIn("Retry OCR from encrypted original", source)
         self.assertIn("clearIncidentDocuments", source)
 
+    def test_offline_service_worker_caches_shell_only_and_status_module_is_loaded(self):
+        html = (WEB / "index.html").read_text(encoding="utf-8")
+        worker = (WEB / "sw.js").read_text(encoding="utf-8")
+        status = (WEB / "assets" / "field_ops_status.mjs").read_text(encoding="utf-8")
+        main = (ROOT / "app" / "main.py").read_text(encoding="utf-8")
+        self.assertIn('navigator.serviceWorker.register("/sw.js"', html)
+        self.assertIn('src="/assets/field_ops_status.mjs"', html)
+        self.assertIn('"/assets/field_ops_status.mjs"', worker)
+        self.assertIn('url.pathname.startsWith("/api")', worker)
+        self.assertIn('url.pathname.startsWith("/health")', worker)
+        self.assertIn("return;", worker)
+        self.assertIn("@api.get('/sw.js'", main)
+        self.assertIn("Service-Worker-Allowed", main)
+        self.assertIn("renderQueueFromDom", status)
+        self.assertIn("renderShell", status)
+
     def test_touch_and_safe_area_rules_are_present(self):
         css = (WEB / "assets" / "app.css").read_text(encoding="utf-8")
         self.assertIn("env(safe-area-inset-top, 0px)", css)
