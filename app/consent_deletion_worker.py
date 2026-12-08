@@ -407,7 +407,16 @@ def main(argv=None) -> int:
     if args.once and args.loop:
         parser.error("--once and --loop are mutually exclusive")
 
-    dsn = _required_env("C2C_DELETION_WORKER_DATABASE_URL")
+    dsn_file = os.environ.get("C2C_DELETION_WORKER_DATABASE_URL_FILE", "").strip()
+    if dsn_file:
+        secret_path = Path(dsn_file)
+        if secret_path.is_symlink() or not secret_path.is_file():
+            raise RuntimeError("DELETION_WORKER_DATABASE_SECRET_UNAVAILABLE")
+        dsn = secret_path.read_text(encoding="utf-8").strip()
+        if not dsn.startswith("postgresql://") or len(dsn) > 2048:
+            raise RuntimeError("DELETION_WORKER_DATABASE_SECRET_INVALID")
+    else:
+        dsn = _required_env("C2C_DELETION_WORKER_DATABASE_URL")
     tenant_id = UUID(_required_env("C2C_DELETION_WORKER_TENANT_ID"))
     storage_root = Path(_required_env("C2C_ARTIFACT_STORAGE_ROOT"))
     if storage_root.is_symlink() or not storage_root.is_absolute() or not storage_root.is_dir():
