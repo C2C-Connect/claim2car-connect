@@ -221,7 +221,7 @@ printf '%s\n' "$IMAGE_REF" > "$CONFIG/last-image-ref"; chmod 0600 "$CONFIG/last-
 printf '%s\n' "$OCR_IMAGE_REF" > "$CONFIG/last-ocr-image-ref"; chmod 0600 "$CONFIG/last-ocr-image-ref"
 printf '%s\n' "$IMAGE_REF" > "$CONFIG/last-worker-image-ref"; chmod 0600 "$CONFIG/last-worker-image-ref"
 unset C2C_DOCUMENT_KEK_KEYRING_FILE C2C_OCR_SERVICE_TOKEN_FILE C2C_OCR_SERVICE_URL C2C_DOCUMENT_KEK_ID
-echo "PASS: app and private OCR worker deployed; app readiness/revision and OCR health checked. OCR is isolated to the private Podman network."
+echo "PASS: API, private PaddleOCR, and tenant-bound deletion worker deployed; API revision/readiness, OCR health, and worker process verified."
  "$CONFIG/secrets/ocr-token" || fail "OCR service token format is invalid."
 chown root:10001 "$CONFIG/secrets/ocr-token"
 chmod 0440 "$CONFIG/secrets/ocr-token"
