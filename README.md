@@ -1,67 +1,100 @@
 # Claim2Car Connect
 
-**Working product mandate:** build a functioning, recoverable, demonstrable product. No vaporware, house-of-cards integrations, placeholders presented as features, or status-only deliverables.
+**Working product mandate:** deliver a functioning, recoverable, demonstrable product. No vaporware, placeholders presented as features, or status-only milestones.
 
 ## Current execution authority — 7 December 2026
 
-- **Canonical repository:** `C2C-Connect/claim2car-connect` — `main` is the only active product line.
-- **Current `main` HEAD:** `85a3d5928c17ac4e0f059f753ba3c35d154cc9db` (PR #220 merge — public NHTSA VIN-first intake and canonical VIN retention).
-- **Active engineering milestone:** **First Proven Evidence Spine** (one connected transaction).
-- **Overall Gavel M1 disposition:** **NOT ACCEPTED**.
-- **Execution charter:** [Tangible Execution Charter & Thread Handoff](docs/TANGIBLE_EXECUTION_CHARTER_2026-12-02.md)
-- **Current verified status:** [Execution Status](docs/EXECUTION_STATUS.md)
-- **Founder decisions (binding):** [Founder Decision Register](docs/FOUNDER_DECISIONS_2026-12-01.md)
+- **Canonical repository:** `C2C-Connect/claim2car-connect`; `main` is the product line.
+- **Latest product implementation merge:** PR #224 — `b1ce23dc8fc8156ce3a219012c870eb6fa1fc5f1`.
+- **M1 disposition:** **NOT ACCEPTED**.
+- **Immediate delivery objective:** publish and deploy the exact integrated ARM64 application image to protected persistent OCI staging, then demonstrate the same incident through the complete `claims2car-12-v1` journey and qualify it on the target iPad.
+- **Execution status:** [Execution Status](docs/EXECUTION_STATUS.md).
+- **iPad gates:** [iPad Field Readiness](docs/IPAD_FIELD_READINESS.md).
+- **Execution charter:** [Tangible Execution Charter & Thread Handoff](docs/TANGIBLE_EXECUTION_CHARTER_2026-12-02.md).
+- **Founder decisions:** [Founder Decision Register](docs/FOUNDER_DECISIONS_2026-12-01.md).
 
-### First Proven Evidence Spine (sole immediate product-delivery milestone)
+## Mainline implementation milestones
 
-One connected end-to-end journey on the same persistent incident identifier:
+| PR | Merge commit | Delivered |
+|---|---|---|
+| #220 | `85a3d5928c17ac4e0f059f753ba3c35d154cc9db` | Public NHTSA vPIC VIN decode, VIN validation, and canonical VIN retention |
+| #222 | `32234dc36f2959f39ab71914105e503a406c7fd5` | Full `claims2car-12-v1` session manifest/sealing path, separately labeled single-artifact seal, explicit consent enforcement, reviewer retrieval/decision path, migration 0040, staging acceptance harness |
+| #224 | `b1ce23dc8fc8156ce3a219012c870eb6fa1fc5f1` | iPad/Safari shell metadata, Web App Manifest endpoint and icon, safe-area/touch-first styling, integrated-runtime route tests |
 
-1. Authorized operator authenticates and creates a real session.
-2. Bound consent is recorded (server-authoritative: who, what, when, disclosure + protocol + scope).
-3. One required original-byte evidence slot is captured offline (claims2car-12-v1).
-4. Evidence + metadata synchronize when connectivity returns.
-5. Server independently verifies the bytes, recomputes the hash, and seals the record.
-6. Application (and server) can be restarted.
-7. Authorized reviewer retrieves the original bytes, independently verifies the hash match, and records an attributable decision.
+PR #223 was closed as superseded by #224 because its branch was based on the pre-#222 application tree.
 
-**Evidence of Completion rule:** No artifact, no milestone completion. Independent hash comparison required: SHA256(original bytes) must equal SHA256(retrieved bytes). Client-supplied hashes do not count as proof.
+## Product definition and evidence invariants
 
-**Status language (strict):** Implemented → Verified → Deployed → Field-qualified → Accepted. These are never interchangeable.
+The product journey remains:
 
-### Product and evidence invariants
+**Acquisition → Measurement → Inference → Decision**
 
-- Gavel new-case capture protocol: frozen **claims2car-12-v1**. 16-v1/16-v2 remain historical/readback compatibility only.
-- Preserve original evidence bytes. Server-side digests prove byte consistency, not scene authenticity.
-- PostgreSQL 16 + PostGIS is the authoritative persistence target.
-- Consent must be server-enforced and bound to exact disclosure, protocol, purpose, and document scope.
-- Human review remains authoritative for consequential decisions.
-- No live dispatch or payment activation without separate authorization and completed gates.
-- No owner/participant cash incentives (permanently prohibited).
+For the current M1 boundary:
 
-### Commercial model (Founder Decision Register)
+1. An authorized operator authenticates and creates a persistent incident.
+2. Explicit consent is bound to the immutable disclosure, protocol, scope, actor, and server timestamp.
+3. The canonical `claims2car-12-v1` capture protocol guides all twelve required evidence slots.
+4. At least one required original-byte slot can be acquired offline and queued locally.
+5. Evidence synchronizes unchanged; the server independently computes hashes and seals the full manifest.
+6. The application and server can restart without losing the incident or evidence.
+7. An authorized reviewer retrieves originals, independently verifies byte hashes, and records an attributable decision.
+8. The evidence-linked report and required downstream dealer/commercial events are verified in the same persistent journey.
 
-| Party | Rule |
-|-------|------|
-| Dealer | $375 per accepted and delivered lead |
-| Repair shop | $275 per accepted and delivered lead |
-| Tow operation | $100 total ($50 driver + $50 company) on completed delivery |
+The single-artifact evidence spine is a separately labeled partial seal. It is not a substitute for the complete 12-v1 manifest.
 
-### Device policy
+Non-negotiable invariants:
 
-Company-issued 11-inch iPad Pro with LiDAR. BYOD prohibited. Device qualification is required before field use.
+- Preserve original bytes; never silently recompress, overwrite, or substitute evidence.
+- Bind material actions to tenant, actor, session, protocol, disclosure, and consent.
+- The server is authoritative for identity, authorization, state, sealing, and integrity.
+- A digest proves byte consistency against that digest, not scene authenticity, ownership, fault, or causation.
+- Human review remains authoritative; AI/physics output is advisory or separately gated.
+- PostgreSQL 16 + PostGIS is the persistence authority.
+- The frozen M1 protocol is `claims2car-12-v1`. 16-v1/16-v2 are not the active new-case protocol.
+- VIN validation and public NHTSA vPIC vehicle-specification lookup remain separate from broad document OCR.
+- No live dispatch, payment, payout, or automated fault determination is activated by these merges.
 
-### What counts as progress
+## What the latest verification proves
 
-A plan, specification, mockup, placeholder, synthetic demonstration, green CI badge, branch, PR, commit, or documentation update is not by itself a delivered product capability. Every completion claim must identify the exact repository, branch, commit, changed behavior, exact-head tests and artifacts, failures/limitations, deployment revision/environment, and field/acceptance status separately.
+PR #224 candidate `2172e88ac5694c057665314b4af8a1fdc4addc80` passed all 13 exact-head GitHub Actions workflow types:
 
-**Tests verify product behavior; they are not the product.**
+- Full suite: **1,170 passed, 7 deselected, 250 subtests passed**; 61 warnings.
+- Database authority cutover: **434/434 tests passed**, zero errors/failures/skips; all 14 technical database criteria passed in an isolated synthetic PostgreSQL 16.4 + PostGIS 3.4.3 environment.
+- Integrated runtime container smoke: passed, including the ARM64 build.
+- Browser IndexedDB, guided capture, VIN, FastAPI, restricted-container, and controlled synthetic demonstration lanes: passed.
 
-### Authoritative references
+These are software and synthetic-environment verification results. They do **not** establish persistent OCI deployment, physical iPad qualification, real-participant readiness, or Gavel M1 acceptance. Database technical-gate acceptance is not overall product acceptance.
 
-- [Founder Decision Register](docs/FOUNDER_DECISIONS_2026-12-01.md) — binding product, commercial, device, and protocol decisions
-- [Tangible Execution Charter](docs/TANGIBLE_EXECUTION_CHARTER_2026-12-02.md)
+The PWA `manifest.webmanifest` is the browser-installation manifest; it is distinct from the forensic 12-v1 evidence manifest.
+
+## Remaining execution gates
+
+1. **Persistent OCI staging:** run the protected manual workflow “Publish integrated Claim2Car image to OCIR” from `main` with `confirm_publish=yes`; retain the immutable image reference (commit tag plus digest).
+2. **OCI deployment:** run “Deploy integrated Claim2Car image to private OCI staging” from `main` with `confirm_deploy=yes` and the exact immutable image reference; complete the protected environment approval. Required OCI/OCIR secrets and variables must be present.
+3. **Staging proof:** run the 12-v1 staging acceptance runner against that deployed revision. Retain a real staging session ID, 12-slot manifest digest, server-side hashes, retrieved-original hash matches after application/server restart, reviewer decision event, and deletion/reconciliation evidence.
+4. **Physical iPad qualification:** verify Safari install, camera behavior, offline capture, reconnect, restart/recovery, and the full reviewer journey on the target device. Record device/iPadOS/Safari versions and retained proof.
+5. **Formal M1 acceptance:** close the outstanding legal, consent, reporting, dealer acceptance, and commercial obligation gates with their required artifacts.
+
+The integrated publish/deploy workflows are intentionally manual and protected. No OCI image has been published and no staging deployment is recorded as completed.
+
+## Product-policy boundaries
+
+- Broad `doc_ocr` and insurance-card, registration, and driver's-license extraction remain deferred.
+- The legal basis and operational restrictions for evidence collection without full owner authorization must be resolved before real-participant use.
+- No live financial transactions or dispatch activation.
+- The iPad readiness record is explicit: the shell is implemented, but actual iPadOS home-screen icon rendering, device operation, and field qualification remain unverified.
+
+## Device and commercial decisions
+
+Company-issued 11-inch iPad Pro with LiDAR; BYOD prohibited; device qualification required before field use. Commercial terms remain governed by the Founder Decision Register and are not activated by this software merge.
+
+## Authoritative references
+
 - [Execution Status](docs/EXECUTION_STATUS.md)
+- [iPad Field Readiness](docs/IPAD_FIELD_READINESS.md)
+- [Founder Decision Register](docs/FOUNDER_DECISIONS_2026-12-01.md)
+- [Tangible Execution Charter](docs/TANGIBLE_EXECUTION_CHARTER_2026-12-02.md)
 - [Acceptance Matrix](docs/acceptance/ACCEPTANCE_MATRIX.md)
 - [Project Governance](docs/GOVERNANCE.md)
 
-Older dated checkpoints, prior “next task” statements, and historical audits are retained for traceability. They are historical snapshots only and are not active instructions where they conflict with the current authority above.
+Older dated checkpoints and historical audits are retained for traceability only; they do not override the current execution authority above.
