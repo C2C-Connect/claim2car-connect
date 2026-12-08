@@ -12,6 +12,8 @@ from datetime import datetime, timezone
 import hashlib
 import json
 import os
+import io
+import warnings
 import re
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
@@ -19,6 +21,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import UUID, uuid5, uuid4
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from PIL import Image
 
 from database.capture_sessions import (
     CaptureAuthorizationError, CaptureSessionConflict, CaptureSessionNotFound,
@@ -240,6 +243,32 @@ def suggest_labeled_fields(document_type: str, text_blocks: list[dict]) -> list[
                 })
     return suggestions
 
+def validate_document_image(raw: bytes, mime_type: str) -> None:
+    """Validate container format and dimensions without modifying original bytes."""
+    expected = {
+        "image/jpeg": "JPEG",
+        "image/png": "PNG",
+        "image/webp": "WEBP",
+    }.get(mime_type)
+    if expected is None:
+        raise ValueError("DOCUMENT_MEDIA_SIGNATURE_MISMATCH")
+    signature = MIME_SIGNATURES[mime_type]
+    if not signature(raw):
+        raise ValueError("DOCUMENT_MEDIA_SIGNATURE_MISMATCH")
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            with Image.open(io.BytesIO(raw)) as image:
+                width, height = image.size
+                if image.format != expected or width < 1 or height < 1 or width * height > 25_000_000:
+                    raise ValueError("DOCUMENT_IMAGE_DIMENSIONS_INVALID")
+                image.verify()
+    except ValueError:
+        raise
+    except Exception:
+        raise ValueError("DOCUMENT_IMAGE_INVALID") from None
+
+
 class IncidentDocumentService:
     def __init__(self, sessions: CaptureSessionStore, *, encryption_key: str,
                  encryption_key_id: str, ocr_client: PrivateOcrClient):
@@ -421,9 +450,7 @@ class IncidentDocumentService:
             raise ValueError("INVALID_DOCUMENT_CLASSIFICATION")
         if type(raw) is not bytes or not raw or len(raw) > MAX_DOCUMENT_BYTES:
             raise ValueError("DOCUMENT_SIZE_INVALID")
-        signature = MIME_SIGNATURES.get(mime_type)
-        if signature is None or not signature(raw):
-            raise ValueError("DOCUMENT_MEDIA_SIGNATURE_MISMATCH")
+        validate_document_image(raw, mime_type)
         source_sha = hashlib.sha256(raw).hexdigest()
         document_id = str(uuid5(UUID(session_id), "incident-document:" + request_id))
 
