@@ -67,6 +67,7 @@ ready=0; for i in $(seq 1 90); do if podman exec "$DB_CONTAINER" pg_isready -U p
 [[ "$ready" == 1 ]] || fail "PostgreSQL not ready."
 podman run --rm --network "$NETWORK" -e MIGRATION_DATABASE_URL="$MIGRATION_DATABASE_URL" "$IMAGE_REF" python -m database.migrate
 podman exec -i "$DB_CONTAINER" psql -U postgres -d claim2car -v ON_ERROR_STOP=1 < "$CONFIG/seed-tenant.sql"
+systemctl enable --now podman-restart.service >/dev/null 2>&1 || fail "Podman restart service unavailable; reboot persistence cannot be guaranteed."
 previous_ocr=""; [[ -f "$CONFIG/last-ocr-image-ref" ]] && previous_ocr="$(cat "$CONFIG/last-ocr-image-ref")"
 run_ocr(){ podman stop "$OCR_CONTAINER" >/dev/null 2>&1 || true; podman rm "$OCR_CONTAINER" >/dev/null 2>&1 || true; podman run -d --name "$OCR_CONTAINER" --restart=always --network "$OCR_NETWORK" --network-alias claim2car-ocr --user 10001:10001 --read-only --cap-drop=ALL --security-opt=no-new-privileges --memory=4g --cpus=2 --pids-limit=256 --tmpfs /tmp:rw,nosuid,nodev,noexec,size=512m,uid=10001,gid=10001 -e C2C_OCR_SERVICE_TOKEN="$C2C_OCR_SERVICE_TOKEN" "$1" >/dev/null; }
 wait_for_ocr(){ for i in $(seq 1 90); do if podman exec "$OCR_CONTAINER" python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/health/live',timeout=3).read()" >/dev/null 2>&1; then return 0; fi; sleep 2; done; return 1; }
@@ -119,7 +120,6 @@ if ! run_app "$IMAGE_REF" || ! wait_for_app "$revision"; then
  fi
  fail "New deployment failed; previous image was restored and verified. Database migrations are not automatically reversed."
 fi
-systemctl enable --now podman-restart.service >/dev/null 2>&1 || fail "Podman restart service unavailable; reboot persistence cannot be guaranteed."
 printf '%s\n' "$IMAGE_REF" > "$CONFIG/last-image-ref"; chmod 0600 "$CONFIG/last-image-ref"
 printf '%s\n' "$OCR_IMAGE_REF" > "$CONFIG/last-ocr-image-ref"; chmod 0600 "$CONFIG/last-ocr-image-ref"
 echo "PASS: image deployed, readiness and exact revision checked. Loopback HTTP only; TLS/private access remains separate."
