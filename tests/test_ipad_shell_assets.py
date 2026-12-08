@@ -1,0 +1,40 @@
+import json
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "app" / "web"
+
+
+class IpadShellAssetTests(unittest.TestCase):
+    def test_manifest_is_installable_and_uses_existing_icon_assets(self):
+        manifest = json.loads((WEB / "manifest.webmanifest").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["start_url"], "/")
+        self.assertEqual(manifest["scope"], "/")
+        self.assertEqual(manifest["display"], "standalone")
+        self.assertTrue(manifest["icons"])
+        for icon in manifest["icons"]:
+            self.assertTrue((WEB / icon["src"].lstrip("/")).is_file(), icon["src"])
+
+    def test_root_shell_links_manifest_and_declares_ios_metadata(self):
+        html = (WEB / "index.html").read_text(encoding="utf-8")
+        self.assertIn('name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"', html)
+        self.assertIn('name="apple-mobile-web-app-capable" content="yes"', html)
+        self.assertIn('rel="manifest" href="/manifest.webmanifest"', html)
+        self.assertIn('rel="icon" type="image/svg+xml" href="/assets/icon.svg"', html)
+
+    def test_dynamic_capture_slots_request_rear_camera(self):
+        source = (WEB / "assets" / "app.js").read_text(encoding="utf-8")
+        self.assertIn('input.accept = "image/*"', source)
+        self.assertIn('input.setAttribute("capture","environment")', source)
+
+    def test_touch_and_safe_area_rules_are_present(self):
+        css = (WEB / "assets" / "app.css").read_text(encoding="utf-8")
+        self.assertIn("env(safe-area-inset-top, 0px)", css)
+        self.assertIn("@media (pointer: coarse)", css)
+        self.assertIn('.slot input[type="file"] { min-height: 52px;', css)
+        self.assertIn("button, .intro-link, .owned-session button { min-height: 48px; }", css)
+
+
+if __name__ == "__main__":
+    unittest.main()
