@@ -913,6 +913,7 @@ class IncidentDocumentService:
             aad_new = self._aad(actor.tenant_id, session_id, document_id, doc_type, side, source_sha, self._key_id)
             source_nonce, source_ciphertext = self._encrypt(source, aad_new + b"|source")
             extraction["confirmed_fields"] = confirmed_fields
+            extraction.pop("prior_human_review", None)
             extraction["human_review"] = {
                 "reviewed_by": actor.actor_id,
                 "reviewed_at": datetime.now(timezone.utc).isoformat(),
