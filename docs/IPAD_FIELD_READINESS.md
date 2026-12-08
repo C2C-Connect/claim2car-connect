@@ -15,7 +15,7 @@ Overall M1 remains **NOT ACCEPTED**. This document does not authorize real-parti
 
 | Gate | Current status | Evidence / remaining work |
 |---|---|---|
-| G1 — Installability and shell | **PARTIAL — implemented, not device-qualified** | Web manifest, SVG app icon, Apple mobile metadata, viewport-fit, and safe-area layout are in the canonical shell. Verify Add to Home Screen and icon rendering on the actual iPad. |
+| G1 — Installability and shell | **PARTIAL — implemented, not device-qualified** | Web manifest is served by the integrated runtime at `/manifest.webmanifest`; SVG app icon is served from `/assets/icon.svg`. Apple mobile metadata, viewport-fit, and safe-area layout are in the canonical shell. Verify Add to Home Screen and icon rendering on the actual iPad. |
 | G2 — Touch and interaction | **IMPLEMENTED — not device-qualified** | Coarse-pointer controls target 48 pt, file controls 52 pt, and consent/quality checkboxes 24 pt. Verify touch behavior, outdoor contrast, orientation, and gloved use on device. |
 | G3 — Capture protocol | **SOFTWARE-VERIFIED — not field-qualified** | Canonical UI renders the server-provided frozen 12-v1 slots. Dynamic file inputs request the rear camera with `capture=environment`. IndexedDB encrypted queue and offline guided capture have CI coverage. Actual Safari camera, airplane-mode capture, and reconnect are not yet witnessed. |
 | G4 — Consent and authority | **IMPLEMENTED — staging/field proof outstanding** | Server consent records bind explicit acknowledgement to disclosure version and SHA-256, protocol, scope, actor, and server timestamp. Evidence/VIN operations fail closed when the required acknowledgement is absent or mismatched. Persistent staging and legal-policy review remain outstanding. |
