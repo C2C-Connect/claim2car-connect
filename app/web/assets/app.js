@@ -531,6 +531,13 @@ async function refreshIncidentDocuments() {
       digest.textContent = "Original SHA-256: " + metadata.source_sha256
         + " · " + metadata.source_byte_length + " bytes";
       let retryButton = null;
+      if (details.review_status === "PENDING_HUMAN_REVIEW"
+          && Object.keys(details.confirmed_fields || {}).length) {
+        const renewedReview = document.createElement("p");
+        renewedReview.className = "message";
+        renewedReview.textContent = "Previously confirmed values were preserved, but OCR was retried. Review these values again against the new OCR output before using them.";
+        card.append(renewedReview);
+      }
       if (metadata.ocr_status === "OCR_UNAVAILABLE") {
         const retry = document.createElement("button");
         retryButton = retry;
