@@ -53,9 +53,13 @@ class PrivateOcrClient:
 
     def __init__(self, endpoint: str, token: str, timeout_seconds: float = 20.0):
         parsed = urlsplit(endpoint or "")
-        if (parsed.scheme != "https" or not parsed.hostname or parsed.username
-                or parsed.password or parsed.query or parsed.fragment
-                or not token or len(token) < 43
+        private_container_http = (
+            parsed.scheme == "http" and parsed.hostname == "claim2car-ocr"
+            and parsed.port == 8081
+        )
+        if ((parsed.scheme != "https" and not private_container_http)
+                or not parsed.hostname or parsed.username or parsed.password
+                or parsed.query or parsed.fragment or not token or len(token) < 43
                 or not 1 <= timeout_seconds <= 60):
             raise ValueError("PRIVATE_OCR_CONFIGURATION_REQUIRED")
         self.endpoint = endpoint.rstrip("/")
