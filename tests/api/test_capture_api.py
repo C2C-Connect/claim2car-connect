@@ -36,6 +36,43 @@ class CaptureRouteTests(unittest.TestCase):
     def client(self,runtime=None):
         return TestClient(create_capture_app(runtime if runtime is not None else self.runtime))
 
+    def test_incident_document_routes_bind_document_id_by_keyword(self):
+        sid,did=str(UUID(int=2)),str(UUID(int=91))
+        docs=Mock()
+        docs.get_document.return_value={"document_id":did,"ocr":{},"confirmed_fields":{}}
+        docs.get_document_source.return_value=("image/jpeg",b"source-image","a"*64)
+        docs.review_document.return_value={"document_id":did,"review_status":"HUMAN_REVIEWED"}
+        docs.retry_ocr.return_value={"document_id":did,"ocr_status":"OCR_COMPLETED"}
+        env={
+            "C2C_ARTIFACT_STORAGE_ROOT":tempfile.gettempdir(),
+            "C2C_VIN_HMAC_PEPPER":"P"*43,
+            "C2C_INCIDENT_DOCUMENTS_ENABLED":"true",
+            "C2C_DOCUMENT_ENCRYPTION_KEY":"a2tra2tra2tra2tra2tra2tra2tra2tra2tra2tra2s=",
+            "C2C_DOCUMENT_ENCRYPTION_KEY_ID":"test-key-v1",
+            "C2C_DOCUMENT_ENCRYPTION_KEYS_JSON":'{"test-key-v1":"a2tra2tra2tra2tra2tra2tra2tra2tra2tra2tra2s="}',
+            "C2C_OCR_SERVICE_URL":"http://claim2car-ocr:8081",
+            "C2C_OCR_SERVICE_TOKEN":"x"*48,
+        }
+        with patch.dict(os.environ,env), patch("app.capture_api.CaptureEvidenceService"), \
+             patch("app.capture_api.EvidenceSpineService"), patch("app.capture_api.IncidentIntakeService"), \
+             patch("app.capture_api.PrivateOcrClient"), \
+             patch("app.capture_api.IncidentDocumentService",return_value=docs):
+            app=create_capture_app(self.runtime,enable_evidence=True)
+        with TestClient(app) as client:
+            details=client.get(f"/v1/capture-sessions/{sid}/incident-documents/{did}",headers=self.headers)
+            source=client.get(f"/v1/capture-sessions/{sid}/incident-documents/{did}/source",headers=self.headers)
+            reviewed=client.post(f"/v1/capture-sessions/{sid}/incident-documents/{did}/review",headers=self.headers,
+                json={"request_id":str(UUID(int=92)),"confirmed_fields":{"license_number":"SYNTHETIC-123"}})
+            retried=client.post(f"/v1/capture-sessions/{sid}/incident-documents/{did}/retry-ocr",headers=self.headers,
+                json={"request_id":str(UUID(int=93))})
+        self.assertEqual((details.status_code,source.status_code,reviewed.status_code,retried.status_code),(200,200,200,200))
+        self.assertEqual(source.content,b"source-image")
+        self.assertEqual(source.headers["cache-control"],"no-store")
+        docs.get_document.assert_called_once_with("Bearer "+self.token,sid,document_id=did)
+        docs.review_document.assert_called_once_with("Bearer "+self.token,sid,document_id=did,
+            request_id=str(UUID(int=92)),confirmed_fields={"license_number":"SYNTHETIC-123"})
+        docs.retry_ocr.assert_called_once_with("Bearer "+self.token,sid,document_id=did,request_id=str(UUID(int=93)))
+
     def test_claim_case_create_list_and_get_are_authenticated(self):
         record = ClaimCase(str(UUID(int=3)), str(self.binding.tenant_id), 'test-actor',
                            '2026-11-10T00:00:00+00:00', 'INTAKE_OPEN', True, str(UUID(int=5)))
