@@ -73,6 +73,13 @@ class IncidentDocumentCryptoTests(unittest.TestCase):
         with self.assertRaises(CaptureSessionConflict):
             self.service._decrypt(nonce, ciphertext, aad + b"|different-session")
 
+    def test_confirmed_field_idempotency_digest_is_keyed_and_deterministic(self):
+        fields = {"license_number":"SYNTHETIC-123","issuing_state":"TX"}
+        first = self.service._confirmed_fields_digest(fields)
+        self.assertEqual(first,self.service._confirmed_fields_digest(dict(reversed(list(fields.items())))))
+        self.assertNotEqual(first,self.service._confirmed_fields_digest({"license_number":"SYNTHETIC-456","issuing_state":"TX"}))
+        self.assertNotIn("SYNTHETIC-123",first)
+
     def test_encrypted_payload_changes_nonce_and_ciphertext(self):
         aad = b"tenant|session|document|insurance_card|front|digest|key"
         n1, c1 = self.service._encrypt(b"same bytes", aad)
