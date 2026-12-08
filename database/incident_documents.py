@@ -14,6 +14,7 @@ import hmac
 import json
 import os
 import io
+from pathlib import Path
 import warnings
 import re
 from urllib.error import HTTPError, URLError
@@ -40,6 +41,26 @@ MIME_SIGNATURES = {
     "image/webp": lambda b: len(b) >= 12 and b[:4] == b"RIFF" and b[8:12] == b"WEBP",
 }
 EVENT_SCHEMA_VERSION = "0.1"
+
+
+def load_incident_document_disclosure():
+    """Load the exact server-owned disclosure shown before granular consent."""
+    path = Path(__file__).resolve().parents[1] / "contracts" / "incident-document-disclosure-v1.json"
+    try:
+        raw = path.read_bytes()
+        disclosure = json.loads(raw.decode("utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        raise ValueError("INCIDENT_DOCUMENT_DISCLOSURE_UNAVAILABLE") from None
+    if (type(disclosure) is not dict
+            or set(disclosure) != {"disclosure_version", "title", "sections"}
+            or disclosure.get("disclosure_version") != "incident-document-v1"
+            or not isinstance(disclosure.get("title"), str)
+            or type(disclosure.get("sections")) is not list
+            or len(disclosure["sections"]) < 6
+            or any(not isinstance(section, str) or not section.strip()
+                   for section in disclosure["sections"])):
+        raise ValueError("INCIDENT_DOCUMENT_DISCLOSURE_INVALID")
+    return disclosure, hashlib.sha256(raw).hexdigest()
 
 
 class DocumentOcrUnavailable(RuntimeError):
@@ -388,11 +409,22 @@ class IncidentDocumentService:
         if status != "ACCEPTED":
             raise CaptureSessionConflict("INCIDENT_DOCUMENT_EVENT_NOT_ACCEPTED")
 
-    def record_consent(self, authorization, session_id, *, request_id, document_type, accepted):
+    def record_consent(self, authorization, session_id, *, request_id, document_type, accepted,
+                       disclosure_version=None, disclosure_sha256=None):
         session_id = self._uuid(session_id, "INVALID_CAPTURE_SESSION_ID")
         request_id = self._uuid(request_id, "INVALID_REQUEST_ID")
         if document_type not in DOCUMENT_TYPES or type(accepted) is not bool:
             raise ValueError("INVALID_INCIDENT_DOCUMENT_CONSENT")
+        disclosure, expected_disclosure_sha256 = load_incident_document_disclosure()
+        if accepted and (
+            disclosure_version != disclosure["disclosure_version"]
+            or disclosure_sha256 != expected_disclosure_sha256
+        ):
+            raise CaptureSessionConflict("INCIDENT_DOCUMENT_DISCLOSURE_BINDING_MISMATCH")
+        # Withdrawal must remain possible even when the client has stale or
+        # unavailable disclosure state; the server records its current version.
+        disclosure_version = disclosure["disclosure_version"]
+        disclosure_sha256 = expected_disclosure_sha256
         with self.sessions._authorized(authorization) as (conn, actor):
             session, history = self._history(conn, actor, session_id)
             if actor.actor_role != "owner" or actor.actor_id != session.owner_actor_id:
@@ -403,7 +435,8 @@ class IncidentDocumentService:
             payload = {
                 "accepted": accepted, "owner_actor_id": actor.actor_id,
                 "document_type": document_type,
-                "disclosure_version": "incident-document-v1",
+                "disclosure_version": disclosure_version,
+                "disclosure_sha256": disclosure_sha256,
                 "scope": "incident_document:" + document_type,
                 "request_id": request_id,
             }
@@ -423,6 +456,8 @@ class IncidentDocumentService:
         return {
             "session_id": session_id, "document_type": document_type,
             "accepted": accepted, "scope": payload["scope"],
+            "disclosure_version": disclosure_version,
+            "disclosure_sha256": disclosure_sha256,
             "withdrawal_purges_live_encrypted_documents": not accepted,
             "replayed": replayed,
         }
