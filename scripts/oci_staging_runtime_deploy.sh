@@ -132,6 +132,26 @@ wait_for_ocr(){
  done
  return 1
 }
+run_worker(){
+ local ref="$1"
+ podman run -d --name "$WORKER_CONTAINER" --restart=always --network "$NETWORK" --user 10001:10001 --read-only --cap-drop=ALL --security-opt=no-new-privileges --tmpfs /tmp:rw,nosuid,nodev,noexec,size=64m,uid=10001,gid=10001 \
+  -e C2C_DELETION_WORKER_DATABASE_URL_FILE=/run/secrets/deletion-worker-database-url \
+  -e C2C_DELETION_WORKER_TENANT_ID="$C2C_DELETION_WORKER_TENANT_ID" \
+  -e C2C_DELETION_WORKER_POLL_SECONDS="${C2C_DELETION_WORKER_POLL_SECONDS:-15}" \
+  -e C2C_DELETION_WORKER_BATCH_SIZE="${C2C_DELETION_WORKER_BATCH_SIZE:-25}" \
+  -e C2C_DELETION_WORKER_LEASE_SECONDS="${C2C_DELETION_WORKER_LEASE_SECONDS:-300}" \
+  -e C2C_ARTIFACT_STORAGE_ROOT=/var/lib/claim2car/evidence \
+  -v "$CONFIG/secrets/deletion-worker-database-url:/run/secrets/deletion-worker-database-url:ro,Z" \
+  -v "$ROOT/evidence:/var/lib/claim2car/evidence:rw,Z" \
+  "$ref" python -m app.consent_deletion_worker --loop
+}
+wait_for_worker(){
+ for i in $(seq 1 30); do
+  if podman exec "$WORKER_CONTAINER" python -c "import sys; p=open('/proc/1/cmdline','rb').read(); sys.exit(0 if b'app.consent_deletion_worker' in p else 1)" >/dev/null 2>&1; then return 0; fi
+  sleep 2
+ done
+ return 1
+}
 podman stop "$OCR_CONTAINER" >/dev/null 2>&1 || true; podman rm "$OCR_CONTAINER" >/dev/null 2>&1 || true
 if ! run_ocr "$OCR_IMAGE_REF" || ! wait_for_ocr; then
  podman logs "$OCR_CONTAINER" >&2 || true
