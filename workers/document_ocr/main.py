@@ -1,12 +1,13 @@
 """Private stateless PaddleOCR worker. No upload/result persistence or PII logging."""
 import hashlib,hmac,io,os
+from uuid import UUID
 from functools import lru_cache
 from fastapi import FastAPI,File,Form,Header,HTTPException,UploadFile
 from fastapi.responses import JSONResponse
 from PIL import Image,UnidentifiedImageError
 MAX_BYTES=10*1024*1024
 ALLOWED={"image/jpeg","image/png","image/webp"}
-DOC_TYPES={"insurance_card","vehicle_registration","drivers_license","other"}
+DOC_TYPES={"insurance_card","vehicle_registration","drivers_license"}
 app=FastAPI(title="Claim2Car private OCR worker",docs_url=None,redoc_url=None,openapi_url=None)
 def authorize(value):
  expected=os.environ.get("C2C_OCR_SERVICE_TOKEN","")
@@ -21,7 +22,12 @@ def live(): return JSONResponse({"status":"alive"},headers={"Cache-Control":"no-
 @app.post("/v1/ocr")
 async def ocr(file:UploadFile=File(...),artifact_id:str=Form(...,min_length=1,max_length=128),session_id:str=Form(...,min_length=1,max_length=128),document_type:str=Form(...),side:str=Form(...),authorization:str|None=Header(default=None)):
  authorize(authorization)
- if document_type not in DOC_TYPES or side not in {"front","back","single"}: raise HTTPException(422,detail={"code":"INVALID_DOCUMENT_CLASSIFICATION"},headers={"Cache-Control":"no-store"})
+ if document_type not in DOC_TYPES or side not in {"front","back","single"}:
+  raise HTTPException(422,detail={"code":"INVALID_DOCUMENT_CLASSIFICATION"},headers={"Cache-Control":"no-store"})
+ try:
+  UUID(artifact_id); UUID(session_id)
+ except (ValueError,TypeError,AttributeError):
+  raise HTTPException(422,detail={"code":"INVALID_DOCUMENT_BINDING"},headers={"Cache-Control":"no-store"}) from None
  if file.content_type not in ALLOWED: raise HTTPException(415,detail={"code":"UNSUPPORTED_DOCUMENT_MEDIA_TYPE"},headers={"Cache-Control":"no-store"})
  raw=await file.read(MAX_BYTES+1)
  if not raw or len(raw)>MAX_BYTES: raise HTTPException(413 if len(raw)>MAX_BYTES else 400,detail={"code":"DOCUMENT_SIZE_INVALID"},headers={"Cache-Control":"no-store"})
