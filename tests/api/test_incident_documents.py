@@ -15,7 +15,7 @@ from app.main import Settings
 from database.capture_sessions import CaptureSessionStore, CaptureSessionConflict
 from database.incident_documents import (
     IncidentDocumentService, PrivateOcrClient,
-    suggest_labeled_fields, validate_document_image,
+    suggest_labeled_fields, validate_document_image, load_incident_document_disclosure,
 )
 
 
@@ -62,6 +62,14 @@ class IncidentDocumentCryptoTests(unittest.TestCase):
             encryption_key_id="test-key-v1",
             ocr_client=self.ocr,
         )
+
+    def test_document_disclosure_is_versioned_and_hashes_exact_source_bytes(self):
+        disclosure,digest = load_incident_document_disclosure()
+        path = __import__("pathlib").Path(__file__).resolve().parents[2] / "contracts" / "incident-document-disclosure-v1.json"
+        self.assertEqual(digest,hashlib.sha256(path.read_bytes()).hexdigest())
+        self.assertEqual(disclosure["disclosure_version"],"incident-document-v1")
+        self.assertTrue(any("backup" in section.lower() for section in disclosure["sections"]))
+        self.assertTrue(any("synthetic documents" in section.lower() for section in disclosure["sections"]))
 
     def test_aes_gcm_round_trip_is_bound_to_document_context(self):
         aad = self.service._aad(
