@@ -643,7 +643,8 @@ class IncidentDocumentService:
             self._require_actor(session, actor)
             row = conn.execute(
                 """SELECT document_type,side,mime_type,source_sha256,source_byte_length,
-                          source_nonce,source_ciphertext,encryption_key_id,ocr_status
+                          source_nonce,source_ciphertext,encryption_key_id,ocr_status,
+                          review_status,reviewed_by,reviewed_at
                      FROM faos.claim_case_documents
                     WHERE tenant_id=%s AND session_id=%s AND document_id=%s
                       AND owner_actor_id=%s FOR UPDATE""",
@@ -651,14 +652,15 @@ class IncidentDocumentService:
             ).fetchone()
             if row is None:
                 raise CaptureSessionNotFound("INCIDENT_DOCUMENT_NOT_FOUND")
-            doc_type, side, mime, source_sha, length, nonce, ciphertext, key_id, old_status = row
-            if old_status == "OCR_COMPLETED":
-                return {"document_id": document_id, "ocr_status": "OCR_COMPLETED",
-                        "already_completed": True, "replayed": True}
+            (doc_type, side, mime, source_sha, length, nonce, ciphertext, key_id,
+             old_status, review_status, reviewed_by, reviewed_at) = row
             if not self._active_capture_consent(history, session):
                 raise CaptureAuthorizationError("ACTIVE_CAPTURE_OWNER_CONSENT_REQUIRED")
             if not self._active_document_consent(history, session, doc_type):
                 raise CaptureAuthorizationError("ACTIVE_DOCUMENT_PROCESSING_CONSENT_REQUIRED")
+            if old_status == "OCR_COMPLETED":
+                return {"document_id": document_id, "ocr_status": "OCR_COMPLETED",
+                        "already_completed": True, "replayed": True}
             if key_id not in self._ciphers:
                 raise CaptureSessionConflict("DOCUMENT_ENCRYPTION_KEY_VERSION_UNAVAILABLE")
             aad_old = self._aad(actor.tenant_id, session_id, document_id, doc_type, side, source_sha, key_id)
@@ -731,25 +733,52 @@ class IncidentDocumentService:
             if not self._active_document_consent(history, session, doc_type):
                 raise CaptureAuthorizationError("ACTIVE_DOCUMENT_PROCESSING_CONSENT_REQUIRED")
             current = conn.execute(
-                "SELECT source_sha256,ocr_status FROM faos.claim_case_documents "
-                "WHERE tenant_id=%s AND session_id=%s AND document_id=%s FOR UPDATE",
+                """SELECT source_sha256,ocr_status,extraction_nonce,extraction_ciphertext,
+                          encryption_key_id,review_status,reviewed_by,reviewed_at
+                     FROM faos.claim_case_documents
+                    WHERE tenant_id=%s AND session_id=%s AND document_id=%s FOR UPDATE""",
                 (actor.tenant_id, session_id, document_id),
             ).fetchone()
             if current is None or current[0] != source_sha:
                 raise CaptureSessionConflict("DOCUMENT_SOURCE_CHANGED_DURING_OCR")
             if current[1] == "OCR_COMPLETED":
                 return {"document_id": document_id, "ocr_status": "OCR_COMPLETED", "replayed": True}
+            current_key_id, current_review_status, current_reviewed_by, current_reviewed_at = current[4:8]
+            if current_key_id not in self._ciphers:
+                raise CaptureSessionConflict("DOCUMENT_ENCRYPTION_KEY_VERSION_UNAVAILABLE")
+            aad_current = self._aad(
+                actor.tenant_id, session_id, document_id, doc_type, side,
+                source_sha, current_key_id,
+            )
+            prior_extraction = json.loads(self._decrypt(
+                current[2], current[3], aad_current + b"|extraction", current_key_id
+            ).decode("utf-8"))
+            if current_review_status == "HUMAN_REVIEWED":
+                extraction["confirmed_fields"] = prior_extraction.get("confirmed_fields", {})
+                if "human_review" in prior_extraction:
+                    extraction["human_review"] = prior_extraction["human_review"]
+            else:
+                extraction["confirmed_fields"] = {}
+                extraction.pop("human_review", None)
+            aad_new = self._aad(actor.tenant_id, session_id, document_id, doc_type, side, source_sha, self._key_id)
+            source_nonce, source_ciphertext = self._encrypt(source, aad_new + b"|source")
+            extraction_nonce, extraction_ciphertext = self._encrypt(
+                json.dumps(extraction, ensure_ascii=False, sort_keys=True,
+                           separators=(",", ":"), allow_nan=False).encode("utf-8"),
+                aad_new + b"|extraction",
+            )
             conn.execute(
                 """UPDATE faos.claim_case_documents
                       SET source_nonce=%s,source_ciphertext=%s,
                           extraction_nonce=%s,extraction_ciphertext=%s,
                           encryption_key_id=%s,ocr_engine='PaddleOCR',
                           ocr_engine_version=%s,ocr_status='OCR_COMPLETED',
-                          review_status='PENDING_HUMAN_REVIEW',reviewed_by=NULL,
-                          reviewed_at=NULL,updated_at=clock_timestamp()
+                          review_status=%s,reviewed_by=%s,reviewed_at=%s,
+                          updated_at=clock_timestamp()
                     WHERE tenant_id=%s AND session_id=%s AND document_id=%s""",
                 (source_nonce, source_ciphertext, extraction_nonce, extraction_ciphertext,
-                 self._key_id, extraction["engine_version"], actor.tenant_id, session_id, document_id),
+                 self._key_id, extraction["engine_version"], current_review_status,
+                 current_reviewed_by, current_reviewed_at, actor.tenant_id, session_id, document_id),
             )
             self._append(
                 conn, actor, session_id, history,
