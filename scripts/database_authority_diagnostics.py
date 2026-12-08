@@ -141,8 +141,12 @@ def verify(report,admin,connections,fixture_connections,tenants,session):
     expect(len(document_functions)==5
            and all(row[1] and row[2]=='faos_writer' for row in document_functions),
            'INCIDENT_DOCUMENT_SECURITY_DEFINER_OWNERSHIP_INVALID')
-    expect(all((row[3] is True and row[4] is False) for row in document_functions[:3])
-           and all((row[3] is False and row[4] is True) for row in document_functions[3:]),
+    expect(all((row[3] is True and row[4] is False)
+               for row in document_functions if row[0] in
+               ('enqueue_incident_document_deletions','register_incident_document','save_incident_document_extraction'))
+           and all((row[3] is False and row[4] is True)
+                   for row in document_functions if row[0] in
+                   ('claim_pending_incident_document_deletions_for_worker','complete_incident_document_deletion_attempt')),
            'INCIDENT_DOCUMENT_FUNCTION_EXECUTE_BOUNDARY_INVALID')
     ids = {key:str(uuid.uuid4()) for key in ('user','membership','group','location','brand','extra_brand','request','claim','shop_partner','shop_acceptance','shop_intent')}
     seal = 'matrix-seal-'+uuid.uuid4().hex
