@@ -107,7 +107,7 @@ CREATE FUNCTION faos.record_destination_assessment(
  p_tenant uuid,p_assessment uuid,p_claim uuid,p_session text,p_category text,
  p_confidence numeric,p_rationale text,p_limitations text,p_version text,p_reviewer text
 ) RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,faos,pg_temp
-AS $
+AS $assessment$
 DECLARE digest text;
 BEGIN
  IF faos.tenant_id() IS NULL OR p_tenant IS DISTINCT FROM faos.tenant_id() THEN
@@ -144,7 +144,7 @@ BEGIN
  RETURN 'ACCEPTED';
 EXCEPTION WHEN unique_violation THEN
  RAISE EXCEPTION 'DESTINATION_ASSESSMENT_ALREADY_RECORDED';
-END $;
+END $assessment$;
 REVOKE ALL ON FUNCTION faos.record_destination_assessment(uuid,uuid,uuid,text,text,numeric,text,text,text,text) FROM PUBLIC;
 GRANT CREATE ON SCHEMA faos TO faos_writer;
 ALTER FUNCTION faos.record_destination_assessment(uuid,uuid,uuid,text,text,numeric,text,text,text,text) OWNER TO faos_writer;
