@@ -96,6 +96,27 @@ REQUIRED += ['frontend/app/styles.css','.github/workflows/frontend-guided-captur
 REQUIRED += ['authority_migrations/0039_public_vpic_and_vin_retention.sql', 'authority_migrations/0040_single_artifact_evidence_spine.sql', 'database/capture_evidence.py', 'database/evidence_spine.py', 'database/collision_lifecycle.py', 'app/vehicle_intelligence/vpic.py', 'tests/database/test_capture_http_integration.py']
 
 REQUIRED += ['frontend/tests/public_vpic_m1_flow.test.mjs']
+REQUIRED += ['authority_migrations/0041_vehicle_recall_enrichment_event.sql', 'app/vehicle_intelligence/recalls.py', 'tests/vehicle_intelligence/test_recalls.py']
+REQUIRED += [
+    'authority_migrations/0042_encrypted_incident_documents.sql',
+    'database/incident_documents.py',
+    'tests/api/test_incident_documents.py','tests/api/test_capture_api.py','tests/api/test_health.py',
+    'tests/api/test_oci_runcommand_deploy.py',
+    'workers/document_ocr/main.py','workers/document_ocr/Dockerfile','workers/document_ocr/requirements.txt',
+    'app/capture_api.py','app/domain_events.py','app/main.py',
+    'app/web/index.html','app/web/assets/app.js','app/web/assets/app.css','tests/test_ipad_shell_assets.py',
+    'requirements-api.txt',
+    'scripts/oci_staging_runtime_deploy.sh','scripts/oci_staging_runcommand_deploy.py',
+    'infra/oci/staging/cloud-init.yaml',
+    '.github/workflows/oci-staging-runtime-deploy.yml',
+    '.github/workflows/oci-integrated-image-publish.yml',
+    '.github/workflows/oci-ocr-worker-build.yml',
+    'scripts/database_authority_diagnostics.py',
+    'tests/database/test_migration_controls_integration.py',
+    'tests/database/test_database_authority_diagnostics.py',
+    'tests/database/test_executable_gate_verifiers.py',
+    'docs/OPEN_SOURCE_INTELLIGENCE_TAPESTRY.md',
+]
 
 if __name__ == '__main__':
     parser=argparse.ArgumentParser()
@@ -110,4 +131,3 @@ if __name__ == '__main__':
             parser.error('compare requires two manifests')
         compare(json.loads(Path(args.first).read_text()), json.loads(Path(args.second).read_text()))
 
-REQUIRED += ['authority_migrations/0041_vehicle_recall_enrichment_event.sql', 'app/vehicle_intelligence/recalls.py', 'tests/vehicle_intelligence/test_recalls.py']
