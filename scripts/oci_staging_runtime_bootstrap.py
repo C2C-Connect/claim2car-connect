@@ -30,7 +30,7 @@ def main():
    stream.write(f"pid={os.getpid()}\n"); stream.flush(); os.fsync(stream.fileno())
   if any(p!=lock for p in root.iterdir()):
    raise SystemExit("RUNTIME_SECRET_DIRECTORY_NOT_EMPTY; refusing overwrite")
-  admin,mig,app,worker=[secrets.token_hex(32) for _ in range(4)]; tenant=str(uuid.uuid4()); service=secrets.token_urlsafe(48); pepper=secrets.token_hex(32); document_key=base64.b64encode(secrets.token_bytes(32)).decode("ascii"); document_key_id="staging-doc-"+uuid.uuid4().hex; ocr_token=secrets.token_urlsafe(48)
+  admin,mig,app,worker=[secrets.token_hex(32) for _ in range(4)]; tenant=str(uuid.uuid4()); service=secrets.token_urlsafe(48); pepper=secrets.token_hex(32); document_key=base64.b64encode(secrets.token_bytes(32)).decode("ascii"); document_key_id="staging-doc-"+uuid.uuid4().hex; document_keys_json=json.dumps({document_key_id:document_key},separators=(",",":")); ocr_token=secrets.token_urlsafe(48)
   creds=[]; tokens=[]
   for role in ("owner","operator","reviewer"):
    token=secrets.token_urlsafe(32); tokens.append(f"{role}: {token}")
@@ -70,7 +70,7 @@ def main():
  ON CONFLICT(role_oid) DO UPDATE SET enabled=EXCLUDED.enabled WHERE faos.tenant_login_bindings.role_name=EXCLUDED.role_name AND faos.tenant_login_bindings.tenant_id=EXCLUDED.tenant_id;
  DO $seed$ BEGIN IF NOT EXISTS(SELECT 1 FROM faos.tenant_login_bindings WHERE role_name='c2c_deletion_worker' AND tenant_id={lit(tenant)}::uuid AND enabled) THEN RAISE EXCEPTION 'DELETION_WORKER_ROLE_BINDING_CONFLICT'; END IF; END $seed$;
  """).lstrip())
-  env={"PG_ADMIN_PASSWORD":admin,"PG_MIGRATOR_PASSWORD":mig,"PG_APP_PASSWORD":app,"APP_DATABASE_URL":dsn("c2c_app",app),"MIGRATION_DATABASE_URL":dsn("faos_migrator",mig),"C2C_INTERNAL_SERVICE_TOKEN":service,"C2C_VIN_HMAC_PEPPER":pepper,"C2C_STAGING_TENANT_ID":tenant,"C2C_INCIDENT_DOCUMENTS_ENABLED":"true","C2C_DOCUMENT_ENCRYPTION_KEY":document_key,"C2C_DOCUMENT_ENCRYPTION_KEY_ID":document_key_id,"C2C_OCR_SERVICE_URL":"http://claim2car-ocr:8081","C2C_OCR_SERVICE_TOKEN":ocr_token,"SQUARE_ENVIRONMENT":"","SQUARE_SANDBOX_ACCESS_TOKEN":"","SQUARE_SANDBOX_LOCATION_ID":"","SQUARE_SANDBOX_WEBHOOK_SIGNATURE_KEY":"","SQUARE_SANDBOX_WEBHOOK_URL":""}
+  env={"PG_ADMIN_PASSWORD":admin,"PG_MIGRATOR_PASSWORD":mig,"PG_APP_PASSWORD":app,"APP_DATABASE_URL":dsn("c2c_app",app),"MIGRATION_DATABASE_URL":dsn("faos_migrator",mig),"C2C_INTERNAL_SERVICE_TOKEN":service,"C2C_VIN_HMAC_PEPPER":pepper,"C2C_STAGING_TENANT_ID":tenant,"C2C_INCIDENT_DOCUMENTS_ENABLED":"true","C2C_DOCUMENT_ENCRYPTION_KEY":document_key,"C2C_DOCUMENT_ENCRYPTION_KEY_ID":document_key_id,"C2C_DOCUMENT_ENCRYPTION_KEYS_JSON":document_keys_json,"C2C_OCR_SERVICE_URL":"http://claim2car-ocr:8081","C2C_OCR_SERVICE_TOKEN":ocr_token,"SQUARE_ENVIRONMENT":"","SQUARE_SANDBOX_ACCESS_TOKEN":"","SQUARE_SANDBOX_LOCATION_ID":"","SQUARE_SANDBOX_WEBHOOK_SIGNATURE_KEY":"","SQUARE_SANDBOX_WEBHOOK_URL":""}
   write(root/"runtime.env","\n".join("export "+k+"="+shlex.quote(v) for k,v in env.items())+"\n")
   worker_env={"C2C_DELETION_WORKER_DATABASE_URL":dsn("c2c_deletion_worker",worker),"C2C_DELETION_WORKER_TENANT_ID":tenant,"C2C_ARTIFACT_STORAGE_ROOT":"/var/lib/claim2car/evidence","C2C_DELETION_WORKER_POLL_SECONDS":"15","C2C_DELETION_WORKER_BATCH_SIZE":"25","C2C_DELETION_WORKER_LEASE_SECONDS":"300"}
   write(root/"deletion-worker.env","\n".join("export "+k+"="+shlex.quote(v) for k,v in worker_env.items())+"\n")
