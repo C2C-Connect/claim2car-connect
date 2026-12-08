@@ -1,0 +1,18 @@
+{
+  "disclosure_version": "incident-documents-v1",
+  "scope": "incident_documents",
+  "requires_explicit_acceptance": true,
+  "documents": ["insurance_card", "vehicle_registration", "drivers_license"],
+  "purposes": [
+    "store the submitted document as encrypted incident evidence",
+    "extract visible text to help populate the incident profile",
+    "allow the owner to review and correct extracted fields"
+  ],
+  "limits": [
+    "OCR is not identity verification",
+    "OCR does not verify insurance coverage, registration, ownership, or document authenticity",
+    "no DMV, DPS, insurer, or other external personal-data lookup is triggered by OCR",
+    "a human must review extracted values before they are used in a consequential decision"
+  ],
+  "retention": "subject to the incident retention policy; withdrawal queues stored originals and OCR derivatives for deletion, subject to disclosed backup retention and legal holds"
+}
