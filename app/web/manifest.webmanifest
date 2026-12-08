@@ -1,0 +1,28 @@
+{
+  "name": "Claim2Car Connect",
+  "short_name": "Claim2Car",
+  "description": "Controlled evidence acquisition and substantiation for the accident-response ecosystem. Field capture and human review.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "orientation": "any",
+  "background_color": "#101b2b",
+  "theme_color": "#101b2b",
+  "lang": "en-US",
+  "categories": [
+    "business",
+    "productivity"
+  ],
+  "icons": [
+    {
+      "src": "/assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
