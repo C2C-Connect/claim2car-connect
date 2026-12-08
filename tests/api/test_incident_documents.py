@@ -80,6 +80,24 @@ class IncidentDocumentCryptoTests(unittest.TestCase):
         self.assertEqual(self.service._decrypt(n1, c1, aad), b"same bytes")
         self.assertEqual(self.service._decrypt(n2, c2, aad), b"same bytes")
 
+    def test_keyring_retains_previous_key_for_existing_documents(self):
+        old_key = base64.b64encode(b"o" * 32).decode("ascii")
+        with patch.dict(os.environ, {
+            "C2C_DOCUMENT_ENCRYPTION_KEYS_JSON": json.dumps({"previous-key": old_key})
+        }):
+            service = IncidentDocumentService(
+                self.sessions,
+                encryption_key=base64.b64encode(b"n" * 32).decode("ascii"),
+                encryption_key_id="active-key",
+                ocr_client=self.ocr,
+            )
+        aad = service._aad("tenant","session","document","insurance_card","front","a"*64,"previous-key")
+        old_cipher = __import__("cryptography.hazmat.primitives.ciphers.aead", fromlist=["AESGCM"]).AESGCM(b"o"*32)
+        nonce = b"n"*12
+        ciphertext = old_cipher.encrypt(nonce,b"previous encrypted record",aad)
+        self.assertEqual(service._decrypt(nonce,ciphertext,aad,"previous-key"),b"previous encrypted record")
+        self.assertEqual(service._key_id,"active-key")
+
     def test_key_configuration_fails_closed(self):
         with self.assertRaisesRegex(ValueError, "DOCUMENT_ENCRYPTION_KEY_INVALID"):
             IncidentDocumentService(
@@ -93,11 +111,13 @@ class IncidentDocumentCryptoTests(unittest.TestCase):
                 encryption_key_id="k1", ocr_client=self.ocr,
             )
 
-    def test_ocr_service_requires_private_https_and_long_token(self):
+    def test_ocr_service_requires_private_https_or_fixed_internal_container_host(self):
         with self.assertRaisesRegex(ValueError, "PRIVATE_OCR_CONFIGURATION_REQUIRED"):
             PrivateOcrClient("http://ocr.internal.example", "x" * 48)
         with self.assertRaisesRegex(ValueError, "PRIVATE_OCR_CONFIGURATION_REQUIRED"):
             PrivateOcrClient("https://ocr.internal.example", "short")
+        internal = PrivateOcrClient("http://claim2car-ocr:8081", "x" * 48)
+        self.assertEqual(internal.endpoint, "http://claim2car-ocr:8081")
 
 
 class IncidentDocumentFieldSuggestionTests(unittest.TestCase):
