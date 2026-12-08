@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 from dataclasses import dataclass
 import hashlib
+import json
 import os
 import re
 import secrets
@@ -37,21 +38,35 @@ class EncryptedOriginal:
 
 
 class DocumentCipher:
-    def __init__(self, kek: bytes, key_id: str):
+    def __init__(self, kek: bytes, key_id: str, keyring=None):
         if type(kek) is not bytes or len(kek) != 32:
             raise ValueError("DOCUMENT_KEK_MUST_BE_32_BYTES")
         if not isinstance(key_id, str) or not _KEY_ID.fullmatch(key_id):
             raise ValueError("INVALID_DOCUMENT_KEK_ID")
+        keys = dict(keyring or {})
+        keys[key_id] = kek
+        if any(not isinstance(name, str) or not _KEY_ID.fullmatch(name)
+               or type(value) is not bytes or len(value) != 32 for name, value in keys.items()):
+            raise ValueError("INVALID_DOCUMENT_KEK_KEYRING")
+        self._keyring = keys
         self._kek = kek
         self.key_id = key_id
 
     @classmethod
     def from_environment(cls):
-        encoded = os.environ.get("C2C_DOCUMENT_KEK_BASE64", "")
         key_id = os.environ.get("C2C_DOCUMENT_KEK_ID", "")
+        ring_json = os.environ.get("C2C_DOCUMENT_KEK_KEYRING_JSON", "")
         try:
+            if ring_json:
+                parsed = json.loads(ring_json)
+                if type(parsed) is not dict or key_id not in parsed:
+                    raise ValueError()
+                ring = {name: base64.b64decode(value, validate=True) for name, value in parsed.items()}
+                kek = ring[key_id]
+                return cls(kek, key_id, ring)
+            encoded = os.environ.get("C2C_DOCUMENT_KEK_BASE64", "")
             kek = base64.b64decode(encoded, validate=True)
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, KeyError):
             raise DocumentKeyUnavailable("DOCUMENT_ENCRYPTION_KEY_UNAVAILABLE") from None
         if len(kek) != 32 or not _KEY_ID.fullmatch(key_id):
             raise DocumentKeyUnavailable("DOCUMENT_ENCRYPTION_KEY_UNAVAILABLE")
@@ -103,12 +118,13 @@ class DocumentCipher:
 
     def unwrap_data_key(self, tenant_id, session_id, document_id, wrapped_data_key, wrap_nonce, key_id):
         tenant, session, document = self._identity(tenant_id, session_id, document_id)
-        if key_id != self.key_id or type(wrapped_data_key) is not bytes or type(wrap_nonce) is not bytes or len(wrap_nonce) != 12:
+        kek = self._keyring.get(key_id)
+        if kek is None or type(wrapped_data_key) is not bytes or type(wrap_nonce) is not bytes or len(wrap_nonce) != 12:
             raise DocumentKeyUnavailable("DOCUMENT_ENCRYPTION_KEY_VERSION_UNAVAILABLE")
         aad = b"|".join((_VERSION, b"wrapped-key", tenant.encode(), session.encode(),
                          document.encode(), key_id.encode("utf-8")))
         try:
-            key = AESGCM(self._kek).decrypt(wrap_nonce, wrapped_data_key, aad)
+            key = AESGCM(kek).decrypt(wrap_nonce, wrapped_data_key, aad)
         except Exception:
             raise DocumentKeyUnavailable("DOCUMENT_ENCRYPTION_KEY_UNAVAILABLE") from None
         if len(key) != 32:
