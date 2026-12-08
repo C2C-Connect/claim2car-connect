@@ -124,6 +124,7 @@ podman run --rm --network "$NETWORK" -e MIGRATION_DATABASE_URL="$MIGRATION_DATAB
 podman exec -i "$DB_CONTAINER" psql -U postgres -d claim2car -v ON_ERROR_STOP=1 < "$CONFIG/seed-tenant.sql"
 previous=""; [[ -f "$CONFIG/last-image-ref" ]] && previous="$(cat "$CONFIG/last-image-ref")"
 previous_ocr=""; [[ -f "$CONFIG/last-ocr-image-ref" ]] && previous_ocr="$(cat "$CONFIG/last-ocr-image-ref")"
+previous_worker=""; [[ -f "$CONFIG/last-worker-image-ref" ]] && previous_worker="$(cat "$CONFIG/last-worker-image-ref")"
 run_ocr(){ local ref="$1"; podman run -d --name "$OCR_CONTAINER" --restart=always --network "$NETWORK" --network-alias claim2car-ocr --user 10001:10001 --read-only --cap-drop=ALL --security-opt=no-new-privileges --tmpfs /tmp:rw,nosuid,nodev,noexec,size=128m,uid=10001,gid=10001 -e C2C_OCR_SERVICE_TOKEN_FILE=/run/secrets/ocr-token -v "$CONFIG/secrets/ocr-token:/run/secrets/ocr-token:ro,Z" "$ref"; }
 wait_for_ocr(){
  for i in $(seq 1 60); do
@@ -159,6 +160,22 @@ if ! run_ocr "$OCR_IMAGE_REF" || ! wait_for_ocr; then
  if [[ -n "$previous_ocr" ]]; then run_ocr "$previous_ocr" && wait_for_ocr || fail "New OCR worker failed and previous OCR worker could not be restored."; fi
  fail "Private OCR worker failed readiness; application was not restarted."
 fi
+worker_was_running=false
+if [[ "$(podman inspect "$WORKER_CONTAINER" --format '{{.State.Running}}' 2>/dev/null || echo false)" == "true" ]]; then worker_was_running=true; fi
+podman stop "$WORKER_CONTAINER" >/dev/null 2>&1 || true
+podman rm "$WORKER_CONTAINER" >/dev/null 2>&1 || true
+if ! run_worker "$IMAGE_REF" || ! wait_for_worker; then
+ podman logs "$WORKER_CONTAINER" >&2 || true
+ podman stop "$WORKER_CONTAINER" >/dev/null 2>&1 || true
+ podman rm "$WORKER_CONTAINER" >/dev/null 2>&1 || true
+ if [[ "$worker_was_running" == true && -n "$previous_worker" ]]; then
+  run_worker "$previous_worker" && wait_for_worker || fail "New deletion worker failed and previous worker could not be restored."
+ fi
+ podman stop "$OCR_CONTAINER" >/dev/null 2>&1 || true; podman rm "$OCR_CONTAINER" >/dev/null 2>&1 || true
+ if [[ -n "$previous_ocr" ]]; then run_ocr "$previous_ocr" && wait_for_ocr || fail "Deletion worker failed and previous OCR worker could not be restored."; fi
+ fail "Supervised deletion worker failed readiness; application was not restarted."
+fi
+printf '%s\\n' "$IMAGE_REF" > "$CONFIG/last-worker-image-ref"; chmod 0600 "$CONFIG/last-worker-image-ref"
 podman stop "$APP_CONTAINER" >/dev/null 2>&1 || true; podman rm "$APP_CONTAINER" >/dev/null 2>&1 || true
 run_app(){ local ref="$1"; podman run -d --name "$APP_CONTAINER" --restart=always --network "$NETWORK" --user 10001:10001 --read-only --cap-drop=ALL --security-opt=no-new-privileges --tmpfs /tmp:rw,nosuid,nodev,noexec,size=64m,uid=10001,gid=10001 -p "127.0.0.1:$APP_PORT:8000" -e C2C_RUNTIME_MODE=integrated -e APP_DATABASE_URL="$APP_DATABASE_URL" -e C2C_INTERNAL_SERVICE_TOKEN="$C2C_INTERNAL_SERVICE_TOKEN" -e C2C_VIN_HMAC_PEPPER="$C2C_VIN_HMAC_PEPPER" -e C2C_CAPTURE_CONFIG_FILE=/run/secrets/capture-runtime.json -e C2C_ARTIFACT_STORAGE_ROOT=/var/lib/claim2car/evidence -e C2C_REQUIRE_PERSISTENT_EVIDENCE_MOUNT=true -e C2C_DOCUMENT_KEK_ID="$C2C_DOCUMENT_KEK_ID" -e C2C_DOCUMENT_KEK_KEYRING_FILE=/run/secrets/document-keyring.json -e C2C_OCR_SERVICE_URL="$C2C_OCR_SERVICE_URL" -e C2C_OCR_SERVICE_TOKEN_FILE=/run/secrets/ocr-token -e SQUARE_ENVIRONMENT="${SQUARE_ENVIRONMENT:-}" -e SQUARE_SANDBOX_ACCESS_TOKEN="${SQUARE_SANDBOX_ACCESS_TOKEN:-}" -e SQUARE_SANDBOX_LOCATION_ID="${SQUARE_SANDBOX_LOCATION_ID:-}" -e SQUARE_SANDBOX_WEBHOOK_SIGNATURE_KEY="${SQUARE_SANDBOX_WEBHOOK_SIGNATURE_KEY:-}" -e SQUARE_SANDBOX_WEBHOOK_URL="${SQUARE_SANDBOX_WEBHOOK_URL:-}" -v "$ROOT/evidence:/var/lib/claim2car/evidence:Z" -v "$CONFIG/capture-runtime.json:/run/secrets/capture-runtime.json:ro,Z" -v "$CONFIG/secrets/document-keyring.json:/run/secrets/document-keyring.json:ro,Z" -v "$CONFIG/secrets/ocr-token:/run/secrets/ocr-token:ro,Z" "$ref"; }
 image_revision() {
@@ -201,6 +218,7 @@ fi
 systemctl enable --now podman-restart.service >/dev/null 2>&1 || fail "Podman restart service unavailable; reboot persistence cannot be guaranteed."
 printf '%s\n' "$IMAGE_REF" > "$CONFIG/last-image-ref"; chmod 0600 "$CONFIG/last-image-ref"
 printf '%s\n' "$OCR_IMAGE_REF" > "$CONFIG/last-ocr-image-ref"; chmod 0600 "$CONFIG/last-ocr-image-ref"
+printf '%s\n' "$IMAGE_REF" > "$CONFIG/last-worker-image-ref"; chmod 0600 "$CONFIG/last-worker-image-ref"
 unset C2C_DOCUMENT_KEK_KEYRING_FILE C2C_OCR_SERVICE_TOKEN_FILE C2C_OCR_SERVICE_URL C2C_DOCUMENT_KEK_ID
 echo "PASS: app and private OCR worker deployed; app readiness/revision and OCR health checked. OCR is isolated to the private Podman network."
  "$CONFIG/secrets/ocr-token" || fail "OCR service token format is invalid."
