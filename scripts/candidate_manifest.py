@@ -110,6 +110,7 @@ REQUIRED += [
     'infra/oci/staging/cloud-init.yaml',
     '.github/workflows/oci-staging-runtime-deploy.yml',
     '.github/workflows/oci-integrated-image-publish.yml',
+    '.github/workflows/oci-ocr-worker-build.yml',
     'scripts/database_authority_diagnostics.py',
     'tests/database/test_migration_controls_integration.py',
     'tests/database/test_database_authority_diagnostics.py',
