@@ -91,15 +91,21 @@ class IncidentDocumentDatabaseIntegration(unittest.TestCase):
                 self.assertEqual(captured["ocr_status"], "OCR_UNAVAILABLE")
                 document_id = captured["document_id"]
 
+                review_request_id = uuid.uuid4()
+                confirmed_fields = {
+                    "license_number": "SYNTHETIC-123",
+                    "issuing_state": "TX",
+                }
                 reviewed = service.review_document(
                     self.db.owner_auth(), session_id, document_id,
-                    request_id=uuid.uuid4(),
-                    confirmed_fields={
-                        "license_number": "SYNTHETIC-123",
-                        "issuing_state": "TX",
-                    },
+                    request_id=review_request_id, confirmed_fields=confirmed_fields,
                 )
                 self.assertEqual(reviewed["review_status"], "HUMAN_REVIEWED")
+                replayed_review = service.review_document(
+                    self.db.owner_auth(), session_id, document_id,
+                    request_id=review_request_id, confirmed_fields=confirmed_fields,
+                )
+                self.assertTrue(replayed_review["replayed"])
 
                 retried = service.retry_ocr(
                     self.db.owner_auth(), session_id, document_id,
