@@ -302,7 +302,7 @@ class IncidentDocumentService:
                     raise ValueError()
                 token = token_path.read_text(encoding="utf-8").strip()
             parsed = urlsplit(url)
-            private_loopback_http = (
+            private_network_http = (
                 parsed.scheme == "http" and parsed.hostname == "claim2car-ocr"
                 and parsed.port == 8081 and parsed.path in ("", "/")
                 and not parsed.username and not parsed.password
@@ -314,8 +314,8 @@ class IncidentDocumentService:
                 and not parsed.query and not parsed.fragment
             )
         except ValueError:
-            private_loopback_http = private_https = False
-        if not (private_loopback_http or private_https) or not 43 <= len(token) <= 128:
+            private_network_http = private_https = False
+        if not (private_network_http or private_https) or not 43 <= len(token) <= 128:
             raise IncidentDocumentOCRUnavailable("INCIDENT_DOCUMENT_OCR_NOT_CONFIGURED")
         return url.rstrip("/") + "/v1/ocr", token
 
