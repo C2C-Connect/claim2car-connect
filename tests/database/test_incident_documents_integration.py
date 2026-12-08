@@ -106,7 +106,7 @@ class IncidentDocumentDatabaseIntegration(unittest.TestCase):
                     request_id=uuid.uuid4(),
                 )
                 self.assertEqual(retried["ocr_status"], "OCR_COMPLETED")
-                self.assertEqual(retried["review_status"], "HUMAN_REVIEWED")
+                self.assertEqual(retried["review_status"], "PENDING_HUMAN_REVIEW")
                 self.assertEqual(process.call_count, 2)
 
             details = service.get_document(self.db.owner_auth(), session_id, document_id)
@@ -114,8 +114,10 @@ class IncidentDocumentDatabaseIntegration(unittest.TestCase):
                 "license_number": "SYNTHETIC-123",
                 "issuing_state": "TX",
             })
+            self.assertEqual(details["review_status"], "PENDING_HUMAN_REVIEW")
             self.assertEqual(details["ocr"]["text_blocks"][0]["text"],
                              "License Number: SYNTHETIC-123\\nState: TX")
+            self.assertTrue(details["human_review_required"])
             mime, restored, source_sha256 = service.get_document_source(
                 self.db.owner_auth(), session_id, document_id
             )
