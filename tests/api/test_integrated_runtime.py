@@ -81,6 +81,7 @@ def test_integrated_runtime_mounts_capture_and_internal_analysis_only():
                 manifest_response = client.get("/manifest.webmanifest")
                 assert manifest_response.status_code == 200
                 assert manifest_response.headers["content-type"].startswith("application/manifest+json")
+                assert manifest_response.headers["cache-control"] == "no-store"
                 manifest = manifest_response.json()
                 assert manifest["display"] == "standalone"
                 assert manifest["start_url"] == "/"
