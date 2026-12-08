@@ -63,7 +63,7 @@ CREATE POLICY claim_case_documents_tenant_isolation ON faos.claim_case_documents
  WITH CHECK (tenant_id=faos.tenant_id());
 
 GRANT SELECT,INSERT ON faos.claim_case_documents TO faos_app;
-GRANT UPDATE(extraction_nonce,extraction_ciphertext,encryption_key_id,review_status,reviewed_by,reviewed_at,updated_at) ON faos.claim_case_documents TO faos_app;
+GRANT UPDATE(source_nonce,source_ciphertext,extraction_nonce,extraction_ciphertext,encryption_key_id,review_status,reviewed_by,reviewed_at,updated_at) ON faos.claim_case_documents TO faos_app;
 GRANT SELECT,INSERT,UPDATE,DELETE ON faos.claim_case_documents TO faos_writer;
 
 -- Consent withdrawal removes encrypted source bytes and all encrypted derivatives
