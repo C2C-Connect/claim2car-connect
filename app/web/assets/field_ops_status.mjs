@@ -1,6 +1,6 @@
 /**
  * Field-ops status strip for the Claim2Car operator shell.
- * Surfaces network, auth, pending original queue, and service-worker shell state.
+ * Self-initializing: observes network, auth label, pending sync button, and service worker.
  * Does not claim field qualification.
  */
 
@@ -19,41 +19,46 @@ function renderNetwork() {
     online ? "ok" : "bad",
     online ? "Network · online" : "Network · offline",
   );
-  const legacy = document.getElementById("connection-state");
-  if (legacy && !legacy.dataset.fieldOpsBound) {
-    legacy.dataset.fieldOpsBound = "1";
-  }
 }
 
-let authConnected = false;
-let authRole = null;
-let pendingCount = 0;
-
-function renderAuth() {
-  if (!authConnected) {
+function renderAuthFromDom() {
+  const node = document.getElementById("connection-state");
+  const raw = (node?.textContent || "").trim();
+  if (!raw || /^not connected$/i.test(raw)) {
     setChip("field-chip-auth", "muted", "Auth · not connected");
     return;
   }
-  const role = authRole || "operator";
+  const m = raw.match(/Connected\s*·\s*(\S+)/i);
+  const role = m ? m[1] : "connected";
   setChip("field-chip-auth", "ok", "Auth · " + role);
 }
 
-function renderQueue() {
-  if (!authConnected) {
+function renderQueueFromDom() {
+  const btn = document.getElementById("sync-pending-evidence");
+  const label = (btn?.textContent || "").trim();
+  if (!label || /unavailable|idle/i.test(label)) {
     setChip("field-chip-queue", "muted", "Queue · idle");
     return;
   }
-  if (pendingCount > 0) {
+  if (/all originals synced/i.test(label)) {
+    setChip("field-chip-queue", "ok", "Queue · synced");
+    return;
+  }
+  const pending = label.match(/(\d+)\s+pending/i);
+  if (pending) {
+    const n = pending[1];
     setChip(
       "field-chip-queue",
       "warn",
-      pendingCount === 1
-        ? "Queue · 1 original pending"
-        : `Queue · ${pendingCount} originals pending`,
+      n === "1" ? "Queue · 1 original pending" : `Queue · ${n} originals pending`,
     );
     return;
   }
-  setChip("field-chip-queue", "ok", "Queue · synced");
+  if (/pending|waiting|sync/i.test(label)) {
+    setChip("field-chip-queue", "warn", "Queue · " + label.slice(0, 48));
+    return;
+  }
+  setChip("field-chip-queue", "muted", "Queue · " + label.slice(0, 40));
 }
 
 async function renderShell() {
@@ -83,33 +88,39 @@ async function renderShell() {
 
 function renderAll() {
   renderNetwork();
-  renderAuth();
-  renderQueue();
+  renderAuthFromDom();
+  renderQueueFromDom();
   void renderShell();
 }
 
-export function setFieldOpsPending(count) {
-  pendingCount = Number.isFinite(count) && count > 0 ? Math.floor(count) : 0;
-  renderQueue();
+function observeDom() {
+  const targets = [
+    document.getElementById("connection-state"),
+    document.getElementById("sync-pending-evidence"),
+  ].filter(Boolean);
+  if (!targets.length || typeof MutationObserver === "undefined") return;
+  const observer = new MutationObserver(() => {
+    renderAuthFromDom();
+    renderQueueFromDom();
+  });
+  for (const node of targets) {
+    observer.observe(node, {
+      characterData: true,
+      childList: true,
+      subtree: true,
+      attributes: true,
+    });
+  }
 }
 
-export function setFieldOpsAuth(connected, role) {
-  authConnected = Boolean(connected);
-  authRole = role || null;
-  if (!authConnected) pendingCount = 0;
-  renderAuth();
-  renderQueue();
-}
-
-export function initFieldOpsStatus() {
+function initFieldOpsStatus() {
   renderAll();
+  observeDom();
   window.addEventListener("online", () => {
     renderNetwork();
     void renderShell();
   });
-  window.addEventListener("offline", () => {
-    renderNetwork();
-  });
+  window.addEventListener("offline", renderNetwork);
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.ready.then(() => renderShell()).catch(() => {});
     navigator.serviceWorker.addEventListener("controllerchange", () => {
@@ -117,6 +128,14 @@ export function initFieldOpsStatus() {
     });
   }
   window.setInterval(() => {
+    renderAuthFromDom();
+    renderQueueFromDom();
     void renderShell();
-  }, 30000);
+  }, 15000);
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", initFieldOpsStatus);
+} else {
+  initFieldOpsStatus();
 }
