@@ -130,6 +130,12 @@ def verify(report,admin,connections,fixture_connections,tenants,session):
         for tenant_index,tenant in enumerate(tenants):
             admin.execute('INSERT INTO faos.claim_cases(tenant_id,claim_id,request_id,created_by,owner_actor_id) VALUES (%s,%s,%s,%s,%s)',(tenant,ids['claim'],ids['request'],'synthetic-matrix','synthetic-matrix'))
             admin.execute('INSERT INTO faos.claim_case_incident_intake(tenant_id,claim_id,owner_actor_id,request_id,incident_occurred_at,incident_type,incident_city,incident_region,incident_postal_code) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)',(tenant,ids['claim'],'synthetic-matrix',ids['request'],'2026-01-01T00:00:00Z','collision','San Antonio','TX','78201'))
+            admin.execute(
+                'INSERT INTO faos.claim_case_documents(tenant_id,session_id,claim_id,document_id,owner_actor_id,request_id,document_type,side,mime_type,source_sha256,source_byte_length,source_nonce,source_ciphertext,extraction_nonce,extraction_ciphertext,encryption_key_id,ocr_engine,ocr_status,review_status) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)',
+                (tenant,session,ids['claim'],uuid.uuid4(),'synthetic-matrix',uuid.uuid4(),
+                 'insurance_card','single','image/jpeg',digest,10,b'0'*12,b'0'*26,
+                 b'1'*12,b'1'*26,'matrix-key','NONE','OCR_UNAVAILABLE','PENDING_HUMAN_REVIEW'))
+
             admin.execute('INSERT INTO faos.users VALUES (%s,%s,%s)',(tenant,ids['user'],'matrix-subject'))
             admin.execute('INSERT INTO faos.memberships VALUES (%s,%s,%s,%s)',(tenant,ids['user'],ids['membership'],'synthetic-matrix'))
             admin.execute('INSERT INTO faos.dealer_groups VALUES (%s,%s,%s)',(tenant,ids['group'],'synthetic matrix'))
@@ -211,9 +217,11 @@ def verify(report,admin,connections,fixture_connections,tenants,session):
                 privileges = conn.execute("SELECT has_table_privilege(current_user,%s,'INSERT'),has_table_privilege(current_user,%s,'UPDATE'),has_table_privilege(current_user,%s,'DELETE')",('faos.'+table,)*3).fetchone()
                 cursor = admin.execute(sql.SQL('SELECT * FROM {} WHERE tenant_id=%s LIMIT 1').format(target),(other,))
                 values = dict(zip((column.name for column in cursor.description),cursor.fetchone()))
-                key = {'square_sandbox_payment_intents':'payment_intent_id','square_sandbox_payment_reconciliations':'payment_intent_id','square_sandbox_webhook_receipts':'provider_event_id','users':'user_id','memberships':'membership_id','dealer_groups':'group_id','dealer_locations':'location_id','sessions':'session_id','events':'event_id','completion_receipts':'request_id','claim_cases':'claim_id','claim_case_incident_intake':'request_id'}.get(table)
+                key = {'square_sandbox_payment_intents':'payment_intent_id','square_sandbox_payment_reconciliations':'payment_intent_id','square_sandbox_webhook_receipts':'provider_event_id','users':'user_id','memberships':'membership_id','dealer_groups':'group_id','dealer_locations':'location_id','sessions':'session_id','events':'event_id','completion_receipts':'request_id','claim_cases':'claim_id','claim_case_incident_intake':'request_id','claim_case_documents':'document_id'}.get(table)
                 if key:
                     values[key] = str(uuid.uuid4())
+                if table=='claim_case_documents':
+                    values['request_id'] = str(uuid.uuid4())
                 if table=='claim_case_incident_intake':
                     values['claim_id'] = ids['claim']
                     values['owner_actor_id'] = 'synthetic-matrix'
@@ -281,6 +289,7 @@ def verify(report,admin,connections,fixture_connections,tenants,session):
         matrix['status'] = 'PASS'
     finally:
         for tenant in tenants:
+            admin.execute('DELETE FROM faos.claim_case_documents WHERE tenant_id=%s AND owner_actor_id=%s',(tenant,'synthetic-matrix'))
             admin.execute('DELETE FROM faos.derived_artifact_deletion_outbox WHERE tenant_id=%s AND session_id=%s AND requested_by=%s',(tenant,session,'synthetic-matrix'))
             admin.execute('DELETE FROM faos.original_artifact_deletion_outbox WHERE tenant_id=%s AND session_id=%s AND requested_by=%s',(tenant,session,'synthetic-matrix'))
             admin.execute('DELETE FROM faos.square_sandbox_webhook_receipts WHERE tenant_id=%s AND provider_event_id LIKE %s',(tenant,'matrix-webhook-%'))
