@@ -64,6 +64,17 @@ class IncidentDocumentCryptoTests(unittest.TestCase):
             ocr_client=self.ocr,
         )
 
+    def test_document_consent_rejects_missing_or_stale_disclosure_digest(self):
+        for version,digest in ((None,None),("incident-document-v1","0"*64)):
+            with self.subTest(version=version,digest=digest):
+                with self.assertRaisesRegex(CaptureSessionConflict,"INCIDENT_DOCUMENT_DISCLOSURE_BINDING_MISMATCH"):
+                    self.service.record_consent(
+                        "Bearer unused","00000000-0000-0000-0000-000000000001",
+                        request_id="00000000-0000-0000-0000-000000000002",
+                        document_type="drivers_license",accepted=True,
+                        disclosure_version=version,disclosure_sha256=digest,
+                    )
+
     def test_document_disclosure_is_versioned_and_hashes_exact_source_bytes(self):
         disclosure,digest = load_incident_document_disclosure()
         path = __import__("pathlib").Path(__file__).resolve().parents[2] / "contracts" / "incident-document-disclosure-v1.json"
