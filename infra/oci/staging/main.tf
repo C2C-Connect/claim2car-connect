@@ -115,8 +115,13 @@ resource "oci_core_instance" "staging" {
       error_message = "A1 Flex memory must be at least 6 GB per OCPU."
     }
     precondition {
-      condition     = !var.enable_private_runcommand_deploy || (can(regex("^ocid1\\.tenancy\\.", var.tenancy_ocid)) && can(regex("^ocid1\\.vaultsecret\\.", var.ocir_auth_secret_ocid)))
-      error_message = "Private Run Command deployment requires tenancy_ocid and the exact OCIR Vault secret OCID."
+      condition     = !var.enable_private_runcommand_deploy || (
+        can(regex("^ocid1\\.tenancy\\.", var.tenancy_ocid)) &&
+        can(regex("^ocid1\\.vaultsecret\\.", var.ocir_auth_secret_ocid)) &&
+        can(regex("^ocid1\\.vaultsecret\\.", var.document_kek_secret_ocid)) &&
+        can(regex("^ocid1\\.vaultsecret\\.", var.ocr_service_token_secret_ocid))
+      )
+      error_message = "Private Run Command deployment requires tenancy_ocid and exact OCIR, document KEK, and OCR token Vault secret OCIDs."
     }
   }
 }
@@ -167,9 +172,11 @@ resource "oci_identity_policy" "staging_runcommand" {
   count          = var.enable_private_runcommand_deploy ? 1 : 0
   compartment_id = var.tenancy_ocid
   name           = "${var.display_name_prefix}-runcommand-policy"
-  description    = "Restricted Run Command execution and read access to the single OCIR Vault secret."
+  description    = "Restricted Run Command execution and read access to the three explicitly scoped OCIR, document KEK, and OCR token Vault secrets."
   statements = [
     "Allow dynamic-group ${local.runcommand_dynamic_group_name} to use instance-agent-command-execution-family in compartment id ${var.compartment_ocid} where request.instance.id = target.instance.id",
-    "Allow dynamic-group ${local.runcommand_dynamic_group_name} to read secret-bundles in compartment id ${var.compartment_ocid} where target.secret.id = '${var.ocir_auth_secret_ocid}'"
+    "Allow dynamic-group ${local.runcommand_dynamic_group_name} to read secret-bundles in compartment id ${var.compartment_ocid} where target.secret.id = '${var.ocir_auth_secret_ocid}'",
+    "Allow dynamic-group ${local.runcommand_dynamic_group_name} to read secret-bundles in compartment id ${var.compartment_ocid} where target.secret.id = '${var.document_kek_secret_ocid}'",
+    "Allow dynamic-group ${local.runcommand_dynamic_group_name} to read secret-bundles in compartment id ${var.compartment_ocid} where target.secret.id = '${var.ocr_service_token_secret_ocid}'"
   ]
 }
