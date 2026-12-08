@@ -91,7 +91,9 @@
         <div class="rule"></div>
         <h4>Vehicle reference</h4>
         <label for="vin">VIN</label><input id="vin" maxlength="17" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="17-character VIN" enterkeyhint="done">
+        <button id="preview-vin-decode" class="secondary">Decode VIN using public NHTSA data</button>
         <button id="save-vin" class="secondary">Validate and record VIN</button>
+        <p id="vehicle-intelligence-status" class="fine" aria-live="polite">VIN decode is public manufacturer-reported information; it does not establish ownership or physical condition.</p>
         <div class="rule"></div>
         <h4>Original evidence capture</h4>
         <p class="fine">Choose a photo for each slot. On iPad Safari, the rear-camera capture option is offered where supported; operators may also choose an existing photo. The original file bytes are saved in this browser's IndexedDB queue before upload and are synchronized unchanged in FIFO order. Pending originals can be retried after connectivity returns or the page is reopened. Pending originals are AES-GCM encrypted in IndexedDB with authenticated capture metadata using a key derived from the operator token held only in memory; re-enter the same token to recover and sync. This is not WORM storage or a field-qualified durability guarantee. Do not use real participant evidence until the staging, legal, and device gates are satisfied. Review each image yourself and check its quality box only when the required view is clear and usable; this is an advisory operator attestation, not an automated image-quality assessment.</p>
@@ -100,6 +102,7 @@
         <button id="seal-first-evidence" class="secondary" disabled>Seal one verified original</button>
         <p class="fine">A single-artifact seal proves one original only. The incident remains incomplete until all required 12-v1 slots and checks are completed and the full manifest is sealed.</p>
         <button id="record-quality" class="secondary">Record advisory quality checks</button>
+        <button id="analyze-registered-images" class="secondary">Analyze registered images (descriptive only)</button>
         <button id="seal-case" class="primary">Seal verified evidence manifest</button>
         <p id="operator-message" class="message" role="status"></p>
       </section>
