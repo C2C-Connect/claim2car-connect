@@ -4,6 +4,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import hashlib
 import json
+import math
 import os
 import re
 from pathlib import Path
@@ -349,6 +350,17 @@ class IncidentDocumentService:
                 or type(result.get("text_blocks")) is not list or len(result["text_blocks"]) > 10000
                 or not isinstance(result.get("engine_version"), str)):
             raise IncidentDocumentOCRUnavailable("INCIDENT_DOCUMENT_OCR_RESPONSE_INVALID")
+        for block in result["text_blocks"]:
+            if (type(block) is not dict or not isinstance(block.get("text"), str)
+                    or len(block["text"]) > 4000
+                    or isinstance(block.get("confidence"), bool)
+                    or not isinstance(block.get("confidence"), (int, float))
+                    or not math.isfinite(float(block["confidence"]))
+                    or not 0 <= float(block["confidence"]) <= 1
+                    or type(block.get("bbox_xyxy_pixels")) is not list
+                    or len(block["bbox_xyxy_pixels"]) != 4
+                    or any(type(value) is not int for value in block["bbox_xyxy_pixels"])):
+                raise IncidentDocumentOCRUnavailable("INCIDENT_DOCUMENT_OCR_RESPONSE_INVALID")
         fields = extract_labeled_fields(result["text_blocks"])
         payload = {
             "text_blocks": result["text_blocks"],
