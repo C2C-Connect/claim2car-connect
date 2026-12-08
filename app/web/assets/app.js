@@ -418,6 +418,7 @@ async function recordIncidentDocumentConsent(accepted) {
     message("incident-document-consent-message",accepted
       ? "Separate " + documentType.replaceAll("_"," ") + " consent recorded."
       : "Consent withdrawn. The selected document type's encrypted live records were purged.");
+    if (!accepted) $("incident-document-consent-accepted").checked = false;
     if (!accepted && activeSession === id) await refreshIncidentDocuments();
   } catch(error) {
     message("incident-document-consent-message",error.message,true);
@@ -1127,6 +1128,7 @@ $("record-incident-consent").addEventListener("click",()=>recordIncidentConsent(
 $("withdraw-incident-consent").addEventListener("click",()=>recordIncidentConsent(false));
 $("record-incident-document-consent").addEventListener("click",()=>recordIncidentDocumentConsent(true));
 $("withdraw-incident-document-consent").addEventListener("click",()=>recordIncidentDocumentConsent(false));
+$("incident-document-consent-type").addEventListener("change",()=>{$("incident-document-consent-accepted").checked=false;});
 $("upload-incident-document").addEventListener("click",uploadIncidentDocument);
 $("refresh-incident-documents").addEventListener("click",refreshIncidentDocuments);
 $("submit-incident-intake").addEventListener("click",submitIncidentIntake);
