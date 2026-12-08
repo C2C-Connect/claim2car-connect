@@ -1,4 +1,4 @@
-import json,subprocess
+import json,re,subprocess
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
 def test_bootstrap_credentials_and_permissions(tmp_path):
