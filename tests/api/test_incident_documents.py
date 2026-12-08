@@ -43,6 +43,7 @@ class IncidentDocumentRouteCompositionTests(unittest.TestCase):
         self.assertIn("/v1/capture-sessions/{session_id}/incident-document-consent", paths)
         self.assertIn("/v1/capture-sessions/{session_id}/incident-documents", paths)
         self.assertIn("/v1/capture-sessions/{session_id}/incident-documents/{document_id}", paths)
+        self.assertIn("/v1/capture-sessions/{session_id}/incident-documents/{document_id}/source", paths)
         self.assertIn("/v1/capture-sessions/{session_id}/incident-documents/{document_id}/review", paths)
 
 
