@@ -215,6 +215,10 @@ def test_terraform_runcommand_secret_access_is_scoped_to_secret_ocid():
     variables=(ROOT/"infra/oci/staging/variables.tf").read_text()
     assert "enable_private_runcommand_deploy" in variables
     assert "target.secret.id = '${var.ocir_auth_secret_ocid}'" in terraform
+    assert "target.secret.id = '${var.document_kek_secret_ocid}'" in terraform
+    assert "target.secret.id = '${var.ocr_service_token_secret_ocid}'" in terraform
+    assert "document_kek_secret_ocid" in variables
+    assert "ocr_service_token_secret_ocid" in variables
     assert "in compartment id ${var.compartment_ocid}" in terraform
     assert "instance.id = '${oci_core_instance.staging.id}'" in terraform
 
@@ -249,3 +253,27 @@ def test_cloud_init_deploy_wrapper_has_valid_bash_syntax():
     block=section.split("content: |",1)[1].split("\n  - path:",1)[0]
     script=textwrap.dedent(block)
     subprocess.run(["bash","-n"],input=script,text=True,check=True)
+
+def test_publish_workflow_builds_matching_arm64_private_ocr_image():
+    workflow=(ROOT/".github/workflows/oci-integrated-image-publish.yml").read_text()
+    assert "workers/document_ocr/Dockerfile" in workflow
+    assert "platforms: linux/arm64" in workflow
+    assert "ocr-sha-" in workflow
+    assert "OCR_DIGEST" in workflow
+    assert "provenance: true" in workflow and "sbom: true" in workflow
+
+
+def test_runtime_deploy_starts_private_ocr_and_tenant_bound_deletion_worker():
+    script=(ROOT/"scripts/oci_staging_runtime_deploy.sh").read_text()
+    assert "claim2car-ocr:8081" in script
+    assert "claim2car-deletion-worker" in script
+    assert "python -m app.consent_deletion_worker --loop" in script
+    assert "C2C_DELETION_WORKER_DATABASE_URL_FILE" in script
+    assert "C2C_DOCUMENT_KEK_KEYRING_FILE" in script
+    assert "C2C_OCR_SERVICE_TOKEN_FILE" in script
+    assert "OCI_DOCUMENT_KEK_SECRET_OCID" in script
+    assert "OCI_OCR_SERVICE_TOKEN_SECRET_OCID" in script
+    assert "last-worker-image-ref" in script
+    assert "--network-alias claim2car-ocr" in script
+    assert "--publish" not in script and "-p 8081" not in script
+
