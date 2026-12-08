@@ -78,7 +78,7 @@ class MigrationControlsIntegration(unittest.TestCase):
 
     def test_default_entry_point_clean_full_initialization_and_rerun(self):
         plan = self.authority_plan()
-        self.assertEqual(plan[-1].name,'0041_vehicle_recall_enrichment_event.sql')
+        self.assertEqual(plan[-1].name,'0042_encrypted_incident_documents.sql')
         with patch.dict(os.environ,{'MIGRATION_DATABASE_URL':self.url}):
             self.assertEqual(run_migrations(),tuple(item.name for item in plan))
             event_constraint = self.admin_db.execute(
@@ -87,6 +87,12 @@ class MigrationControlsIntegration(unittest.TestCase):
             ).fetchone()[0]
             self.assertIn('VEHICLE_RECALLS_ENRICHED', event_constraint)
             self.assertIn('ARTIFACT_QUALITY_ANALYZED', event_constraint)
+            self.assertIn('INCIDENT_DOCUMENT_CAPTURED', event_constraint)
+            self.assertIn('INCIDENT_DOCUMENT_OCR_RETRY_FAILED', event_constraint)
+            self.assertTrue(self.admin_db.execute("SELECT c.relrowsecurity AND c.relforcerowsecurity FROM pg_class c WHERE c.oid='faos.claim_case_documents'::regclass").fetchone()[0])
+            self.assertEqual(self.admin_db.execute("SELECT count(*) FROM pg_trigger WHERE tgrelid='faos.events'::regclass AND tgname='claim_case_documents_withdrawal_purge' AND NOT tgisinternal").fetchone()[0],1)
+            self.assertFalse(self.admin_db.execute("SELECT has_table_privilege('faos_app','faos.claim_case_documents','DELETE')").fetchone()[0])
+            self.assertTrue(self.admin_db.execute("SELECT has_column_privilege('faos_app','faos.claim_case_documents','extraction_ciphertext','UPDATE')").fetchone()[0])
             vpic_snapshot_function = self.admin_db.execute(
                 "SELECT pg_get_functiondef('faos.record_vehicle_decode_snapshot(uuid,uuid,text,uuid,text,text,timestamptz,text,text,text,jsonb,text,text)'::regprocedure)"
             ).fetchone()[0]
@@ -254,7 +260,7 @@ class MigrationControlsIntegration(unittest.TestCase):
         apply(self.conn,legacy)
         self.assertIsNone(self.conn.execute("SELECT to_regclass('faos.tenant_login_bindings')").fetchone()[0])
         with patch.dict(os.environ,{'MIGRATION_DATABASE_URL':self.url}):
-            self.assertEqual(run_migrations(),('0008_tenant_login_authority.sql','0009_integer_financial_ledger.sql','0010_claim_case_registry.sql','0011_claim_case_idempotency_conflicts.sql','0012_claim_case_retry_without_update_lock.sql','0013_claim_case_capture_session.sql','0014_claim_case_incident_intake.sql','0015_incident_event_kinds.sql','0016_claim_case_incident_read_boundary.sql','0017_event_contract_parity.sql','0018_capture_protocol_session_binding.sql','0019_manifest_root_protocol_binding.sql','0020_collision_lifecycle_record.sql','0021_collision_claim_link.sql','0022_collision_vehicle_capture_link.sql','0023_consented_vehicle_profile.sql','0024_audited_capture_exceptions_pause_resume.sql','0025_square_sandbox_payment_intents.sql','0026_square_sandbox_webhook_reconciliation.sql','0027_capture_protocol_16_v2.sql','0028_persistent_event_hash_chain.sql','0029_manifest_root_chain_context_binding.sql','0030_runtime_manifest_registration.sql','0031_faos_v2_manifest_root_protocol.sql','0032_original_artifact_deletion_outbox.sql','0033_damage_assessment_report_and_deletion.sql','0034_gavel_12_v1_default.sql','0035_consent_withdrawal_queue_ack.sql','0036_consent_deletion_worker.sql','0037_damage_assessment_reports_and_derived_deletion.sql','0038_derived_report_event_kind_compatibility.sql','0039_public_vpic_and_vin_retention.sql','0040_single_artifact_evidence_spine.sql','0041_vehicle_recall_enrichment_event.sql'))
+            self.assertEqual(run_migrations(),('0008_tenant_login_authority.sql','0009_integer_financial_ledger.sql','0010_claim_case_registry.sql','0011_claim_case_idempotency_conflicts.sql','0012_claim_case_retry_without_update_lock.sql','0013_claim_case_capture_session.sql','0014_claim_case_incident_intake.sql','0015_incident_event_kinds.sql','0016_claim_case_incident_read_boundary.sql','0017_event_contract_parity.sql','0018_capture_protocol_session_binding.sql','0019_manifest_root_protocol_binding.sql','0020_collision_lifecycle_record.sql','0021_collision_claim_link.sql','0022_collision_vehicle_capture_link.sql','0023_consented_vehicle_profile.sql','0024_audited_capture_exceptions_pause_resume.sql','0025_square_sandbox_payment_intents.sql','0026_square_sandbox_webhook_reconciliation.sql','0027_capture_protocol_16_v2.sql','0028_persistent_event_hash_chain.sql','0029_manifest_root_chain_context_binding.sql','0030_runtime_manifest_registration.sql','0031_faos_v2_manifest_root_protocol.sql','0032_original_artifact_deletion_outbox.sql','0033_damage_assessment_report_and_deletion.sql','0034_gavel_12_v1_default.sql','0035_consent_withdrawal_queue_ack.sql','0036_consent_deletion_worker.sql','0037_damage_assessment_reports_and_derived_deletion.sql','0038_derived_report_event_kind_compatibility.sql','0039_public_vpic_and_vin_retention.sql','0040_single_artifact_evidence_spine.sql','0041_vehicle_recall_enrichment_event.sql','0042_encrypted_incident_documents.sql'))
             self.assertEqual(run_migrations(),())
         self.assertEqual(self.history(),[(item.name,item.sha256) for item in self.authority_plan()])
 
