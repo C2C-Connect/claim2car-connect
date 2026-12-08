@@ -151,7 +151,7 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
         })
         self.assertEqual(result['status'], 'PASS', result['failed_sql_checks'])
 
-    def test_db02_accepts_the_complete_41_migration_inventory(self):
+    def test_db02_accepts_the_complete_42_migration_inventory(self):
         names = [
             '0001_tenant_registry.sql', '0002_event_journal.sql',
             '0003_completion_lock.sql', '0004_manifest_roots.sql',
@@ -184,6 +184,7 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
             '0039_public_vpic_and_vin_retention.sql',
             '0040_single_artifact_evidence_spine.sql',
             '0041_vehicle_recall_enrichment_event.sql',
+            '0042_encrypted_incident_documents.sql',
         ]
         selectors = (
             'test_migration_plan.MigrationPlanTests.test_order',
@@ -248,7 +249,7 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
             '0040_single_artifact_evidence_spine.sql',
             ]))
 
-    def test_rejects_unreviewed_migration_after_0041(self):
+    def test_rejects_unreviewed_migration_after_0042(self):
         with self.assertRaisesRegex(AssertionError, 'UNEXPECTED_AUTHORITY_MIGRATION_AFTER_0042'):
             validate_authority_migration_inventory(self.inventory([
                 '0017_event_contract_parity.sql',
@@ -276,7 +277,8 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
                 '0039_public_vpic_and_vin_retention.sql',
             '0040_single_artifact_evidence_spine.sql',
                 '0041_vehicle_recall_enrichment_event.sql',
-            '0043_unreviewed.sql',
+                '0042_encrypted_incident_documents.sql',
+                '0043_unreviewed.sql',
             ]))
 
 
