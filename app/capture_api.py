@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Literal, NoReturn
 from uuid import UUID
 
-from fastapi import Depends, Header, HTTPException, Query
+from fastapi import Depends, File, Form, Header, HTTPException, Query, UploadFile
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
@@ -30,6 +30,9 @@ from app.main import Settings, create_app
 from database.claim_cases import ClaimCaseConflict, ClaimCaseNotFound, ClaimCaseStore
 from database.collision_lifecycle import CollisionLifecycleConflict, CollisionLifecycleNotFound, CollisionLifecycleStore
 from database.incident_intake import IncidentIntakeService
+from database.incident_documents import (
+    IncidentDocumentService, PrivateOcrClient, MAX_DOCUMENT_BYTES,
+)
 from database.capture_sessions import (
     CaptureAuthorizationError, CaptureSessionConflict, CaptureSessionNotFound,
     CaptureSessionStore, CaptureStorageUnavailable,
@@ -98,6 +101,19 @@ class CollisionVehicleLinkRequest(BaseModel):
 class IncidentConsentRequest(BaseModel):
     request_id: UUID
     accepted: StrictBool
+    class Config:
+        extra = 'forbid'
+
+class IncidentDocumentConsentRequest(BaseModel):
+    request_id: UUID
+    document_type: Literal['insurance_card','vehicle_registration','drivers_license']
+    accepted: StrictBool
+    class Config:
+        extra = 'forbid'
+
+class IncidentDocumentReviewRequest(BaseModel):
+    request_id: UUID
+    confirmed_fields: dict[StrictStr, StrictStr]
     class Config:
         extra = 'forbid'
 
@@ -384,6 +400,7 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
     evidence = None
     spine = None
     incident_intake = None
+    incident_documents = None
     if enable_evidence:
         root = os.environ.get('C2C_ARTIFACT_STORAGE_ROOT')
         pepper = os.environ.get('C2C_VIN_HMAC_PEPPER')
@@ -394,6 +411,16 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
         )
         spine = EvidenceSpineService(evidence)
         incident_intake = IncidentIntakeService(runtime.store)
+        if os.environ.get('C2C_INCIDENT_DOCUMENTS_ENABLED', '').strip().lower() == 'true':
+            incident_documents = IncidentDocumentService(
+                runtime.store,
+                encryption_key=os.environ.get('C2C_DOCUMENT_ENCRYPTION_KEY', ''),
+                encryption_key_id=os.environ.get('C2C_DOCUMENT_ENCRYPTION_KEY_ID', ''),
+                ocr_client=PrivateOcrClient(
+                    os.environ.get('C2C_OCR_SERVICE_URL', ''),
+                    os.environ.get('C2C_OCR_SERVICE_TOKEN', ''),
+                ),
+            )
 
     @api.exception_handler(RequestValidationError)
     async def invalid_capture_request(request, error):
@@ -690,6 +717,67 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
                 _fail(503, 'INCIDENT_INTAKE_NOT_ENABLED')
             return invoke_evidence(incident_intake.record_consent, authorization, session_id,
                                    request_id=body.request_id, accepted=body.accepted)
+
+        @api.post('/v1/capture-sessions/{session_id}/incident-document-consent')
+        def record_incident_document_consent(
+            session_id: UUID, body: IncidentDocumentConsentRequest,
+            authorization: str = Depends(authorize),
+        ):
+            if incident_documents is None:
+                _fail(503, 'INCIDENT_DOCUMENT_PROCESSING_NOT_CONFIGURED')
+            return invoke_evidence(
+                incident_documents.record_consent, authorization, session_id,
+                request_id=body.request_id, document_type=body.document_type,
+                accepted=body.accepted,
+            )
+
+        @api.post('/v1/capture-sessions/{session_id}/incident-documents')
+        async def upload_incident_document(
+            session_id: UUID,
+            request_id: UUID = Form(...),
+            document_type: Literal['insurance_card','vehicle_registration','drivers_license'] = Form(...),
+            side: Literal['front','back','single'] = Form(...),
+            file: UploadFile = File(...),
+            authorization: str = Depends(authorize),
+        ):
+            if incident_documents is None:
+                _fail(503, 'INCIDENT_DOCUMENT_PROCESSING_NOT_CONFIGURED')
+            raw = await file.read(MAX_DOCUMENT_BYTES + 1)
+            if not raw or len(raw) > MAX_DOCUMENT_BYTES:
+                _fail(413 if len(raw) > MAX_DOCUMENT_BYTES else 400, 'DOCUMENT_SIZE_INVALID')
+            return invoke_evidence(
+                incident_documents.capture_document, authorization, session_id,
+                request_id=request_id, document_type=document_type, side=side,
+                raw=raw, mime_type=file.content_type or '',
+            )
+
+        @api.get('/v1/capture-sessions/{session_id}/incident-documents')
+        def list_incident_documents(session_id: UUID, authorization: str = Depends(authorize)):
+            if incident_documents is None:
+                _fail(503, 'INCIDENT_DOCUMENT_PROCESSING_NOT_CONFIGURED')
+            return invoke_evidence(incident_documents.list_documents, authorization, session_id)
+
+        @api.get('/v1/capture-sessions/{session_id}/incident-documents/{document_id}')
+        def get_incident_document(
+            session_id: UUID, document_id: UUID, authorization: str = Depends(authorize),
+        ):
+            if incident_documents is None:
+                _fail(503, 'INCIDENT_DOCUMENT_PROCESSING_NOT_CONFIGURED')
+            return invoke_evidence(
+                incident_documents.get_document, authorization, session_id, document_id
+            )
+
+        @api.post('/v1/capture-sessions/{session_id}/incident-documents/{document_id}/review')
+        def review_incident_document(
+            session_id: UUID, document_id: UUID, body: IncidentDocumentReviewRequest,
+            authorization: str = Depends(authorize),
+        ):
+            if incident_documents is None:
+                _fail(503, 'INCIDENT_DOCUMENT_PROCESSING_NOT_CONFIGURED')
+            return invoke_evidence(
+                incident_documents.review_document, authorization, session_id, document_id,
+                request_id=body.request_id, confirmed_fields=body.confirmed_fields,
+            )
 
         @api.post('/v1/capture-sessions/{session_id}/incident-intake')
         def record_incident_intake(session_id: UUID, body: IncidentIntakeRequest, authorization: str = Depends(authorize)):
