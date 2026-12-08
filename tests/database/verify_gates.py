@@ -164,9 +164,9 @@ def _check_map(diagnostics):
 def _matrix_ok(check):
     if not isinstance(check, dict) or check.get("status") != "PASS":
         return False
-    if check.get("table_count") != 19 or check.get("tenant_directions") != 2:
+    if check.get("table_count") != 20 or check.get("tenant_directions") != 2:
         return False
-    if check.get("assertion_count") != 380 or len(check.get("results", [])) != 38:
+    if check.get("assertion_count") != 400 or len(check.get("results", [])) != 40:
         return False
     required = {
         "rls_flags", "own_read", "cross_read", "cross_insert", "cross_update",
