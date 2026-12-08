@@ -8,7 +8,7 @@
 | Capability | Resource | Code | Status |
 |---|---|---|---|
 | VIN specifications | NHTSA vPIC | app/vehicle_intelligence/vpic.py | Already integrated before this branch |
-| Recall context | NHTSA Recalls API | app/vehicle_intelligence/recalls.py | Adapter implemented; incident persistence/route not wired |
+| Recall context | NHTSA Recalls API | app/vehicle_intelligence/recalls.py + database/capture_evidence.py + app/capture_api.py | Persisted in canonical tenant event journal; POST/GET vehicle-intelligence routes wired |
 | Document OCR | PaddleOCR 3.8.0 | workers/document_ocr/ | Private stateless worker implemented; not deployed or connected |
 | Image descriptors | OpenCV | app/vision/opencv_quality.py | Adapter implemented; optional dependency not added to core runtime |
 | Human annotation | CVAT Community | app/intelligence_tapestry/cvat.py | CVAT rectangle-export mapper implemented; CVAT not deployed |
@@ -19,7 +19,7 @@ The machine-readable resource inventory is app.intelligence_tapestry.registry.re
 ## Data flow
 
 1. The existing tenant-authorized incident and 12-v1 session remain canonical.
-2. The existing vPIC client remains the only VIN decoder. Recall lookup consumes server-verified make/model/year attributes; its result is model-level context.
+2. The existing vPIC client remains the only VIN decoder. Recall lookup consumes make/model/year from the currently persisted server-side vPIC profile, binds the lookup to its VIN HMAC and vPIC response digest, and appends a separate VEHICLE_RECALLS_ENRICHED event. The operator API is POST /v1/capture-sessions/{session_id}/vehicle-recalls; GET /v1/capture-sessions/{session_id}/vehicle-intelligence returns the current linked profile and recall sidecar. The authority migration 0041_vehicle_recall_enrichment_event.sql adds the event kind without changing the original VIN or 12-v1 capture records.
 3. OCR accepts an already-authorized document artifact through a private service boundary. It returns text blocks, confidence, bounding boxes and the source SHA-256. It does not store files or results. The caller must persist a versioned extraction record against the immutable evidence artifact.
 4. OpenCV computes in-memory image-space descriptors. It never modifies the original bytes.
 5. CVAT rectangles are mapped to existing DamageAnnotation / DamageRegion types for controlled dataset curation. They are not claim findings or reviewer decisions.
@@ -42,7 +42,7 @@ The machine-readable resource inventory is app.intelligence_tapestry.registry.re
 2. Add tenant-bound extraction persistence and append-only extraction/review events in PostgreSQL, linked to source artifact ID/hash and engine version.
 3. Approve legal purpose, consent, retention and deletion for insurance cards, registrations and driver's licenses before real-participant OCR.
 4. Deploy CVAT Community in a restricted internal environment with access controls, backups and a reviewed label taxonomy.
-5. Persist recall results against the server-owned vehicle profile with source digest and retrieval timestamp.
+5. Apply authority migration 0041_vehicle_recall_enrichment_event.sql to the target database before enabling the recall routes. Recall results are now journal-persisted and linked to the current vPIC profile by source event ID, response digest and VIN HMAC.
 6. Schedule the public-reference collector only after source-specific terms review and retention approval.
 
 This branch does not provide identity proofing, document authenticity, insurance coverage verification, DMV/DPS access, VIN-level recall applicability, calibrated physical measurements, damage severity, fault, causation, repair estimating or automated adjudication. It does not make Gavel M1 accepted or authorize real-participant use.
