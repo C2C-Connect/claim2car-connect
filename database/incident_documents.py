@@ -218,6 +218,19 @@ def suggest_labeled_fields(document_type: str, text_blocks: list[dict]) -> list[
                     value = next_value
                     value_score, value_block_index = next_score, next_block_index
             if value:
+                candidate_value = value.strip()
+                validators = {
+                    "vehicle_year": r"\\d{4}",
+                    "vehicle_vin": r"[A-HJ-NPR-Z0-9]{17}",
+                    "registration_state": r"[A-Z]{2}",
+                    "issuing_state": r"[A-Z]{2}",
+                    "license_plate": r"[A-Z0-9 -]{2,16}",
+                    "license_number": r"[A-Z0-9-]{3,32}",
+                }
+                if field_name in validators and not re.fullmatch(
+                    validators[field_name], candidate_value, flags=re.IGNORECASE
+                ):
+                    continue
                 suggestions.append({
                     "field_name": field_name,
                     "value": value[:256],
