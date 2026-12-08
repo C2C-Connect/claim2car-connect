@@ -28,6 +28,17 @@ class IpadShellAssetTests(unittest.TestCase):
         self.assertIn('input.accept = "image/*"', source)
         self.assertIn('input.setAttribute("capture","environment")', source)
 
+    def test_vehicle_and_image_intelligence_are_wired_into_operator_shell(self):
+        html = (WEB / "index.html").read_text(encoding="utf-8")
+        source = (WEB / "assets" / "app.js").read_text(encoding="utf-8")
+        self.assertIn('id="preview-vin-decode"', html)
+        self.assertIn('id="vehicle-intelligence-status"', html)
+        self.assertIn('id="analyze-registered-images"', html)
+        self.assertIn('/api/v1/vehicle-decode-preview', source)
+        self.assertIn('/vehicle-profile', source)
+        self.assertIn('/vehicle-recalls', source)
+        self.assertIn('/quality-analysis', source)
+
     def test_touch_and_safe_area_rules_are_present(self):
         css = (WEB / "assets" / "app.css").read_text(encoding="utf-8")
         self.assertIn("env(safe-area-inset-top, 0px)", css)
