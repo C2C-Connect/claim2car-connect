@@ -32,8 +32,8 @@ for f in runtime.env capture-runtime.json postgres-init.sql seed-tenant.sql; do 
 source "$CONFIG/runtime.env"
 OCI_DOCUMENT_KEK_SECRET_OCID="${OCI_DOCUMENT_KEK_SECRET_OCID:-}"
 OCI_OCR_SERVICE_TOKEN_SECRET_OCID="${OCI_OCR_SERVICE_TOKEN_SECRET_OCID:-}"
-[[ "$OCI_DOCUMENT_KEK_SECRET_OCID" =~ ^ocid1\\.vaultsecret\\.[a-zA-Z0-9.]+$ ]] || fail "OCI_DOCUMENT_KEK_SECRET_OCID is missing or invalid in runtime.env."
-[[ "$OCI_OCR_SERVICE_TOKEN_SECRET_OCID" =~ ^ocid1\\.vaultsecret\\.[a-zA-Z0-9.]+$ ]] || fail "OCI_OCR_SERVICE_TOKEN_SECRET_OCID is missing or invalid in runtime.env."
+[[ "$OCI_DOCUMENT_KEK_SECRET_OCID" =~ ^ocid1\.vaultsecret\.[a-zA-Z0-9.]+$ ]] || fail "OCI_DOCUMENT_KEK_SECRET_OCID is missing or invalid in runtime.env."
+[[ "$OCI_OCR_SERVICE_TOKEN_SECRET_OCID" =~ ^ocid1\.vaultsecret\.[a-zA-Z0-9.]+$ ]] || fail "OCI_OCR_SERVICE_TOKEN_SECRET_OCID is missing or invalid in runtime.env."
 [[ "$IMAGE_REF" =~ :sha-([a-f0-9]{40})@sha256:[a-f0-9]{64}$ ]] || fail "Unable to bind OCR image tag to app commit."
 image_commit="${BASH_REMATCH[1]}"
 image_repository="${IMAGE_REF%%:sha-*}"
@@ -246,4 +246,6 @@ if ! run_app "$IMAGE_REF" || ! wait_for_app "$revision"; then
 fi
 systemctl enable --now podman-restart.service >/dev/null 2>&1 || fail "Podman restart service unavailable; reboot persistence cannot be guaranteed."
 printf '%s\n' "$IMAGE_REF" > "$CONFIG/last-image-ref"; chmod 0600 "$CONFIG/last-image-ref"
-echo "PASS: image deployed, readiness and exact revision checked. Loopback HTTP only; TLS/private access remains separate."
+printf '%s\n' "$OCR_IMAGE_REF" > "$CONFIG/last-ocr-image-ref"; chmod 0600 "$CONFIG/last-ocr-image-ref"
+unset C2C_DOCUMENT_KEK_KEYRING_FILE C2C_OCR_SERVICE_TOKEN_FILE C2C_OCR_SERVICE_URL C2C_DOCUMENT_KEK_ID
+echo "PASS: app and private OCR worker deployed; app readiness/revision and OCR health checked. OCR is isolated to the private Podman network."
