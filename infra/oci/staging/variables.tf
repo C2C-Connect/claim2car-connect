@@ -149,3 +149,25 @@ variable "ocir_auth_secret_ocid" {
     error_message = "ocir_auth_secret_ocid must be a Vault secret OCID or empty."
   }
 }
+
+variable "document_kek_secret_ocid" {
+  description = "OCI Vault JSON secret containing the active document KEK ID and versioned base64 KEK keyring."
+  type        = string
+  default     = ""
+  sensitive   = true
+  validation {
+    condition     = var.document_kek_secret_ocid == "" || can(regex("^ocid1\\.vaultsecret\\.", var.document_kek_secret_ocid))
+    error_message = "document_kek_secret_ocid must be a Vault secret OCID or empty."
+  }
+}
+
+variable "ocr_service_token_secret_ocid" {
+  description = "OCI Vault secret containing the private PaddleOCR service bearer token."
+  type        = string
+  default     = ""
+  sensitive   = true
+  validation {
+    condition     = var.ocr_service_token_secret_ocid == "" || can(regex("^ocid1\\.vaultsecret\\.", var.ocr_service_token_secret_ocid))
+    error_message = "ocr_service_token_secret_ocid must be a Vault secret OCID or empty."
+  }
+}
