@@ -76,11 +76,11 @@ The PWA `manifest.webmanifest` is the browser-installation manifest; it is disti
 4. **Physical iPad qualification:** verify Safari install, camera behavior, offline capture, reconnect, restart/recovery, and the full reviewer journey on the target device. Record device/iPadOS/Safari versions and retained proof.
 5. **Formal M1 acceptance:** close the outstanding legal, consent, reporting, dealer acceptance, and commercial obligation gates with their required artifacts.
 
-The integrated publish/deploy workflows are intentionally manual and protected. No OCI image has been published and no staging deployment is recorded as completed.
+The integrated publish/deploy workflows are intentionally manual and protected. The secure-document branch adds ARM64 OCR image publication and private-sidecar deployment, but no OCI image has been published and no staging deployment is recorded as completed.
 
 ## Product-policy boundaries
 
-- Broad `doc_ocr` and insurance-card, registration, and driver's-license extraction remain deferred.
+- A separate incident-document subsystem is implemented in the secure-document branch: encrypted insurance-card/registration/driver-license originals, private PaddleOCR extraction, encrypted candidate fields, owner correction, and consent-scoped deletion. It is not deployed or field-qualified until OCI Vault secrets, the private worker, migration 0042, and end-to-end deletion are verified.
 - The legal basis and operational restrictions for evidence collection without full owner authorization must be resolved before real-participant use.
 - No live financial transactions or dispatch activation.
 - The iPad readiness record is explicit: the shell is implemented, but actual iPadOS home-screen icon rendering, device operation, and field qualification remain unverified.
