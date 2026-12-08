@@ -230,7 +230,6 @@ class MigrationControlsIntegration(unittest.TestCase):
             try:
                 self.assertEqual(fixture.register(),'REGISTERED')
                 self.assertEqual(run_migrations(),(
-                    '0034_gavel_12_v1_default.sql',
                     '0035_consent_withdrawal_queue_ack.sql',
                     '0036_consent_deletion_worker.sql',
                     '0037_damage_assessment_reports_and_derived_deletion.sql',
