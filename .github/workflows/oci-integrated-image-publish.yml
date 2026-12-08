@@ -44,7 +44,10 @@ jobs:
           [[ "${OCIR_REPOSITORY}" =~ ^[a-z0-9]+([._/-][a-z0-9]+)*$ ]] || { echo "Invalid OCIR_REPOSITORY path."; exit 1; }
           [[ -f Dockerfile.integrated ]] || { echo "Dockerfile.integrated is missing."; exit 1; }
           image="${OCIR_HOST}/${OCIR_NAMESPACE}/${OCIR_REPOSITORY}:sha-${GITHUB_SHA}"
+          ocr_image="${OCIR_HOST}/${OCIR_NAMESPACE}/${OCIR_REPOSITORY}:ocr-sha-${GITHUB_SHA}"
+          [[ -f workers/document_ocr/Dockerfile ]] || { echo "Private OCR worker Dockerfile is missing."; exit 1; }
           echo "image=${image}" >> "${GITHUB_OUTPUT}"
+          echo "ocr_image=${ocr_image}" >> "${GITHUB_OUTPUT}"
           echo "Validated protected publish inputs; image tag is immutable commit SHA."
       - name: Set up ARM64 emulation
         uses: docker/setup-qemu-action@v3
@@ -69,10 +72,23 @@ jobs:
           tags: ${{ steps.validate.outputs.image }}
           provenance: true
           sbom: true
+      - name: Build and publish ARM64 private PaddleOCR worker image
+        id: ocr_build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: workers/document_ocr/Dockerfile
+          platforms: linux/arm64
+          push: true
+          tags: ${{ steps.validate.outputs.ocr_image }}
+          provenance: true
+          sbom: true
       - name: Record immutable image reference
         env:
           IMAGE: ${{ steps.validate.outputs.image }}
           DIGEST: ${{ steps.build.outputs.digest }}
+          OCR_IMAGE: ${{ steps.validate.outputs.ocr_image }}
+          OCR_DIGEST: ${{ steps.ocr_build.outputs.digest }}
         run: |
           set -euo pipefail
           {
@@ -81,7 +97,10 @@ jobs:
             echo "- Source commit: ${GITHUB_SHA}"
             echo "- Image: ${IMAGE}"
             echo "- Digest: ${DIGEST}"
-            echo "- **Immutable deploy reference:** ${IMAGE}@${DIGEST}"
+            echo "- **Immutable app deploy reference:** ${IMAGE}@${DIGEST}"
+            echo "- OCR worker image: ${OCR_IMAGE}"
+            echo "- OCR worker digest: ${OCR_DIGEST}"
+            echo "- **Immutable OCR worker deploy reference:** ${OCR_IMAGE}@${OCR_DIGEST}"
             echo "- Platform: linux/arm64"
             echo "- **Not deployed:** publishing does not change OCI compute or runtime services."
           } >> "${GITHUB_STEP_SUMMARY}"
