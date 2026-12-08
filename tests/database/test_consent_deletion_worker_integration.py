@@ -2,16 +2,20 @@
 import base64
 from datetime import datetime, timezone
 import hashlib
+import os
 import time
+from io import BytesIO
 import tempfile
 import unittest
 import uuid
 
 import psycopg
+from PIL import Image
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
 
 from app.artifact_storage import ArtifactKey, ArtifactNotFound, ArtifactStorageUnavailable, OriginalByteStore
+from database.incident_documents import IncidentDocumentService
 from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL
 from app.domain_events import DomainEvent, EventJournal
 from app.evidence_manifest import CANONICAL_SLOTS
@@ -161,6 +165,78 @@ class ConsentDeletionWorkerIntegration(unittest.TestCase):
         )
         worker.verify_runtime_identity()
         return worker
+
+    def test_document_consent_withdrawal_deletes_encrypted_original_and_extractions(self):
+        byte_store = self._make_store()
+        claim = self.claim_cases.create(
+            self.auth(0), claim_id=str(uuid.uuid4()), request_id=str(uuid.uuid4()),
+        )
+        capture = CaptureEvidenceService(self.store, byte_store, "P" * 43)
+        disclosure, disclosure_sha = load_disclosure_contract()
+        capture.record_consent(
+            self.owner_auth(0), claim.capture_session_id, request_id=uuid.uuid4(),
+            accepted=True, scope="capture_review",
+            capture_protocol_version=DEFAULT_CAPTURE_PROTOCOL,
+            disclosure_version=disclosure["disclosure_version"],
+            disclosure_sha256=disclosure_sha,
+        )
+        documents = IncidentDocumentService(self.store, byte_store)
+        with patch.dict(os.environ, {
+            "C2C_DOCUMENT_KEK_BASE64": base64.b64encode(b"D" * 32).decode(),
+            "C2C_DOCUMENT_KEK_ID": "synthetic-vault-key-v1",
+        }):
+            documents.record_consent(
+                self.owner_auth(0), claim.capture_session_id,
+                request_id=uuid.uuid4(), accepted=True,
+            )
+            image = Image.new("RGB", (16, 16), color=(120, 40, 20))
+            buffer = BytesIO()
+            image.save(buffer, format="JPEG")
+            raw = buffer.getvalue()
+            document_id = uuid.uuid4()
+            upload = documents.upload(
+                self.auth(0), claim.capture_session_id,
+                request_id=uuid.uuid4(), document_id=document_id,
+                document_type="insurance_card", side="front",
+                mime_type="image/jpeg", original_bytes=raw,
+                sha256_hex=hashlib.sha256(raw).hexdigest(),
+            )
+            self.assertEqual(upload["status"], "ACTIVE")
+            tenant = uuid.UUID(self.f.tenants[0])
+            key = ArtifactKey(tenant, uuid.UUID(claim.capture_session_id), document_id)
+            row = self.f.seed.execute(
+                """SELECT source_sha256,storage_sha256,wrapped_data_key,wrap_nonce,encryption_key_id
+                     FROM faos.incident_documents
+                    WHERE tenant_id=%s AND session_id=%s AND document_id=%s""",
+                (self.f.tenants[0], claim.capture_session_id, str(document_id)),
+            ).fetchone()
+            self.assertNotEqual(row[2], b"")
+            self.assertNotEqual(byte_store.get(key, expected_sha256=row[1]), raw)
+            receipt = documents.record_consent(
+                self.owner_auth(0), claim.capture_session_id,
+                request_id=uuid.uuid4(), accepted=False,
+            )
+            self.assertEqual(receipt["documents_queued_for_deletion"], 1)
+            self.assertEqual(receipt["deletion_status"], "QUEUED_FOR_BACKGROUND_WORKER")
+            summary = self._make_worker(0, byte_store).run_once()
+            self.assertEqual(summary["incident_documents_claimed"], 1)
+            self.assertEqual(summary["incident_documents_deleted"], 1)
+            with self.assertRaises(ArtifactNotFound):
+                byte_store.get(key, expected_sha256=row[1])
+            deleted = self.f.seed.execute(
+                """SELECT status,wrapped_data_key,original_nonce,wrap_nonce,deleted_at
+                     FROM faos.incident_documents
+                    WHERE tenant_id=%s AND session_id=%s AND document_id=%s""",
+                (self.f.tenants[0], claim.capture_session_id, str(document_id)),
+            ).fetchone()
+            self.assertEqual(deleted[0], "DELETED")
+            self.assertEqual(deleted[1:4], (None, None, None))
+            self.assertIsNotNone(deleted[4])
+            self.assertEqual(self.f.seed.execute(
+                """SELECT count(*) FROM faos.incident_document_extractions
+                    WHERE tenant_id=%s AND session_id=%s AND document_id=%s""",
+                (self.f.tenants[0], claim.capture_session_id, str(document_id)),
+            ).fetchone()[0], 0)
 
     def test_run_forever_exits_on_database_connection_loss(self):
         class BrokenWorker:
