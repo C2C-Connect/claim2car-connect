@@ -87,6 +87,7 @@ function applyProtocolCaptureState() {
   }
 }
 function setCase(id, protocolVersion = activeProtocolVersion) {
+  $("incident-documents").replaceChildren();
   activeSession = id;
   spineSealed = false;
   pendingEvidenceCount = 0;
@@ -1072,6 +1073,7 @@ $("seal-case").addEventListener("click",sealCase);
 $("load-owner-disclosure").addEventListener("click",loadOwnerDisclosure);
 $("owner-session-id").addEventListener("input",()=>{
   ownerDisclosure = null;
+  $("incident-document-consent-accepted").checked = false;
   $("consent-accepted").checked = false;
   $("consent-accepted").disabled = true;
   $("owner-disclosure").replaceChildren();
