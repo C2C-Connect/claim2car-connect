@@ -47,13 +47,16 @@ secret_content() {
 install -d -o root -g 10001 -m 0750 "$CONFIG/secrets"
 document_secret_b64="$(secret_content "$OCI_DOCUMENT_KEK_SECRET_OCID")" || fail "Unable to read document KEK keyring from OCI Vault."
 document_secret_json="$(printf '%s' "$document_secret_b64" | base64 --decode)" || fail "Document KEK Vault payload is not valid base64."
-printf '%s' "$document_secret_json" | python3 - "$CONFIG/secrets/document-keyring.json" "$CONFIG/secrets/document-key-id" <<'PY'
+document_secret_source="$(mktemp "$CONFIG/secrets/.document-keyring.XXXXXX")" || fail "Unable to create temporary Vault secret file."
+chmod 0600 "$document_secret_source"
+printf '%s' "$document_secret_json" > "$document_secret_source"
+python3 - "$document_secret_source" "$CONFIG/secrets/document-keyring.json" "$CONFIG/secrets/document-key-id" <<'PY'
 import base64
 import json
 import re
 import sys
 from pathlib import Path
-document=json.load(sys.stdin)
+document=json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
 if type(document) is not dict or set(document) != {"active_key_id","keyring"}:
     raise SystemExit("Invalid document KEK Vault secret schema.")
 active=document["active_key_id"]
@@ -68,9 +71,10 @@ for key_id,encoded in ring.items():
     key=base64.b64decode(encoded,validate=True)
     if len(key)!=32:
         raise SystemExit("Document KEK version must decode to 32 bytes.")
-Path(sys.argv[1]).write_text(json.dumps(ring,separators=(",",":")),encoding="utf-8")
-Path(sys.argv[2]).write_text(active,encoding="utf-8")
+Path(sys.argv[2]).write_text(json.dumps(ring,separators=(",",":")),encoding="utf-8")
+Path(sys.argv[3]).write_text(active,encoding="utf-8")
 PY
+rm -f "$document_secret_source"
 chown root:10001 "$CONFIG/secrets/document-keyring.json" "$CONFIG/secrets/document-key-id"
 chmod 0440 "$CONFIG/secrets/document-keyring.json" "$CONFIG/secrets/document-key-id"
 ocr_secret_b64="$(secret_content "$OCI_OCR_SERVICE_TOKEN_SECRET_OCID")" || fail "Unable to read OCR service token from OCI Vault."
