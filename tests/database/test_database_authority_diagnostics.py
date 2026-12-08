@@ -96,7 +96,7 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
                 '0021_collision_claim_link.sql',
             ]))
 
-    def test_db01_accepts_the_40_migration_synthetic_environment(self):
+    def test_db01_accepts_the_42_migration_synthetic_environment(self):
         names = [f'{number:04d}_' + suffix for number, suffix in enumerate((
             'tenant_registry.sql', 'event_journal.sql', 'completion_lock.sql',
             'manifest_roots.sql', 'completion_receipts.sql',
@@ -117,6 +117,7 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
             'public_vpic_and_vin_retention.sql',
             'single_artifact_evidence_spine.sql',
             'vehicle_recall_enrichment_event.sql',
+            'encrypted_incident_documents.sql',
         ), start=1)]
         selectors = (
             'test_candidate_manifest.CandidateManifestTests.test_unchanged_candidate_compares',
