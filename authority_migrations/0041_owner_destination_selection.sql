@@ -102,6 +102,55 @@ GRANT SELECT ON faos.owner_destination_selections TO faos_app;
 GRANT SELECT,INSERT ON faos.owner_destination_selections TO faos_writer;
 
 -- Immutable records: only a controlled owner-selection function may append.
+
+CREATE FUNCTION faos.record_destination_assessment(
+ p_tenant uuid,p_assessment uuid,p_claim uuid,p_session text,p_category text,
+ p_confidence numeric,p_rationale text,p_limitations text,p_version text,p_reviewer text
+) RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,faos,pg_temp
+AS $
+DECLARE digest text;
+BEGIN
+ IF faos.tenant_id() IS NULL OR p_tenant IS DISTINCT FROM faos.tenant_id() THEN
+  RAISE EXCEPTION 'TENANT_CONTEXT_MISMATCH';
+ END IF;
+ IF p_category NOT IN ('TOTAL_LOSS_LIKELY','REPAIR_LIKELY','INDETERMINATE')
+    OR p_confidence IS NULL OR p_confidence<0 OR p_confidence>1
+    OR length(trim(p_rationale)) NOT BETWEEN 8 AND 2000
+    OR length(trim(p_limitations)) NOT BETWEEN 8 AND 2000
+    OR length(trim(p_version)) NOT BETWEEN 1 AND 64
+    OR length(trim(p_reviewer)) NOT BETWEEN 1 AND 128 THEN
+  RAISE EXCEPTION 'INVALID_DESTINATION_ASSESSMENT';
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM faos.claim_cases c
+   WHERE c.tenant_id=p_tenant AND c.claim_id=p_claim
+     AND c.capture_session_id=p_session) THEN
+  RAISE EXCEPTION 'DESTINATION_CLAIM_SESSION_MISMATCH';
+ END IF;
+ SELECT r.manifest_digest INTO digest FROM faos.manifest_roots r
+ JOIN faos.completion_receipts cr ON cr.tenant_id=r.tenant_id
+  AND cr.session_id=r.session_id AND cr.seal_event_id=r.seal_event_id
+ WHERE r.tenant_id=p_tenant AND r.session_id=p_session
+ ORDER BY cr.recorded_at DESC LIMIT 1;
+ IF digest IS NULL THEN RAISE EXCEPTION 'SEALED_12_V1_INTAKE_REQUIRED'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM faos.events e WHERE e.tenant_id=p_tenant
+   AND e.session_id=p_session AND e.kind='REVIEW_RECORDED' AND e.actor=p_reviewer) THEN
+  RAISE EXCEPTION 'REVIEWER_RECORDED_REVIEW_REQUIRED';
+ END IF;
+ INSERT INTO faos.destination_assessments(
+  tenant_id,assessment_id,claim_id,session_id,category,confidence,rationale,
+  limitations,assessment_version,evidence_manifest_digest,reviewed_by
+ ) VALUES(p_tenant,p_assessment,p_claim,p_session,p_category,p_confidence,
+  trim(p_rationale),trim(p_limitations),trim(p_version),digest,p_reviewer);
+ RETURN 'ACCEPTED';
+EXCEPTION WHEN unique_violation THEN
+ RAISE EXCEPTION 'DESTINATION_ASSESSMENT_ALREADY_RECORDED';
+END $;
+REVOKE ALL ON FUNCTION faos.record_destination_assessment(uuid,uuid,uuid,text,text,numeric,text,text,text,text) FROM PUBLIC;
+GRANT CREATE ON SCHEMA faos TO faos_writer;
+ALTER FUNCTION faos.record_destination_assessment(uuid,uuid,uuid,text,text,numeric,text,text,text,text) OWNER TO faos_writer;
+REVOKE CREATE ON SCHEMA faos FROM faos_writer;
+GRANT EXECUTE ON FUNCTION faos.record_destination_assessment(uuid,uuid,uuid,text,text,numeric,text,text,text,text) TO faos_app;
+
 CREATE FUNCTION faos.record_owner_destination_selection(
  p_tenant uuid,p_selection uuid,p_claim uuid,p_session text,p_assessment uuid,
  p_owner text,p_kind text,p_partner uuid,p_terms_version text,p_terms_sha text,
