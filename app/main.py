@@ -216,6 +216,17 @@ def create_app(settings=None, runtime_mode=None):
                 headers={'Cache-Control': 'no-store'},
             )
 
+        @api.get('/sw.js', include_in_schema=False)
+        def application_service_worker():
+            return FileResponse(
+                web_root / 'sw.js',
+                media_type='application/javascript; charset=utf-8',
+                headers={
+                    'Cache-Control': 'no-cache',
+                    'Service-Worker-Allowed': '/',
+                },
+            )
+
     @api.get('/health/build')
     def build():
         revision = 'unknown'
