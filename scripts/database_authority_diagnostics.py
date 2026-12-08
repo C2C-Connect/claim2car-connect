@@ -26,16 +26,39 @@ def expect(value, message):
 def validate_authority_migration_inventory(inventory):
     names = [row[0] for row in inventory]
     expect(len(names)==len(set(names)),'DUPLICATE_AUTHORITY_MIGRATION')
-    # Check relative order among present core migrations before required-file
-    # assertions, so malformed partial inventories report the ordering defect.
-    core_order = (
+    # Validate relative order among every known migration that is present
+    # before checking completeness. This preserves the most useful diagnosis
+    # for malformed partial inventories (ordering vs. a missing later file).
+    authority_order = (
+        '0017_event_contract_parity.sql',
+        '0018_capture_protocol_session_binding.sql',
+        '0019_manifest_root_protocol_binding.sql',
+        '0020_collision_lifecycle_record.sql',
+        '0021_collision_claim_link.sql',
+        '0022_collision_vehicle_capture_link.sql',
+        '0023_consented_vehicle_profile.sql',
+        '0024_audited_capture_exceptions_pause_resume.sql',
+        '0025_square_sandbox_payment_intents.sql',
+        '0026_square_sandbox_webhook_reconciliation.sql',
         '0027_capture_protocol_16_v2.sql',
         '0028_persistent_event_hash_chain.sql',
         '0029_manifest_root_chain_context_binding.sql',
+        '0030_runtime_manifest_registration.sql',
+        '0031_faos_v2_manifest_root_protocol.sql',
+        '0032_original_artifact_deletion_outbox.sql',
+        '0033_damage_assessment_report_and_deletion.sql',
+        '0034_gavel_12_v1_default.sql',
+        '0035_consent_withdrawal_queue_ack.sql',
+        '0036_consent_deletion_worker.sql',
+        '0037_damage_assessment_reports_and_derived_deletion.sql',
+        '0038_derived_report_event_kind_compatibility.sql',
+        '0039_public_vpic_and_vin_retention.sql',
+        '0040_single_artifact_evidence_spine.sql',
+        '0041_vehicle_recall_enrichment_event.sql',
     )
-    if all(name in names for name in core_order):
-        expect([names.index(name) for name in core_order] == sorted(names.index(name) for name in core_order),
-               'AUTHORITY_MIGRATION_ORDER_INVALID')
+    present_order = [name for name in authority_order if name in names]
+    expect([names.index(name) for name in present_order] == sorted(names.index(name) for name in present_order),
+           'AUTHORITY_MIGRATION_ORDER_INVALID')
     expect('0017_event_contract_parity.sql' in names,'EVENT_CONTRACT_PARITY_MIGRATION_REQUIRED')
     expect('0018_capture_protocol_session_binding.sql' in names,'CAPTURE_PROTOCOL_SESSION_MIGRATION_REQUIRED')
     expect('0019_manifest_root_protocol_binding.sql' in names,'MANIFEST_ROOT_PROTOCOL_BINDING_MIGRATION_REQUIRED')
