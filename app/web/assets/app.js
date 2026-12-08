@@ -542,22 +542,73 @@ async function refreshIncidentDocuments() {
       rawText.className = "fine";
       const blocks = Array.isArray(details.ocr?.text_blocks) ? details.ocr.text_blocks : [];
       rawText.textContent = blocks.map(item => item.text).join("\n");
-      const fieldEditor = document.createElement("textarea");
-      fieldEditor.rows = 5;
-      fieldEditor.autocomplete = "off";
-      fieldEditor.spellcheck = false;
-      fieldEditor.setAttribute("aria-label","Human-confirmed document fields as JSON");
+      const fieldEditor = document.createElement("div");
+      fieldEditor.className = "document-field-editor";
+      const allowedFields = {
+        insurance_card:["insurer","policy_number","named_insured","effective_date","expiration_date","vehicle_vin","vehicle_year","vehicle_make","vehicle_model"],
+        vehicle_registration:["registered_owner","license_plate","registration_state","vehicle_vin","expiration_date"],
+        drivers_license:["full_name","license_number","issuing_state","date_of_birth","expiration_date","address"]
+      }[metadata.document_type] || [];
       const initial = details.confirmed_fields && Object.keys(details.confirmed_fields).length
         ? details.confirmed_fields
         : Object.fromEntries(suggested.map(item => [item.field_name,item.value]));
-      fieldEditor.value = JSON.stringify(initial,null,2);
+      const fieldInputs = new Map();
+      const addFieldRow = (fieldName,value="") => {
+        if (!allowedFields.includes(fieldName) || fieldInputs.has(fieldName)) return;
+        const row = document.createElement("label");
+        row.className = "document-field";
+        const caption = document.createElement("span");
+        caption.textContent = fieldName.replaceAll("_"," ");
+        const input = document.createElement("input");
+        input.type = "text";
+        input.maxLength = 512;
+        input.autocomplete = "off";
+        input.spellcheck = false;
+        input.value = value;
+        input.setAttribute("aria-label",fieldName.replaceAll("_"," "));
+        row.append(caption,input);
+        fieldEditor.append(row);
+        fieldInputs.set(fieldName,input);
+      };
+      for (const [fieldName,value] of Object.entries(initial)) addFieldRow(fieldName,value);
+      const addFieldSelect = document.createElement("select");
+      addFieldSelect.setAttribute("aria-label","Choose another document field");
+      const addFieldChoices = () => {
+        addFieldSelect.replaceChildren();
+        const placeholder = document.createElement("option");
+        placeholder.value = "";
+        placeholder.textContent = "Add another field…";
+        addFieldSelect.append(placeholder);
+        for (const fieldName of allowedFields) {
+          if (fieldInputs.has(fieldName)) continue;
+          const option = document.createElement("option");
+          option.value = fieldName;
+          option.textContent = fieldName.replaceAll("_"," ");
+          addFieldSelect.append(option);
+        }
+        addFieldButton.disabled = addFieldSelect.options.length <= 1;
+      };
+      const addFieldButton = document.createElement("button");
+      addFieldButton.className = "quiet";
+      addFieldButton.textContent = "Add field";
+      addFieldButton.disabled = true;
+      addFieldButton.addEventListener("click",()=>{
+        addFieldRow(addFieldSelect.value);
+        addFieldChoices();
+      });
+      addFieldSelect.addEventListener("change",()=>{addFieldButton.disabled=!addFieldSelect.value;});
+      addFieldChoices();
       const save = document.createElement("button");
       save.className = "secondary";
       save.textContent = "Save human-confirmed fields";
       save.addEventListener("click",async()=>{
         save.disabled = true;
         try {
-          const confirmed = JSON.parse(fieldEditor.value || "{}");
+          const confirmed = {};
+          for (const [fieldName,input] of fieldInputs) {
+            const value = input.value.trim();
+            if (value) confirmed[fieldName] = value;
+          }
           await api("/api/v1/capture-sessions/" + encodeURIComponent(id) + "/incident-documents/" + encodeURIComponent(metadata.document_id) + "/review",{
             method:"POST",headers:{"Content-Type":"application/json"},
             body:JSON.stringify({request_id:uuid(),confirmed_fields:confirmed})
@@ -568,7 +619,7 @@ async function refreshIncidentDocuments() {
           message("operator-message","Document review was not saved: " + error.message,true);
         } finally { save.disabled = false; }
       });
-      card.append(heading,digest,...(retryButton ? [retryButton] : []),sourceView,suggestions,rawText,fieldEditor,save);
+      card.append(heading,digest,...(retryButton ? [retryButton] : []),sourceView,suggestions,rawText,fieldEditor,addFieldSelect,addFieldButton,save);
       root.append(card);
     }
   } catch(error) {
