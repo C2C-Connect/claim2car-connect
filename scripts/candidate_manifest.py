@@ -101,7 +101,7 @@ REQUIRED += [
     'authority_migrations/0042_encrypted_incident_documents.sql',
     'contracts/incident-document-disclosure-v1.json',
     'database/incident_documents.py',
-    'tests/api/test_incident_documents.py','tests/api/test_capture_api.py','tests/api/test_health.py',
+    'tests/api/test_incident_documents.py','tests/database/test_incident_documents_integration.py','tests/api/test_capture_api.py','tests/api/test_health.py',
     'tests/api/test_oci_runcommand_deploy.py','tests/api/test_oci_staging_runcommand_deploy.py',
     'workers/document_ocr/main.py','workers/document_ocr/Dockerfile','workers/document_ocr/requirements.txt','tests/api/test_document_ocr_worker.py',
     'app/capture_api.py','app/domain_events.py','app/main.py',
