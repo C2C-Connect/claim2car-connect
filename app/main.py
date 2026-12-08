@@ -24,7 +24,7 @@ SELECT NOT r.rolsuper AND NOT r.rolbypassrls
        to_regclass('faos.tenant_login_bindings') IS NOT NULL,
        EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=to_regprocedure('faos.tenant_id()')
               AND p.prosecdef AND pg_get_userbyid(p.proowner)='faos_writer'),
-       (SELECT count(*)=21 AND bool_and(c.relrowsecurity AND c.relforcerowsecurity)
+       (SELECT count(*)=24 AND bool_and(c.relrowsecurity AND c.relforcerowsecurity)
         FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
         WHERE n.nspname='faos' AND c.relkind='r'
         AND c.relname IN ('organizations','users','memberships','dealer_groups',
@@ -33,7 +33,8 @@ SELECT NOT r.rolsuper AND NOT r.rolbypassrls
                          'financial_ledger_postings','claim_cases','claim_case_incident_intake',
                          'collision_lifecycle_records','vehicles','collision_vehicle_links',
                          'collision_participants','collision_claim_links','collision_events',
-                         'collision_outbox')),
+                         'collision_outbox','destination_partners','destination_assessments',
+                         'owner_destination_selections')),
        (SELECT count(*)=3 AND bool_and(p.prosecdef AND pg_get_userbyid(p.proowner)='faos_writer')
         FROM pg_proc p
         WHERE p.oid IN (
