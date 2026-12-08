@@ -232,7 +232,11 @@ class IncidentDocumentService:
                     decoded = base64.b64decode(encoded, validate=True)
                     if len(decoded) != 32:
                         raise ValueError
+                    if key_id == encryption_key_id and decoded != key:
+                        raise ValueError
                     keyring[key_id] = decoded
+                if len(keyring) > 16:
+                    raise ValueError
             except (ValueError, TypeError, binascii.Error, json.JSONDecodeError):
                 raise ValueError("DOCUMENT_ENCRYPTION_KEYRING_INVALID") from None
         self.sessions = sessions
