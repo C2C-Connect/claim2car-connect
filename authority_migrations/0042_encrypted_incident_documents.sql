@@ -35,9 +35,9 @@ CREATE TABLE faos.incident_documents (
  storage_sha256 text NOT NULL CHECK(storage_sha256 ~ '^[0-9a-f]{64}$'),
  byte_length integer NOT NULL CHECK(byte_length BETWEEN 1 AND 10485760),
  storage_key text NOT NULL CHECK(length(storage_key) BETWEEN 1 AND 512),
- original_nonce bytea NOT NULL CHECK(octet_length(original_nonce)=12),
- wrapped_data_key bytea NOT NULL CHECK(octet_length(wrapped_data_key)>=48),
- wrap_nonce bytea NOT NULL CHECK(octet_length(wrap_nonce)=12),
+ original_nonce bytea CHECK(original_nonce IS NULL OR octet_length(original_nonce)=12),
+ wrapped_data_key bytea CHECK(wrapped_data_key IS NULL OR octet_length(wrapped_data_key)>=48),
+ wrap_nonce bytea CHECK(wrap_nonce IS NULL OR octet_length(wrap_nonce)=12),
  encryption_key_id text NOT NULL CHECK(length(encryption_key_id) BETWEEN 1 AND 160),
  uploaded_by text NOT NULL CHECK(length(trim(uploaded_by)) BETWEEN 1 AND 128),
  status text NOT NULL DEFAULT 'ACTIVE' CHECK(status IN ('ACTIVE','DELETE_PENDING','DELETED')),
@@ -48,8 +48,10 @@ CREATE TABLE faos.incident_documents (
  UNIQUE(tenant_id,session_id,request_id),
  FOREIGN KEY(tenant_id,session_id) REFERENCES faos.sessions(tenant_id,session_id),
  FOREIGN KEY(tenant_id,claim_id) REFERENCES faos.claim_cases(tenant_id,claim_id),
- CHECK((status='DELETED' AND deleted_at IS NOT NULL AND wrapped_data_key IS NULL)
-    OR (status<>'DELETED' AND deleted_at IS NULL AND wrapped_data_key IS NOT NULL))
+ CHECK((status='DELETED' AND deleted_at IS NOT NULL AND wrapped_data_key IS NULL
+        AND original_nonce IS NULL AND wrap_nonce IS NULL)
+    OR (status<>'DELETED' AND deleted_at IS NULL AND wrapped_data_key IS NOT NULL
+        AND original_nonce IS NOT NULL AND wrap_nonce IS NOT NULL))
 );
 CREATE INDEX incident_documents_claim_idx
  ON faos.incident_documents(tenant_id,claim_id,created_at DESC);
@@ -326,7 +328,7 @@ BEGIN
   UPDATE faos.incident_document_deletion_outbox SET status=p_outcome,completed_at=clock_timestamp(),
    last_error_code=NULL,lease_token=NULL,lease_expires_at=NULL,updated_at=clock_timestamp()
    WHERE tenant_id=p_tenant AND session_id=p_session AND document_id=p_document;
-  UPDATE faos.incident_documents SET status='DELETED',wrapped_data_key=NULL,original_nonce=NULL,
+  UPDATE faos.incident_documents SET status='DELETED',wrapped_data_key=NULL,original_nonce=NULL,wrap_nonce=NULL,
    deleted_at=clock_timestamp(),updated_at=clock_timestamp()
    WHERE tenant_id=p_tenant AND session_id=p_session AND document_id=p_document;
   DELETE FROM faos.incident_document_extractions
