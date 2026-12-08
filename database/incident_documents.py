@@ -194,7 +194,7 @@ class IncidentDocumentService:
             raise ValueError("INCIDENT_DOCUMENT_SIZE_INVALID")
         if not isinstance(sha256_hex, str) or hashlib.sha256(original_bytes).hexdigest() != sha256_hex:
             raise ValueError("INCIDENT_DOCUMENT_SOURCE_DIGEST_MISMATCH")
-        detected = resolve_media_type(original_bytes, mime_type)
+        detected, _signature_verified = resolve_media_type(original_bytes, mime_type)
         if detected not in ("image/jpeg", "image/png", "image/webp"):
             raise ValueError("INCIDENT_DOCUMENT_MEDIA_TYPE_UNSUPPORTED")
         cipher = DocumentCipher.from_environment()
