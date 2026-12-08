@@ -34,6 +34,9 @@ SELECT NOT r.rolsuper AND NOT r.rolbypassrls
                          'collision_lifecycle_records','vehicles','collision_vehicle_links',
                          'collision_participants','collision_claim_links','collision_events',
                          'collision_outbox')),
+       EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+              WHERE n.nspname='faos' AND c.relname='claim_case_documents'
+                AND c.relkind='r' AND c.relrowsecurity AND c.relforcerowsecurity),
        (SELECT count(*)=3 AND bool_and(p.prosecdef AND pg_get_userbyid(p.proowner)='faos_writer')
         FROM pg_proc p
         WHERE p.oid IN (
@@ -47,7 +50,7 @@ FROM pg_roles r WHERE r.rolname=current_user
 def probe_database(url):
     with psycopg.connect(url,autocommit=True,connect_timeout=3,
                          options='-c statement_timeout=2000 -c default_transaction_read_only=on') as conn:
-        return conn.execute(READINESS_SQL).fetchone()==(True,True,True,True,True)
+        return conn.execute(READINESS_SQL).fetchone()==(True,True,True,True,True,True)
 
 
 def _evidence_root_is_mountpoint(root):

@@ -9,6 +9,7 @@
 - **M1 disposition:** **NOT ACCEPTED**.
 - **Immediate delivery objective:** publish and deploy the exact integrated ARM64 application image to protected persistent OCI staging, then demonstrate the same incident through the complete `claims2car-12-v1` journey and qualify it on the target iPad.
 - **Execution status:** [Execution Status](docs/EXECUTION_STATUS.md).
+- **Vehicle & Evidence Intelligence Tapestry:** [Open-source integrations and governance](docs/OPEN_SOURCE_INTELLIGENCE_TAPESTRY.md).
 - **iPad gates:** [iPad Field Readiness](docs/IPAD_FIELD_READINESS.md).
 - **Execution charter:** [Tangible Execution Charter & Thread Handoff](docs/TANGIBLE_EXECUTION_CHARTER_2026-12-02.md).
 - **Founder decisions:** [Founder Decision Register](docs/FOUNDER_DECISIONS_2026-12-01.md).

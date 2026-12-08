@@ -1,0 +1,14 @@
+{
+  "disclosure_version": "incident-document-v1",
+  "title": "Claim2Car supplemental incident-document processing",
+  "sections": [
+    "This is a separate permission for the selected document category only: insurance card, vehicle registration, or driver's license. It does not change the frozen claims2car-12-v1 capture protocol.",
+    "If you consent, the selected document image is sent to Claim2Car's private OCR worker. The original image and OCR text, confidence scores, and text-region coordinates are encrypted before they are stored with this incident.",
+    "OCR may misread names, numbers, dates, addresses, policy details, vehicle identifiers, or other text. OCR suggestions are not verified facts. An authorized human must review and confirm any value before it is used.",
+    "This feature does not contact DMV, DPS, insurers, credit bureaus, or other external identity or coverage databases. It does not automatically share the document or extracted information with insurers, repair facilities, dealerships, or other partners.",
+    "Access is limited to authorized users working on this incident under the applicable tenant and case permissions. Document access is not a general-purpose identity lookup.",
+    "You may decline or withdraw this permission. Withdrawal purges the selected document category's encrypted records from the live application database in the same transaction as the withdrawal event. Encrypted database-backup copies may remain until those backups expire; immediate backup erasure is not promised.",
+    "This feature does not establish document authenticity, identity, insurance coverage, vehicle ownership, legal status, or claim eligibility. Any such determination requires separate authoritative verification.",
+    "Prototype restriction: do not upload real participant identity or insurance documents until Claim2Car's legal/privacy review, retention schedule, backup-erasure policy, and production secret-management controls are approved. Use synthetic documents in the iPad prototype."
+  ]
+}
