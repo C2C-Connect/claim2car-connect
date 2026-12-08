@@ -718,13 +718,6 @@ class IncidentDocumentService:
                 )
             return {"document_id": document_id, "ocr_status": "OCR_UNAVAILABLE", "replayed": False}
 
-        aad_new = self._aad(actor.tenant_id, session_id, document_id, doc_type, side, source_sha, self._key_id)
-        source_nonce, source_ciphertext = self._encrypt(source, aad_new + b"|source")
-        extraction_nonce, extraction_ciphertext = self._encrypt(
-            json.dumps({"ocr": extraction, "confirmed_fields": {}}, ensure_ascii=False,
-                       sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8"),
-            aad_new + b"|extraction",
-        )
         with self.sessions._authorized(authorization) as (conn, actor):
             session, history = self._history(conn, actor, session_id)
             self._require_actor(session, actor)
@@ -783,7 +776,7 @@ class IncidentDocumentService:
             self._append(
                 conn, actor, session_id, history,
                 event_id=retry_event_id, kind="INCIDENT_DOCUMENT_OCR_COMPLETED",
-                reason="private OCR retry completed; encrypted extraction awaits human review",
+                reason="private OCR retry completed; extraction and prior human-confirmed fields remain encrypted",
                 payload={"document_id": document_id, "request_id": request_id,
                          "source_sha256": source_sha, "engine": "PaddleOCR",
                          "engine_version": extraction["engine_version"],
@@ -792,7 +785,7 @@ class IncidentDocumentService:
                          "retry": True},
             )
         return {"document_id": document_id, "ocr_status": "OCR_COMPLETED",
-                "review_status": "PENDING_HUMAN_REVIEW", "replayed": False}
+                "review_status": current_review_status, "replayed": False}
 
     def get_document_source(self, authorization, session_id, document_id):
         """Return the verified original image only to an authorized case actor."""
