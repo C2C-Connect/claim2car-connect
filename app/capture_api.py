@@ -768,6 +768,40 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
                 document_id=document_id,
             )
 
+        @api.get('/v1/capture-sessions/{session_id}/incident-documents/{document_id}/source')
+        def get_incident_document_source(
+            session_id: UUID, document_id: UUID, authorization: str = Depends(authorize),
+        ):
+            if incident_documents is None:
+                _fail(503, 'INCIDENT_DOCUMENT_PROCESSING_NOT_CONFIGURED')
+            try:
+                mime_type, source_bytes, source_sha256 = incident_documents.get_document_source(
+                    authorization, str(session_id), str(document_id)
+                )
+                return Response(
+                    content=source_bytes, media_type=mime_type,
+                    headers={
+                        **NO_STORE_HEADERS,
+                        'Content-Disposition': 'inline; filename="incident-document"',
+                        'Content-Security-Policy': "default-src 'none'; sandbox",
+                        'X-Source-SHA256': source_sha256,
+                    },
+                )
+            except AuthenticationError:
+                _fail(401, 'UNAUTHORIZED')
+            except CaptureAuthorizationError:
+                _fail(403, 'CAPTURE_AUTHORITY_DENIED')
+            except CaptureSessionNotFound:
+                _fail(404, 'INCIDENT_DOCUMENT_NOT_FOUND')
+            except CaptureSessionConflict:
+                _fail(409, 'INCIDENT_DOCUMENT_INTEGRITY_CONFLICT')
+            except CaptureStorageUnavailable:
+                _fail(503, 'CAPTURE_STORAGE_UNAVAILABLE')
+            except ValueError:
+                _fail(422, 'INVALID_INCIDENT_DOCUMENT_REQUEST')
+            except Exception:
+                _fail(500, 'INCIDENT_DOCUMENT_RETRIEVAL_FAILED')
+
         @api.post('/v1/capture-sessions/{session_id}/incident-documents/{document_id}/review')
         def review_incident_document(
             session_id: UUID, document_id: UUID, body: IncidentDocumentReviewRequest,
