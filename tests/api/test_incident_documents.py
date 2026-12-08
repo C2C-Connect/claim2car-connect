@@ -5,14 +5,13 @@ import os
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
-from fastapi.testclient import TestClient
 from app.capture_api import CaptureRuntime, create_capture_app
 from app.identity import CredentialResolver
 from app.main import Settings
 
 from database.capture_sessions import CaptureSessionStore, CaptureSessionConflict
 from database.incident_documents import (
-    IncidentDocumentService, PrivateOcrClient, DocumentOcrUnavailable,
+    IncidentDocumentService, PrivateOcrClient,
     suggest_labeled_fields,
 )
 
