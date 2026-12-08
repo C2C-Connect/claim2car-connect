@@ -62,6 +62,7 @@ CREATE POLICY claim_case_documents_tenant_isolation ON faos.claim_case_documents
  USING (tenant_id=faos.tenant_id())
  WITH CHECK (tenant_id=faos.tenant_id());
 
+REVOKE ALL ON TABLE faos.claim_case_documents FROM PUBLIC,faos_app,faos_writer;
 GRANT SELECT,INSERT ON faos.claim_case_documents TO faos_app;
 GRANT UPDATE(source_nonce,source_ciphertext,extraction_nonce,extraction_ciphertext,encryption_key_id,ocr_engine,ocr_engine_version,ocr_status,review_status,reviewed_by,reviewed_at,updated_at) ON faos.claim_case_documents TO faos_app;
 GRANT SELECT,INSERT,UPDATE,DELETE ON faos.claim_case_documents TO faos_writer;
