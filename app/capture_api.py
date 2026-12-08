@@ -130,6 +130,11 @@ class IncidentDocumentRequest(BaseModel):
     class Config:
         extra = 'forbid'
 
+class IncidentDocumentOCRRequest(BaseModel):
+    request_id: UUID
+    class Config:
+        extra = 'forbid'
+
 class IncidentDocumentCorrectionRequest(BaseModel):
     fields: dict[StrictStr, StrictStr]
     purpose: StrictStr = Field(min_length=1, max_length=64)
@@ -777,8 +782,10 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
 
         @api.post('/v1/capture-sessions/{session_id}/incident-documents/{document_id}/ocr')
         def run_incident_document_ocr(session_id: UUID, document_id: UUID,
+                                      body: IncidentDocumentOCRRequest,
                                       authorization: str = Depends(authorize)):
-            return invoke_document(incident_documents.run_ocr, authorization, session_id, document_id=document_id)
+            return invoke_document(incident_documents.run_ocr, authorization, session_id,
+                                   document_id=document_id, request_id=body.request_id)
 
         @api.get('/v1/capture-sessions/{session_id}/incident-documents/{document_id}/extraction')
         def get_incident_document_extraction(session_id: UUID, document_id: UUID,
