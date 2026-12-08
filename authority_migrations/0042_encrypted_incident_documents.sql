@@ -77,8 +77,13 @@ SET search_path=pg_catalog,faos,pg_temp
 AS $function$
 DECLARE payload jsonb;
 BEGIN
- IF faos.tenant_id() IS NULL OR NEW.tenant_id IS DISTINCT FROM faos.tenant_id() THEN
-  RAISE EXCEPTION 'TENANT_CONTEXT_MISMATCH';
+ -- This trigger is installed on the append-only journal, but it must be
+ -- transparent to every event except the two consent event families that can
+ -- withdraw document-processing authority. In particular, do not cast or
+ -- inspect payload_json for ordinary evidence events: integrity tests and
+ -- historical records may intentionally contain malformed payload bytes.
+ IF NEW.kind NOT IN ('CONSENT_RECORDED','INCIDENT_DOCUMENT_CONSENT_RECORDED') THEN
+  RETURN NEW;
  END IF;
  payload:=NEW.payload_json::jsonb;
  IF NEW.kind='CONSENT_RECORDED' AND payload->>'accepted'='false'
