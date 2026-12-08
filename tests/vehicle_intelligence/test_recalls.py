@@ -21,7 +21,7 @@ def test_recall_lookup_uses_fixed_nhtsa_endpoint_and_returns_source_digest():
     assert calls[0][1]==4.0
     assert result["status"]=="RESULTS_FOUND"
     assert result["campaigns"][0]["NHTSACampaignNumber"]=="21V215000"
-    assert len(result["response_sha256"])==64
+    assert result["response_sha256"]==__import__("hashlib").sha256(json.dumps(response_rows()).encode()).hexdigest()
     assert "not VIN applicability" in result["limitation"]
 
 def test_no_results_is_explicit_not_a_failure():
