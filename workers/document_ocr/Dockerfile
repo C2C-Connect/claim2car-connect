@@ -10,5 +10,5 @@ RUN HOME=/opt/claim2car python -c "from paddleocr import PaddleOCR; PaddleOCR(us
 COPY workers/document_ocr/main.py ./main.py
 USER 10001:10001
 EXPOSE 8081
-HEALTHCHECK --interval=30s --timeout=5s --retries=3 CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/health/live', timeout=3).read()"
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/health/ready', timeout=3).read()"
 CMD ["uvicorn","main:app","--host","0.0.0.0","--port","8081","--no-access-log"]
