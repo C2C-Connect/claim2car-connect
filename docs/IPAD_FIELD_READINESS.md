@@ -18,10 +18,10 @@ Overall M1 remains **NOT ACCEPTED**. This document does not authorize real-parti
 | G1 — Installability and shell | **PARTIAL — implemented, not device-qualified** | Web manifest is served by the integrated runtime at `/manifest.webmanifest`; SVG app icon is served from `/assets/icon.svg`. Apple mobile metadata, viewport-fit, and safe-area layout are in the canonical shell. Verify Add to Home Screen and icon rendering on the actual iPad. |
 | G2 — Touch and interaction | **IMPLEMENTED — not device-qualified** | Coarse-pointer controls target 48 pt, file controls 52 pt, and consent/quality checkboxes 24 pt. Verify touch behavior, outdoor contrast, orientation, and gloved use on device. |
 | G3 — Capture protocol | **SOFTWARE-VERIFIED — not field-qualified** | Canonical UI renders the server-provided frozen 12-v1 slots. Dynamic file inputs request the rear camera with `capture=environment`. IndexedDB encrypted queue and offline guided capture have CI coverage. Actual Safari camera, airplane-mode capture, and reconnect are not yet witnessed. |
-| G4 — Consent and authority | **IMPLEMENTED — staging/field proof outstanding** | Server consent records bind explicit acknowledgement to disclosure version and SHA-256, protocol, scope, actor, and server timestamp. Evidence/VIN operations fail closed when the required acknowledgement is absent or mismatched. Persistent staging and legal-policy review remain outstanding. |
+| G4 — Consent and authority | **IMPLEMENTED — staging/field proof outstanding** | Capture consent remains bound to disclosure version and SHA-256, protocol, scope, actor, and server timestamp. Insurance/registration/license documents have a separate owner consent and disclosure. Document upload/OCR fail closed without both active capture and document consent. Persistent staging and legal-policy review remain outstanding. |
 | G5 — Connectivity and recovery | **SOFTWARE-VERIFIED — not field-qualified** | Encrypted IndexedDB queue and retry paths exist. Verify interruption, retry, token re-entry, queue status, and restart behavior on Safari/iPad. |
 | G6 — Reviewer path | **IMPLEMENTED — staging/field proof outstanding** | Reviewer retrieval and attributable decision paths are in the canonical application. Verify the same deployed incident and originals after server restart, then exercise the reviewer workflow on the device class. |
-| G7 — Persistent staging | **NOT ESTABLISHED** | Deploy the exact main image to protected OCI staging with PostgreSQL/PostGIS, persistent original-byte storage, and supervised deletion worker. Record image digest and deployment revision; run restart, backup/restore, and deletion-reconciliation witnesses. |
+| G7 — Persistent staging | **NOT ESTABLISHED** | Deploy the exact main API image and matching ARM64 private PaddleOCR worker to protected OCI staging with PostgreSQL/PostGIS, persistent encrypted-document storage, OCI Vault KEK/token secrets, and supervised document deletion worker. The guarded publisher/deployer now builds and starts both images; actual OCI Vault secret creation, host configuration, deployment, restart, backup/restore, and deletion-reconciliation witnesses remain outstanding. |
 | G8 — Physical qualification | **NOT STARTED** | Record device model, iPadOS build, Safari version, network conditions, complete 12-v1 journey, retained artifacts, failures, and owner sign-off. |
 
 ## Important technical boundaries
@@ -50,7 +50,7 @@ Overall M1 remains **NOT ACCEPTED**. This document does not authorize real-parti
 
 ## Policy blockers
 
-- Broad `doc_ocr` and typed insurance-card, registration, and driver's-license extraction remain deferred.
+- The separate incident-document subsystem is implemented in code, including encrypted originals, private PaddleOCR extraction, encrypted fields, owner correction, and a consent-scoped deletion queue. It is not field-qualified or activated until OCI Vault secrets and the private OCR worker are deployed and the end-to-end deletion path is witnessed.
 - The legal basis and operating restrictions for evidence collection without full owner authorization must be resolved before real-participant use.
 - No live payment, payout, dispatch, or automated fault determination is activated by this readiness work.
 
