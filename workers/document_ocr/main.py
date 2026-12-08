@@ -1,5 +1,6 @@
 """Private stateless PaddleOCR worker. No upload/result persistence or PII logging."""
 import hashlib,hmac,io,os
+from pathlib import Path
 from functools import lru_cache
 from fastapi import FastAPI,File,Form,Header,HTTPException,UploadFile
 from fastapi.responses import JSONResponse
@@ -10,6 +11,11 @@ DOC_TYPES={"insurance_card","vehicle_registration","drivers_license","other"}
 app=FastAPI(title="Claim2Car private OCR worker",docs_url=None,redoc_url=None,openapi_url=None)
 def authorize(value):
  expected=os.environ.get("C2C_OCR_SERVICE_TOKEN","")
+ token_file=os.environ.get("C2C_OCR_SERVICE_TOKEN_FILE","")
+ if token_file:
+  path=Path(token_file)
+  if path.is_symlink() or not path.is_file(): raise HTTPException(503,detail={"code":"OCR_SERVICE_AUTH_NOT_CONFIGURED"},headers={"Cache-Control":"no-store"})
+  expected=path.read_text(encoding="utf-8").strip()
  if len(expected)<43: raise HTTPException(503,detail={"code":"OCR_SERVICE_AUTH_NOT_CONFIGURED"},headers={"Cache-Control":"no-store"})
  if not isinstance(value,str) or not hmac.compare_digest(value,"Bearer "+expected): raise HTTPException(401,detail={"code":"UNAUTHORIZED"},headers={"Cache-Control":"no-store","WWW-Authenticate":"Bearer"})
 @lru_cache(maxsize=1)
