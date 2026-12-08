@@ -223,10 +223,10 @@ class ExecutableGateVerifierTests(unittest.TestCase):
                        tests=[{"id": "test_example.Example.test_skip", "outcome": "skipped"}])
         self.assertFalse(_counted_report_ok(skipped))
 
-    def test_tenant_matrix_requires_all_380_adversarial_assertions(self):
+    def test_tenant_matrix_requires_all_400_adversarial_assertions(self):
         self.assertFalse(_matrix_ok({
-            "status": "PASS", "table_count": 19, "tenant_directions": 2,
-            "assertion_count": 380, "results": [],
+            "status": "PASS", "table_count": 20, "tenant_directions": 2,
+            "assertion_count": 400, "results": [],
         }))
 
     def test_contract_is_not_silently_adopted_by_a_green_gate_run(self):
