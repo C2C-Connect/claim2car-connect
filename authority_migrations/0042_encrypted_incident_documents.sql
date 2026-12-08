@@ -95,7 +95,7 @@ BEGIN
   DELETE FROM faos.claim_case_documents
    WHERE tenant_id=NEW.tenant_id AND session_id=NEW.session_id;
  ELSIF NEW.kind='INCIDENT_DOCUMENT_CONSENT_RECORDED' AND payload->>'accepted'='false'
-    AND payload->>'scope'=('incident_document:'||payload->>'document_type')
+    AND payload->>'scope'=concat('incident_document:',payload->>'document_type')
     AND NEW.actor=payload->>'owner_actor_id' THEN
   DELETE FROM faos.claim_case_documents
    WHERE tenant_id=NEW.tenant_id AND session_id=NEW.session_id
