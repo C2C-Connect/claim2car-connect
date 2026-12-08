@@ -32,7 +32,7 @@ class PreliminaryAssessment:
 
 class DestinationSelectionStore:
     def __init__(self, sessions: CaptureSessionStore):
-        if not isinstance(sessions, CaptureSessionStore):
+        if not callable(getattr(sessions, "_authorized", None)) or not callable(getattr(sessions, "_read", None)):
             raise ValueError("INVALID_DESTINATION_STORE_CONFIGURATION")
         self.sessions = sessions
 
