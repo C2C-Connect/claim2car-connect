@@ -166,7 +166,7 @@ class IncidentDocumentCryptoTests(unittest.TestCase):
         self.assertTrue(replay["replayed"])
         self.assertEqual(conn.execute.call_count,1)
 
-    def test_ocr_retry_preserves_human_confirmed_fields_and_review_state(self):
+    def test_ocr_retry_preserves_values_but_requires_renewed_human_review(self):
         from datetime import datetime, timezone
         session_id = "00000000-0000-0000-0000-000000000012"
         document_id = "00000000-0000-0000-0000-000000000013"
