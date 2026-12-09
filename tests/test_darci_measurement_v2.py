@@ -225,15 +225,20 @@ def test_johnson_cook_result_preserves_parameter_and_measurement_sources(source)
     eps = Measurement(0.1, "1", "strain-measurement-v1", (source,), 0.002)
     rate = Measurement(10.0, "1/s", "strain-rate-reconstruction-v1", (source,), 0.1)
     temp = Measurement(0.2, "1", "homologous-temperature-v1", (source,), 0.01)
+    uncertainty_source = EvidenceReference(
+        artifact_id="jc-uncertainty-analysis", sha256="d" * 64,
+        source_type="uncertainty_analysis", description="Combined flow-stress uncertainty budget",
+    )
     result = johnson_cook_flow_stress_result(
         parameters=params, plastic_strain=eps, strain_rate=rate,
         temperature_homologous=temp, combined_standard_uncertainty_mpa=8.0,
+        uncertainty_source=uncertainty_source,
     )
     assert result.value > 0
     assert result.unit == "MPa"
     assert result.standard_uncertainty == pytest.approx(8.0)
     assert {item.artifact_id for item in result.sources} == {
-        "artifact-001", "material-test-parameter-set"
+        "artifact-001", "material-test-parameter-set", "jc-uncertainty-analysis"
     }
     assert "covariance" in " ".join(result.assumptions)
 
@@ -249,5 +254,5 @@ def test_johnson_cook_result_rejects_wrong_measurement_units(source):
             plastic_strain=Measurement(0.1, "percent", "strain-v1", (source,), 0.01),
             strain_rate=Measurement(10.0, "1/s", "rate-v1", (source,), 0.1),
             temperature_homologous=Measurement(0.2, "1", "temp-v1", (source,), 0.01),
-            combined_standard_uncertainty_mpa=8.0,
+            combined_standard_uncertainty_mpa=8.0, uncertainty_source=source,
         )
