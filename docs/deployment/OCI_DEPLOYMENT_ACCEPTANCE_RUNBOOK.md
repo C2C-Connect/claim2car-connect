@@ -1,75 +1,105 @@
 # OCI Deployment Acceptance Runbook
 
-## Phase 0 - Candidate Selection
+## Objective
+Produce operational evidence required for M1 acceptance.
+
+## Phase 0 Candidate Freeze
 Record:
 - Commit SHA
 - Branch
-- Build timestamp
+- Build Timestamp
+- Approver
 
-## Phase 1 - Image Publish
+## Phase 1 Image Publication
 Retain:
-- Image tag
-- Immutable digest
-- Publish logs
+- OCI registry screenshot
+- Image digest
+- Build logs
 
 Acceptance:
-- Image visible in OCIR
+- Immutable image available.
 
-## Phase 2 - OCI Deployment
-Deploy immutable digest.
-
-Retain:
+## Phase 2 OCI Deployment
+Record:
 - Instance identifiers
-- Deployment logs
+- Deployment identifiers
+- Runtime configuration references
 
 Acceptance:
-- Runtime healthy
+- Runtime healthy.
 
-## Phase 3 - Health Validation
-Verify:
+## Phase 3 Health Validation
+Validate:
 - API
 - Database
 - Storage
+- Authentication
 
-## Phase 4 - Full 12-v1 Journey
+Retain logs and screenshots.
+
+## Phase 4 End-to-End Acceptance Session
+Execute:
+- Authentication
+- Case creation
+- Consent
+- VIN decode
+- 12-v1 collection
+- Manifest seal
+
 Retain:
 - Session ID
 - Manifest digest
-- Evidence records
 
-Acceptance:
-- Manifest sealed
-
-## Phase 5 - Restart Validation
+## Phase 5 Restart Validation
 Restart runtime.
 
-Acceptance:
-- Session, evidence and manifest remain available.
+Verify:
+- Session survives
+- Evidence survives
+- Manifest survives
 
-## Phase 6 - Reviewer Validation
+## Phase 6 Reviewer Validation
+Execute reviewer workflow.
+
 Retain:
-- Reviewer retrieval proof
-- Reviewer decision event
+- Reviewer identity
+- Reviewer decision
+- Generated artifacts
 
-## Phase 7 - Deletion/Reconciliation Validation
+## Phase 7 Deletion and Reconciliation
+Execute withdrawal workflow.
+
 Retain:
-- Withdrawal event
-- Reconciliation evidence
+- Tombstone proof
+- Reconciliation proof
 
-## Phase 8 - Backup and Restore
-Retain:
-- Backup artifact
-- Restore logs
+## Phase 8 Backup and Restore
+Create backup.
+Restore backup.
 
-Acceptance:
-- Evidence restored without integrity loss.
+Verify evidence integrity.
+
+## Physical iPad Qualification
+Record:
+- Hardware model
+- iPadOS version
+- Safari version
+
+Execute:
+- Home screen install
+- Airplane mode capture
+- Reconnect sync
+- Full 12-v1 flow
+- Reviewer validation
 
 ## Final Acceptance Package
+Required artifacts:
 - Commit SHA
 - Image digest
-- Deployment logs
-- Session ID
-- Manifest digest
+- Deployment evidence
+- Session evidence
+- Manifest evidence
 - Reviewer evidence
 - Recovery evidence
 - Device qualification evidence
+- Acceptance signoff
