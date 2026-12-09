@@ -55,6 +55,7 @@ class Measurement:
     method_id: str
     sources: Tuple[EvidenceReference, ...]
     standard_uncertainty: float
+    component_id: str | None = None
 
     def __post_init__(self) -> None:
         if not math.isfinite(float(self.value)):
@@ -72,6 +73,7 @@ class MaterialModel:
     component_id: str
     material_grade: str
     yield_strength_mpa: float
+    yield_strength_standard_uncertainty_mpa: float
     source: EvidenceReference
     temperature_c: float
     loading_direction: str
@@ -80,6 +82,7 @@ class MaterialModel:
         if not self.component_id.strip() or not self.material_grade.strip():
             raise ValueError("component_id and material_grade are required")
         _finite_positive("yield_strength_mpa", self.yield_strength_mpa)
+        _finite_nonnegative("yield_strength_standard_uncertainty_mpa", self.yield_strength_standard_uncertainty_mpa)
         if not math.isfinite(float(self.temperature_c)):
             raise ValueError("temperature_c must be finite")
         if not self.loading_direction.strip():
@@ -100,9 +103,9 @@ class JohnsonCookParameters:
     def __post_init__(self) -> None:
         _finite_positive("A_mpa", self.A_mpa)
         _finite_nonnegative("B_mpa", self.B_mpa)
-        _finite_nonnegative("n", self.n)
+        _finite_positive("n", self.n)
         _finite_nonnegative("C", self.C)
-        _finite_nonnegative("m", self.m)
+        _finite_positive("m", self.m)
         _finite_positive("reference_strain_rate_s_inv", self.reference_strain_rate_s_inv)
 
 
@@ -129,8 +132,9 @@ def two_body_relative_kinetic_energy_j(
 ) -> float:
     """Relative translational energy in the two-body center-of-mass frame.
 
-    This is available relative energy before impact, not energy absorbed by
-    either vehicle or any particular crush zone.
+    closing_speed_mps is scalar relative speed along the modeled collision axis.
+    This reduced-mass model omits tangential, rotational and multi-contact effects.
+    It is not energy absorbed by either vehicle or any particular crush zone.
     """
     m1 = _finite_positive("mass_1_kg", mass_1_kg)
     m2 = _finite_positive("mass_2_kg", mass_2_kg)
@@ -307,4 +311,28 @@ def yield_ratio_result(stress: Measurement, yield_strength: Measurement) -> Mech
         standard_uncertainty=uncertainty,
         assumptions=("stress and yield strength refer to the same component and applicable condition",
                      "input uncertainties treated as independent"),
+    )
+
+
+
+def yield_ratio_for_component(stress: Measurement, material: MaterialModel) -> MechanicsResult:
+    """Compare nominal stress with sourced yield strength for the same component."""
+    _require_unit(stress, "MPa", "nominal_stress")
+    if not stress.component_id or stress.component_id != material.component_id:
+        raise ValueError("stress and material record must identify the same component")
+    value = yield_ratio(stress.value, material.yield_strength_mpa)
+    sy = material.yield_strength_mpa
+    uncertainty = math.sqrt(
+        (stress.standard_uncertainty / sy) ** 2
+        + (stress.value * material.yield_strength_standard_uncertainty_mpa / (sy * sy)) ** 2
+    )
+    sources = tuple(stress.sources) + (material.source,)
+    return mechanics_result(
+        value=value, unit="1", quantity="component_nominal_yield_ratio",
+        method_id="darci-component-yield-ratio-v2", sources=sources,
+        standard_uncertainty=uncertainty,
+        assumptions=(f"component_id={material.component_id}",
+                     f"material_grade={material.material_grade}",
+                     f"loading_direction={material.loading_direction}",
+                     "temperature and material condition must be applicable to the event"),
     )
