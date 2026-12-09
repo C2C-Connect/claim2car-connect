@@ -177,4 +177,10 @@ def run_analysis(body: AnalyzeRequest) -> Dict[str, Any]:
         "segmentation_source": result.segmentation_source,
         "notes": result.notes,
         "formula_version": result.formula_version,
+        "physics_model_status": "LEGACY_HEURISTIC_NOT_VALIDATED",
+        "physics_fields_are_calibrated_probabilities": False,
+        "physics_warnings": [
+            "Physics fields are legacy heuristic outputs, not validated physical measurements or calibrated probabilities.",
+            "Synthetic image adapters are not real model inference; this route is not a vehicle appraisal.",
+        ],
     }
