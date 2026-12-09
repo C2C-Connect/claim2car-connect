@@ -392,6 +392,7 @@ def johnson_cook_flow_stress_result(
     strain_rate: Measurement,
     temperature_homologous: Measurement,
     combined_standard_uncertainty_mpa: float,
+    uncertainty_source: EvidenceReference,
 ) -> MechanicsResult:
     """Provenance-bearing Johnson–Cook result with externally substantiated uncertainty.
 
@@ -409,13 +410,14 @@ def johnson_cook_flow_stress_result(
         temperature_homologous=temperature_homologous.value,
     )
     sources = _merge_sources(plastic_strain, strain_rate, temperature_homologous)
-    source_map = {(item.artifact_id, item.sha256): item for item in (*sources, parameters.source)}
+    source_map = {(item.artifact_id, item.sha256): item for item in (*sources, parameters.source, uncertainty_source)}
     return mechanics_result(
         value=value, unit="MPa", quantity="johnson_cook_flow_stress",
         method_id="darci-johnson-cook-flow-stress-v2",
         sources=tuple(source_map.values()),
         standard_uncertainty=combined_standard_uncertainty_mpa,
         assumptions=(
+            f"combined output uncertainty source={uncertainty_source.artifact_id}",
             "combined output uncertainty is supplied by a material-test-specific uncertainty analysis",
             "Johnson-Cook parameter covariance and model applicability must be substantiated by the caller",
             "equation evaluation alone is not a component failure prediction",
