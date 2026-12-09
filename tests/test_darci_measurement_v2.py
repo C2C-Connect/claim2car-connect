@@ -11,10 +11,12 @@ from backend.app.physics.darci_measurement_v2 import (
     average_work_equivalent_force_n,
     average_work_equivalent_force_result,
     johnson_cook_flow_stress_mpa,
+    johnson_cook_flow_stress_result,
     mechanics_result,
     nominal_stress_mpa,
     nominal_stress_result,
     two_body_relative_kinetic_energy_j,
+    two_body_relative_kinetic_energy_result,
     vehicle_kinetic_energy_j,
     vehicle_kinetic_energy_result,
     yield_ratio,
@@ -182,3 +184,75 @@ def test_vehicle_energy_result_rejects_undeclared_reference_frame(source):
     speed = Measurement(10.0, "m/s", "speed-v1", (source,), 0.2)
     with pytest.raises(ValueError):
         vehicle_kinetic_energy_result(mass, speed)
+
+
+def test_two_body_result_propagates_uncertainty_and_retains_distinct_sources(source):
+    source_2 = EvidenceReference(
+        artifact_id="artifact-002", sha256="b" * 64,
+        source_type="vehicle_specification", description="Second vehicle mass record",
+    )
+    m1 = Measurement(1500.0, "kg", "weighing-v1", (source,), 2.0)
+    m2 = Measurement(1500.0, "kg", "vehicle-spec-v1", (source_2,), 5.0)
+    closing = Measurement(
+        10.0, "m/s", "collision-reconstruction-v1", (source,), 0.2,
+        reference_frame="ground-frame",
+    )
+    result = two_body_relative_kinetic_energy_result(m1, m2, closing)
+    assert result.value == pytest.approx(37_500.0)
+    assert result.unit == "J"
+    assert result.standard_uncertainty > 0
+    assert {item.artifact_id for item in result.sources} == {"artifact-001", "artifact-002"}
+    assert "no allocation" in " ".join(result.assumptions)
+
+
+def test_two_body_result_requires_closing_speed_reference_frame(source):
+    m1 = Measurement(1500.0, "kg", "weighing-v1", (source,), 2.0)
+    m2 = Measurement(1500.0, "kg", "weighing-v1", (source,), 2.0)
+    closing = Measurement(10.0, "m/s", "reconstruction-v1", (source,), 0.2)
+    with pytest.raises(ValueError):
+        two_body_relative_kinetic_energy_result(m1, m2, closing)
+
+
+def test_johnson_cook_result_preserves_parameter_and_measurement_sources(source):
+    parameter_source = EvidenceReference(
+        artifact_id="material-test-parameter-set", sha256="c" * 64,
+        source_type="constitutive_material_test", description="Calibrated parameter set",
+    )
+    params = JohnsonCookParameters(
+        A_mpa=250.0, B_mpa=300.0, n=0.3, C=0.02, m=0.8,
+        reference_strain_rate_s_inv=1.0, source=parameter_source,
+    )
+    eps = Measurement(0.1, "1", "strain-measurement-v1", (source,), 0.002)
+    rate = Measurement(10.0, "1/s", "strain-rate-reconstruction-v1", (source,), 0.1)
+    temp = Measurement(0.2, "1", "homologous-temperature-v1", (source,), 0.01)
+    uncertainty_source = EvidenceReference(
+        artifact_id="jc-uncertainty-analysis", sha256="d" * 64,
+        source_type="uncertainty_analysis", description="Combined flow-stress uncertainty budget",
+    )
+    result = johnson_cook_flow_stress_result(
+        parameters=params, plastic_strain=eps, strain_rate=rate,
+        temperature_homologous=temp, combined_standard_uncertainty_mpa=8.0,
+        uncertainty_source=uncertainty_source,
+    )
+    assert result.value > 0
+    assert result.unit == "MPa"
+    assert result.standard_uncertainty == pytest.approx(8.0)
+    assert {item.artifact_id for item in result.sources} == {
+        "artifact-001", "material-test-parameter-set", "jc-uncertainty-analysis"
+    }
+    assert "covariance" in " ".join(result.assumptions)
+
+
+def test_johnson_cook_result_rejects_wrong_measurement_units(source):
+    params = JohnsonCookParameters(
+        A_mpa=250.0, B_mpa=300.0, n=0.3, C=0.02, m=0.8,
+        reference_strain_rate_s_inv=1.0, source=source,
+    )
+    with pytest.raises(ValueError):
+        johnson_cook_flow_stress_result(
+            parameters=params,
+            plastic_strain=Measurement(0.1, "percent", "strain-v1", (source,), 0.01),
+            strain_rate=Measurement(10.0, "1/s", "rate-v1", (source,), 0.1),
+            temperature_homologous=Measurement(0.2, "1", "temp-v1", (source,), 0.01),
+            combined_standard_uncertainty_mpa=8.0, uncertainty_source=source,
+        )
