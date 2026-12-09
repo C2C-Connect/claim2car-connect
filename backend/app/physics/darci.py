@@ -1,8 +1,12 @@
-"""
-DARCI physics engine — deterministic crash energy / structural risk model.
+"""LEGACY DARCI heuristic model.
 
-Compiled later to WASM for on-device; this is the pure-Python server mirror
-and the source of truth for unit tests.
+This module is retained for compatibility with historical callers and fixtures.
+It is NOT the DARCI mechanics v2 authority. Its heuristic force/stress/risk
+outputs are not validated measurements or probabilities and must not drive
+structural, total-loss, routing, payment, or safety decisions.
+
+New provenance-bound mechanics calculations belong in
+backend.app.physics.darci_measurement_v2.
 """
 
 from __future__ import annotations
