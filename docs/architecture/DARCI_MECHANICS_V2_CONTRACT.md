@@ -62,7 +62,7 @@ Material strength must be sourced to the specific component/material grade and a
 
 sigma = [A + B epsilon_p^n] [1 + C ln(epsilon_dot/epsilon_dot_0)] [1 - (T*)^m]
 
-The implementation requires explicit material parameters, plastic strain, strain rate in s^-1, reference strain rate in s^-1, and homologous temperature T* in [0,1]. The strain-hardening and thermal exponents must be positive; invalid or negative resulting flow stress is rejected. Road speed in km/h is not strain rate. The caller must establish model applicability and parameter provenance; evaluating the equation does not validate a component failure prediction. The provenance-bearing result wrapper also requires a caller-supplied combined output uncertainty from a material-test-specific uncertainty analysis; it deliberately does not invent constitutive-parameter uncertainty or covariance.
+The implementation requires explicit material parameters, plastic strain, strain rate in s^-1, reference strain rate in s^-1, and homologous temperature T* in [0,1]. The strain-hardening and thermal exponents must be positive; invalid or negative resulting flow stress is rejected. Road speed in km/h is not strain rate. The caller must establish model applicability and parameter provenance; evaluating the equation does not validate a component failure prediction. The provenance-bearing result wrapper also requires a caller-supplied combined output uncertainty from a material-test-specific uncertainty analysis, and the uncertainty analysis itself is retained as a source artifact; it deliberately does not invent constitutive-parameter uncertainty or covariance.
 
 ## Rejected input shortcuts
 
@@ -94,7 +94,7 @@ Automated tests cover:
 - 15 MPa / 300 MPa = 0.05 yield ratio;
 - provenance requirements and invalid physical input rejection;
 - two-body result uncertainty propagation, distinct-source retention and reference-frame requirement;
-- Johnson–Cook result source retention, explicit combined uncertainty and unit guards;
+- Johnson–Cook result source retention (including the uncertainty budget), explicit combined uncertainty and unit guards;
 - Johnson–Cook evaluation with explicit strain rate in s^-1.
 
 Passing fixtures verifies arithmetic and input guards only. It does not establish field accuracy, material-model applicability, collision reconstruction validity, or forensic conclusions.
