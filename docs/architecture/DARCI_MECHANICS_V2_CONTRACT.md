@@ -32,7 +32,7 @@ Source references bind an artifact identifier to its SHA-256 digest and identify
 
 E_k = 1/2 m v^2
 
-Inputs: mass in kg and speed in m/s in a declared reference frame. Output is joules. The function does not infer energy absorbed in a collision.
+Inputs: mass in kg and speed in m/s. The speed measurement must explicitly name its reference frame. Output is joules. The function does not infer energy absorbed in a collision.
 
 ### Two-body relative translational energy
 
