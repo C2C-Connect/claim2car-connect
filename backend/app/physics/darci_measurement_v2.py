@@ -303,6 +303,8 @@ def yield_ratio_result(stress: Measurement, yield_strength: Measurement) -> Mech
     """Provenance-preserving dimensionless yield comparison."""
     _require_unit(stress, "MPa", "nominal_stress")
     _require_unit(yield_strength, "MPa", "yield_strength")
+    if not stress.component_id or stress.component_id != yield_strength.component_id:
+        raise ValueError("stress and yield strength must identify the same component")
     s, y = stress.value, yield_strength.value
     value = yield_ratio(s, y)
     uncertainty = math.sqrt(
@@ -330,7 +332,8 @@ def yield_ratio_for_component(stress: Measurement, material: MaterialModel) -> M
         (stress.standard_uncertainty / sy) ** 2
         + (stress.value * material.yield_strength_standard_uncertainty_mpa / (sy * sy)) ** 2
     )
-    sources = tuple(stress.sources) + (material.source,)
+    source_map = {(item.artifact_id, item.sha256): item for item in (*stress.sources, material.source)}
+    sources = tuple(source_map.values())
     return mechanics_result(
         value=value, unit="1", quantity="component_nominal_yield_ratio",
         method_id="darci-component-yield-ratio-v2", sources=sources,
