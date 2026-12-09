@@ -1,0 +1,219 @@
+"""DARCI mechanics kernel v2: provenance-bound, unit-explicit calculations.
+
+This module intentionally computes mechanics quantities only when their required
+physical inputs are explicit. It does not infer collision energy absorbed by a
+vehicle, peak force, peak acceleration, fracture probability, or total-loss
+probability from roadside speed and photographs.
+"""
+from __future__ import annotations
+
+import math
+import re
+from dataclasses import dataclass
+from typing import Tuple
+
+
+_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+
+
+def _finite_positive(name: str, value: float) -> float:
+    value = float(value)
+    if not math.isfinite(value) or value <= 0:
+        raise ValueError(f"{name} must be finite and greater than zero")
+    return value
+
+
+def _finite_nonnegative(name: str, value: float) -> float:
+    value = float(value)
+    if not math.isfinite(value) or value < 0:
+        raise ValueError(f"{name} must be finite and non-negative")
+    return value
+
+
+@dataclass(frozen=True)
+class EvidenceReference:
+    """Traceable source for a measured or externally supplied input."""
+    artifact_id: str
+    sha256: str
+    source_type: str
+    description: str
+
+    def __post_init__(self) -> None:
+        if not self.artifact_id.strip():
+            raise ValueError("artifact_id is required")
+        if not _SHA256_RE.fullmatch(self.sha256):
+            raise ValueError("sha256 must be 64 lowercase hexadecimal characters")
+        if not self.source_type.strip() or not self.description.strip():
+            raise ValueError("source_type and description are required")
+
+
+@dataclass(frozen=True)
+class Measurement:
+    """Scalar measurement with units, method, source lineage and uncertainty."""
+    value: float
+    unit: str
+    method_id: str
+    sources: Tuple[EvidenceReference, ...]
+    standard_uncertainty: float = 0.0
+
+    def __post_init__(self) -> None:
+        if not math.isfinite(float(self.value)):
+            raise ValueError("measurement value must be finite")
+        if not self.unit.strip() or not self.method_id.strip():
+            raise ValueError("unit and method_id are required")
+        if not self.sources:
+            raise ValueError("at least one evidence source is required")
+        _finite_nonnegative("standard_uncertainty", self.standard_uncertainty)
+
+
+@dataclass(frozen=True)
+class MaterialModel:
+    """Component-specific material property record; values require provenance."""
+    component_id: str
+    material_grade: str
+    yield_strength_mpa: float
+    source: EvidenceReference
+    temperature_c: float
+    loading_direction: str
+
+    def __post_init__(self) -> None:
+        if not self.component_id.strip() or not self.material_grade.strip():
+            raise ValueError("component_id and material_grade are required")
+        _finite_positive("yield_strength_mpa", self.yield_strength_mpa)
+        if not math.isfinite(float(self.temperature_c)):
+            raise ValueError("temperature_c must be finite")
+        if not self.loading_direction.strip():
+            raise ValueError("loading_direction is required")
+
+
+@dataclass(frozen=True)
+class JohnsonCookParameters:
+    """Material-specific Johnson–Cook parameters with explicit strain conditions."""
+    A_mpa: float
+    B_mpa: float
+    n: float
+    C: float
+    m: float
+    reference_strain_rate_s_inv: float
+    source: EvidenceReference
+
+    def __post_init__(self) -> None:
+        _finite_positive("A_mpa", self.A_mpa)
+        _finite_nonnegative("B_mpa", self.B_mpa)
+        _finite_nonnegative("n", self.n)
+        _finite_nonnegative("C", self.C)
+        _finite_nonnegative("m", self.m)
+        _finite_positive("reference_strain_rate_s_inv", self.reference_strain_rate_s_inv)
+
+
+@dataclass(frozen=True)
+class MechanicsResult:
+    value: float
+    unit: str
+    quantity: str
+    method_id: str
+    source_artifact_ids: Tuple[str, ...]
+    assumptions: Tuple[str, ...] = ()
+
+
+def vehicle_kinetic_energy_j(mass_kg: float, speed_mps: float) -> float:
+    """Translational kinetic energy in the stated reference frame; not absorbed energy."""
+    mass = _finite_positive("mass_kg", mass_kg)
+    speed = _finite_nonnegative("speed_mps", speed_mps)
+    return 0.5 * mass * speed * speed
+
+
+def two_body_relative_kinetic_energy_j(
+    mass_1_kg: float, mass_2_kg: float, closing_speed_mps: float
+) -> float:
+    """Relative translational energy in the two-body center-of-mass frame.
+
+    This is available relative energy before impact, not energy absorbed by
+    either vehicle or any particular crush zone.
+    """
+    m1 = _finite_positive("mass_1_kg", mass_1_kg)
+    m2 = _finite_positive("mass_2_kg", mass_2_kg)
+    speed = _finite_nonnegative("closing_speed_mps", closing_speed_mps)
+    reduced_mass = (m1 * m2) / (m1 + m2)
+    return 0.5 * reduced_mass * speed * speed
+
+
+def average_work_equivalent_force_n(
+    work_energy_j: float, deformation_distance_m: float
+) -> float:
+    """Average work-equivalent force W/d, not peak impact force.
+
+    work_energy_j must already represent work allocated to the specified
+    deformation mode/component; total vehicle kinetic energy is not a valid
+    substitute without a supported energy-allocation model.
+    """
+    work = _finite_nonnegative("work_energy_j", work_energy_j)
+    distance = _finite_positive("deformation_distance_m", deformation_distance_m)
+    return work / distance
+
+
+def nominal_stress_mpa(force_n: float, loaded_area_m2: float) -> float:
+    """Nominal average stress F/A in MPa; not local continuum stress."""
+    force = _finite_nonnegative("force_n", force_n)
+    area = _finite_positive("loaded_area_m2", loaded_area_m2)
+    return force / area / 1_000_000.0
+
+
+def yield_ratio(nominal_stress_mpa_value: float, yield_strength_mpa: float) -> float:
+    """Nominal stress / sourced component yield strength; not a failure probability."""
+    stress = _finite_nonnegative("nominal_stress_mpa", nominal_stress_mpa_value)
+    strength = _finite_positive("yield_strength_mpa", yield_strength_mpa)
+    return stress / strength
+
+
+def johnson_cook_flow_stress_mpa(
+    *,
+    parameters: JohnsonCookParameters,
+    plastic_strain: float,
+    strain_rate_s_inv: float,
+    temperature_homologous: float,
+) -> float:
+    """Evaluate Johnson–Cook flow stress with explicit, dimensionally valid inputs.
+
+    The caller remains responsible for establishing that the material parameters
+    and constitutive model apply to the component and loading regime.
+    """
+    eps = _finite_nonnegative("plastic_strain", plastic_strain)
+    rate = _finite_positive("strain_rate_s_inv", strain_rate_s_inv)
+    t_star = float(temperature_homologous)
+    if not math.isfinite(t_star) or not 0.0 <= t_star <= 1.0:
+        raise ValueError("temperature_homologous must be finite and in [0, 1]")
+    p = parameters
+    strain_term = p.A_mpa + p.B_mpa * (eps ** p.n)
+    rate_term = 1.0 + p.C * math.log(rate / p.reference_strain_rate_s_inv)
+    thermal_term = 1.0 - (t_star ** p.m)
+    result = strain_term * rate_term * thermal_term
+    if not math.isfinite(result) or result < 0:
+        raise ValueError("Johnson–Cook result is outside the supported physical domain")
+    return result
+
+
+def mechanics_result(
+    *,
+    value: float,
+    unit: str,
+    quantity: str,
+    method_id: str,
+    sources: Tuple[EvidenceReference, ...],
+    assumptions: Tuple[str, ...] = (),
+) -> MechanicsResult:
+    """Build a result envelope preserving input lineage and explicit assumptions."""
+    if not sources:
+        raise ValueError("at least one evidence source is required")
+    if not math.isfinite(float(value)):
+        raise ValueError("result value must be finite")
+    if not all((unit.strip(), quantity.strip(), method_id.strip())):
+        raise ValueError("unit, quantity and method_id are required")
+    return MechanicsResult(
+        value=float(value),
+        unit=unit,
+        quantity=quantity,
+        method_id=method_id,
+        source_artifact_ids=tuple(source.artifact_id for source in sources),
+        assumptions=tuple(assumptions),
+    )
