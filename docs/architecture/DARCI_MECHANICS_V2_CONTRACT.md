@@ -22,9 +22,9 @@ This is an implementation contract, not a claim that Claim2Car currently has qua
 
 ## Required measurement envelope
 
-Every measured scalar must carry numeric value and explicit unit, method identifier/version, one or more source artifact references, and standard uncertainty (or a documented reason it is unavailable). Spatial measurements additionally require coordinate frame and calibration reference/status.
+Every measured scalar must carry numeric value and explicit unit, method identifier/version, one or more source artifact references, and an explicitly supplied standard uncertainty. The v2 input type does not silently default uncertainty to zero. Spatial measurements additionally require coordinate frame and calibration reference/status.
 
-Source references bind an artifact identifier to its SHA-256 digest and identify source type/description. The hash establishes byte identity against the registered digest; it does not prove truth, capture time, capture location, or sensor calibration.
+Source references bind an artifact identifier to its SHA-256 digest and identify source type/description. Result envelopes preserve the complete source references (including digests), not just artifact IDs. Provenance-preserving result wrappers propagate first-order uncertainty for independent inputs and record that independence assumption. The hash establishes byte identity against the registered digest; it does not prove truth, capture time, capture location, or sensor calibration.
 
 ## Implemented equations
 
