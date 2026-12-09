@@ -60,7 +60,7 @@ def test_measurement_requires_provenance(source):
     )
     assert measurement.sources[0].artifact_id == "artifact-001"
     with pytest.raises(ValueError):
-        Measurement(value=15.0, unit="MPa", method_id="m", sources=())
+        Measurement(value=15.0, unit="MPa", method_id="m", sources=(), standard_uncertainty=0.0)
 
 
 def test_material_model_requires_component_and_source(source):
