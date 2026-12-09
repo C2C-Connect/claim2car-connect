@@ -217,3 +217,94 @@ def mechanics_result(
         sources=tuple(sources), standard_uncertainty=uncertainty,
         assumptions=tuple(assumptions),
     )
+
+
+def _require_unit(measurement: Measurement, expected: str, name: str) -> None:
+    if measurement.unit != expected:
+        raise ValueError(f"{name} must use unit {expected!r}; received {measurement.unit!r}")
+
+
+def _merge_sources(*measurements: Measurement) -> Tuple[EvidenceReference, ...]:
+    merged = {}
+    for measurement in measurements:
+        for source in measurement.sources:
+            merged[(source.artifact_id, source.sha256)] = source
+    return tuple(merged.values())
+
+
+def vehicle_kinetic_energy_result(mass: Measurement, speed: Measurement) -> MechanicsResult:
+    """Provenance-preserving E_k result; first-order uncertainty assumes independent inputs."""
+    _require_unit(mass, "kg", "mass")
+    _require_unit(speed, "m/s", "speed")
+    value = vehicle_kinetic_energy_j(mass.value, speed.value)
+    uncertainty = math.sqrt(
+        (0.5 * speed.value * speed.value * mass.standard_uncertainty) ** 2
+        + (mass.value * speed.value * speed.standard_uncertainty) ** 2
+    )
+    return mechanics_result(
+        value=value, unit="J", quantity="vehicle_translational_kinetic_energy",
+        method_id="darci-ke-v2", sources=_merge_sources(mass, speed),
+        standard_uncertainty=uncertainty,
+        assumptions=("speed is expressed in the declared reference frame",
+                     "input uncertainties treated as independent"),
+    )
+
+
+def average_work_equivalent_force_result(
+    work_energy: Measurement, deformation_distance: Measurement
+) -> MechanicsResult:
+    """Provenance-preserving F_avg; work must already be allocated to a component."""
+    _require_unit(work_energy, "J", "work_energy")
+    _require_unit(deformation_distance, "m", "deformation_distance")
+    w, d = work_energy.value, deformation_distance.value
+    value = average_work_equivalent_force_n(w, d)
+    uncertainty = math.sqrt(
+        (work_energy.standard_uncertainty / d) ** 2
+        + (w * deformation_distance.standard_uncertainty / (d * d)) ** 2
+    )
+    return mechanics_result(
+        value=value, unit="N", quantity="average_work_equivalent_force",
+        method_id="darci-work-force-v2", sources=_merge_sources(work_energy, deformation_distance),
+        standard_uncertainty=uncertainty,
+        assumptions=("work input is already allocated to the defined component/deformation mode",
+                     "input uncertainties treated as independent"),
+    )
+
+
+def nominal_stress_result(force: Measurement, loaded_area: Measurement) -> MechanicsResult:
+    """Provenance-preserving nominal stress; not local continuum stress."""
+    _require_unit(force, "N", "force")
+    _require_unit(loaded_area, "m^2", "loaded_area")
+    f, a = force.value, loaded_area.value
+    value = nominal_stress_mpa(f, a)
+    scale = 1_000_000.0
+    uncertainty = math.sqrt(
+        (force.standard_uncertainty / a / scale) ** 2
+        + (f * loaded_area.standard_uncertainty / (a * a) / scale) ** 2
+    )
+    return mechanics_result(
+        value=value, unit="MPa", quantity="nominal_average_stress",
+        method_id="darci-nominal-stress-v2", sources=_merge_sources(force, loaded_area),
+        standard_uncertainty=uncertainty,
+        assumptions=("uniform nominal force over the defined loaded area",
+                     "input uncertainties treated as independent"),
+    )
+
+
+def yield_ratio_result(stress: Measurement, yield_strength: Measurement) -> MechanicsResult:
+    """Provenance-preserving dimensionless yield comparison."""
+    _require_unit(stress, "MPa", "nominal_stress")
+    _require_unit(yield_strength, "MPa", "yield_strength")
+    s, y = stress.value, yield_strength.value
+    value = yield_ratio(s, y)
+    uncertainty = math.sqrt(
+        (stress.standard_uncertainty / y) ** 2
+        + (s * yield_strength.standard_uncertainty / (y * y)) ** 2
+    )
+    return mechanics_result(
+        value=value, unit="1", quantity="nominal_yield_ratio",
+        method_id="darci-yield-ratio-v2", sources=_merge_sources(stress, yield_strength),
+        standard_uncertainty=uncertainty,
+        assumptions=("stress and yield strength refer to the same component and applicable condition",
+                     "input uncertainties treated as independent"),
+    )
