@@ -19,6 +19,7 @@ from backend.app.physics.darci_measurement_v2 import (
     vehicle_kinetic_energy_result,
     yield_ratio,
     yield_ratio_result,
+    yield_ratio_for_component,
 )
 
 
@@ -65,7 +66,8 @@ def test_measurement_requires_provenance(source):
 def test_material_model_requires_component_and_source(source):
     model = MaterialModel(
         component_id="front-rail-left", material_grade="example-grade",
-        yield_strength_mpa=300.0, source=source, temperature_c=20.0,
+        yield_strength_mpa=300.0, yield_strength_standard_uncertainty_mpa=5.0,
+        source=source, temperature_c=20.0,
         loading_direction="longitudinal",
     )
     assert model.yield_strength_mpa == 300.0
@@ -151,3 +153,25 @@ def test_provenance_work_force_requires_component_work_and_units(source):
     wrong_unit = Measurement(50.0, "cm", "crush-measurement-v1", (source,), 1.0)
     with pytest.raises(ValueError):
         average_work_equivalent_force_result(work, wrong_unit)
+
+
+def test_component_yield_comparison_requires_same_component_and_sourced_material(source):
+    material = MaterialModel(
+        component_id="front-rail-left", material_grade="example-grade",
+        yield_strength_mpa=300.0, yield_strength_standard_uncertainty_mpa=5.0,
+        source=source, temperature_c=20.0, loading_direction="longitudinal",
+    )
+    stress = Measurement(
+        value=150.0, unit="MPa", method_id="stress-v2", sources=(source,),
+        standard_uncertainty=2.0, component_id="front-rail-left",
+    )
+    result = yield_ratio_for_component(stress, material)
+    assert result.value == pytest.approx(0.5)
+    assert result.standard_uncertainty > 0
+    assert len(result.sources) == 1
+    mismatched = Measurement(
+        value=150.0, unit="MPa", method_id="stress-v2", sources=(source,),
+        standard_uncertainty=2.0, component_id="rear-rail",
+    )
+    with pytest.raises(ValueError):
+        yield_ratio_for_component(mismatched, material)
