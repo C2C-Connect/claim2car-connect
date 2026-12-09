@@ -134,10 +134,10 @@ def test_provenance_stress_and_yield_results_keep_input_lineage(source):
     area = Measurement(0.01, "m^2", "area-method-v1", (source,), 0.0001, "front-rail-left")
     stress = nominal_stress_result(force, area)
     assert stress.value == pytest.approx(15.0)
-    strength = Measurement(300.0, "MPa", "material-test-v1", (source,), 5.0)
+    strength = Measurement(300.0, "MPa", "material-test-v1", (source,), 5.0, "front-rail-left")
     ratio = yield_ratio_result(
         Measurement(stress.value, "MPa", "nominal-stress-v2", stress.sources,
-                    stress.standard_uncertainty),
+                    stress.standard_uncertainty, "front-rail-left"),
         strength,
     )
     assert ratio.value == pytest.approx(0.05)
