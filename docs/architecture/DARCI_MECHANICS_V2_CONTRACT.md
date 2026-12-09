@@ -56,7 +56,7 @@ The conversion is explicit: 1 MPa = 1,000,000 N/m^2. A force in newtons divided 
 
 r_y = sigma_nom,MPa / sigma_y,MPa
 
-Material strength must be sourced to the specific component/material grade and applicable condition. Generic material-family constants are not component evidence.
+Material strength must be sourced to the specific component/material grade and applicable condition. The component-yield comparison requires matching component IDs for the stress measurement and material record, and retains the material source digest and uncertainty. Generic material-family constants are not component evidence.
 
 ### Johnson–Cook flow stress
 
