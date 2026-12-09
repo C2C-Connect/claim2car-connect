@@ -346,3 +346,78 @@ def yield_ratio_for_component(stress: Measurement, material: MaterialModel) -> M
                      f"loading_direction={material.loading_direction}",
                      "temperature and material condition must be applicable to the event"),
     )
+
+
+def two_body_relative_kinetic_energy_result(
+    mass_1: Measurement,
+    mass_2: Measurement,
+    closing_speed: Measurement,
+) -> MechanicsResult:
+    """Provenance-preserving two-body relative energy with first-order uncertainty."""
+    _require_unit(mass_1, "kg", "mass_1")
+    _require_unit(mass_2, "kg", "mass_2")
+    _require_unit(closing_speed, "m/s", "closing_speed")
+    if not closing_speed.reference_frame or not closing_speed.reference_frame.strip():
+        raise ValueError("closing speed measurement must declare its reference_frame")
+    m1, m2, v = mass_1.value, mass_2.value, closing_speed.value
+    value = two_body_relative_kinetic_energy_j(m1, m2, v)
+    denominator = (m1 + m2) ** 2
+    d_e_dm1 = 0.5 * v * v * (m2 * m2 / denominator)
+    d_e_dm2 = 0.5 * v * v * (m1 * m1 / denominator)
+    reduced_mass = (m1 * m2) / (m1 + m2)
+    d_e_dv = reduced_mass * v
+    uncertainty = math.sqrt(
+        (d_e_dm1 * mass_1.standard_uncertainty) ** 2
+        + (d_e_dm2 * mass_2.standard_uncertainty) ** 2
+        + (d_e_dv * closing_speed.standard_uncertainty) ** 2
+    )
+    return mechanics_result(
+        value=value, unit="J", quantity="two_body_relative_translational_kinetic_energy",
+        method_id="darci-two-body-relative-ke-v2",
+        sources=_merge_sources(mass_1, mass_2, closing_speed),
+        standard_uncertainty=uncertainty,
+        assumptions=(
+            f"closing_speed_reference_frame={closing_speed.reference_frame}",
+            "one-dimensional scalar closing speed along the modeled collision axis",
+            "reduced-mass center-of-mass frame; no allocation to either vehicle or crush zone",
+            "input uncertainties treated as independent",
+        ),
+    )
+
+
+def johnson_cook_flow_stress_result(
+    *,
+    parameters: JohnsonCookParameters,
+    plastic_strain: Measurement,
+    strain_rate: Measurement,
+    temperature_homologous: Measurement,
+    combined_standard_uncertainty_mpa: float,
+) -> MechanicsResult:
+    """Provenance-bearing Johnson–Cook result with externally substantiated uncertainty.
+
+    The caller supplies the combined output uncertainty because constitutive
+    parameter covariance and parameter uncertainty are material-test specific;
+    this function does not invent them or assume they are zero.
+    """
+    _require_unit(plastic_strain, "1", "plastic_strain")
+    _require_unit(strain_rate, "1/s", "strain_rate")
+    _require_unit(temperature_homologous, "1", "temperature_homologous")
+    value = johnson_cook_flow_stress_mpa(
+        parameters=parameters,
+        plastic_strain=plastic_strain.value,
+        strain_rate_s_inv=strain_rate.value,
+        temperature_homologous=temperature_homologous.value,
+    )
+    sources = _merge_sources(plastic_strain, strain_rate, temperature_homologous)
+    source_map = {(item.artifact_id, item.sha256): item for item in (*sources, parameters.source)}
+    return mechanics_result(
+        value=value, unit="MPa", quantity="johnson_cook_flow_stress",
+        method_id="darci-johnson-cook-flow-stress-v2",
+        sources=tuple(source_map.values()),
+        standard_uncertainty=combined_standard_uncertainty_mpa,
+        assumptions=(
+            "combined output uncertainty is supplied by a material-test-specific uncertainty analysis",
+            "Johnson-Cook parameter covariance and model applicability must be substantiated by the caller",
+            "equation evaluation alone is not a component failure prediction",
+        ),
+    )
