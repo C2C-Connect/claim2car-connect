@@ -120,7 +120,7 @@ def test_invalid_physical_inputs_are_rejected(fn, args):
 
 def test_provenance_result_propagates_uncertainty_and_all_sources(source):
     mass = Measurement(1500.0, "kg", "scale-v1", (source,), 2.0)
-    speed = Measurement(10.0, "m/s", "speed-reconstruction-v1", (source,), 0.2)
+    speed = Measurement(10.0, "m/s", "speed-reconstruction-v1", (source,), 0.2, reference_frame="ground-frame")
     result = vehicle_kinetic_energy_result(mass, speed)
     assert result.value == pytest.approx(75_000.0)
     assert result.unit == "J"
@@ -175,3 +175,10 @@ def test_component_yield_comparison_requires_same_component_and_sourced_material
     )
     with pytest.raises(ValueError):
         yield_ratio_for_component(mismatched, material)
+
+
+def test_vehicle_energy_result_rejects_undeclared_reference_frame(source):
+    mass = Measurement(1500.0, "kg", "scale-v1", (source,), 2.0)
+    speed = Measurement(10.0, "m/s", "speed-v1", (source,), 0.2)
+    with pytest.raises(ValueError):
+        vehicle_kinetic_energy_result(mass, speed)
