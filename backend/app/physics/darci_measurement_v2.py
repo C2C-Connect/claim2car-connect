@@ -260,6 +260,8 @@ def average_work_equivalent_force_result(
     """Provenance-preserving F_avg; work must already be allocated to a component."""
     _require_unit(work_energy, "J", "work_energy")
     _require_unit(deformation_distance, "m", "deformation_distance")
+    if not work_energy.component_id or work_energy.component_id != deformation_distance.component_id:
+        raise ValueError("component work and deformation distance must identify the same component")
     w, d = work_energy.value, deformation_distance.value
     value = average_work_equivalent_force_n(w, d)
     uncertainty = math.sqrt(
@@ -279,6 +281,8 @@ def nominal_stress_result(force: Measurement, loaded_area: Measurement) -> Mecha
     """Provenance-preserving nominal stress; not local continuum stress."""
     _require_unit(force, "N", "force")
     _require_unit(loaded_area, "m^2", "loaded_area")
+    if not force.component_id or force.component_id != loaded_area.component_id:
+        raise ValueError("force and loaded area must identify the same component")
     f, a = force.value, loaded_area.value
     value = nominal_stress_mpa(f, a)
     scale = 1_000_000.0
