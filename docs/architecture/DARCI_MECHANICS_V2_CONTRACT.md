@@ -44,13 +44,13 @@ Inputs: both masses in kg and closing speed in m/s. Output is joules in the two-
 
 F_avg = W_component / d_component
 
-Inputs: component/mode-allocated work in joules and corresponding deformation displacement in metres. The energy allocation must be independently supported. Total vehicle kinetic energy must not be passed as component work without an explicit, validated energy balance.
+Inputs: component/mode-allocated work in joules and corresponding deformation displacement in metres. Both records must identify the same component. The energy allocation must be independently supported. Total vehicle kinetic energy must not be passed as component work without an explicit, validated energy balance.
 
 ### Nominal average stress
 
 sigma_nom,MPa = F_N / (A_m2 x 1,000,000)
 
-The conversion is explicit: 1 MPa = 1,000,000 N/m^2. A force in newtons divided by area in square metres is pascals, not MPa.
+The force and loaded-area records must identify the same component. The conversion is explicit: 1 MPa = 1,000,000 N/m^2. A force in newtons divided by area in square metres is pascals, not MPa.
 
 ### Yield ratio
 
