@@ -87,10 +87,12 @@ def test_johnson_cook_requires_physical_strain_rate_and_explicit_parameters(sour
 def test_mechanics_result_preserves_source_lineage(source):
     result = mechanics_result(
         value=15.0, unit="MPa", quantity="nominal_average_stress",
-        method_id="nominal-stress-v2", sources=(source,),
+        method_id="nominal-stress-v2", sources=(source,), standard_uncertainty=0.5,
         assumptions=("uniform nominal load over defined area",),
     )
-    assert result.source_artifact_ids == ("artifact-001",)
+    assert result.sources[0].artifact_id == "artifact-001"
+    assert result.sources[0].sha256 == "a" * 64
+    assert result.standard_uncertainty == 0.5
     assert result.assumptions
 
 
