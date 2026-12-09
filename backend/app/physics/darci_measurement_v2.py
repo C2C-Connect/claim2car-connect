@@ -54,7 +54,7 @@ class Measurement:
     unit: str
     method_id: str
     sources: Tuple[EvidenceReference, ...]
-    standard_uncertainty: float = 0.0
+    standard_uncertainty: float
 
     def __post_init__(self) -> None:
         if not math.isfinite(float(self.value)):
@@ -112,7 +112,8 @@ class MechanicsResult:
     unit: str
     quantity: str
     method_id: str
-    source_artifact_ids: Tuple[str, ...]
+    sources: Tuple[EvidenceReference, ...]
+    standard_uncertainty: float
     assumptions: Tuple[str, ...] = ()
 
 
@@ -200,6 +201,7 @@ def mechanics_result(
     quantity: str,
     method_id: str,
     sources: Tuple[EvidenceReference, ...],
+    standard_uncertainty: float,
     assumptions: Tuple[str, ...] = (),
 ) -> MechanicsResult:
     """Build a result envelope preserving input lineage and explicit assumptions."""
@@ -209,11 +211,9 @@ def mechanics_result(
         raise ValueError("result value must be finite")
     if not all((unit.strip(), quantity.strip(), method_id.strip())):
         raise ValueError("unit, quantity and method_id are required")
+    uncertainty = _finite_nonnegative('standard_uncertainty', standard_uncertainty)
     return MechanicsResult(
-        value=float(value),
-        unit=unit,
-        quantity=quantity,
-        method_id=method_id,
-        source_artifact_ids=tuple(source.artifact_id for source in sources),
+        value=float(value), unit=unit, quantity=quantity, method_id=method_id,
+        sources=tuple(sources), standard_uncertainty=uncertainty,
         assumptions=tuple(assumptions),
     )
