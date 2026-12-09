@@ -62,7 +62,7 @@ Material strength must be sourced to the specific component/material grade and a
 
 sigma = [A + B epsilon_p^n] [1 + C ln(epsilon_dot/epsilon_dot_0)] [1 - (T*)^m]
 
-The implementation requires explicit material parameters, plastic strain, strain rate in s^-1, reference strain rate in s^-1, and homologous temperature T* in [0,1]. Road speed in km/h is not strain rate. The caller must establish model applicability and parameter provenance; evaluating the equation does not validate a component failure prediction.
+The implementation requires explicit material parameters, plastic strain, strain rate in s^-1, reference strain rate in s^-1, and homologous temperature T* in [0,1]. The strain-hardening and thermal exponents must be positive; invalid or negative resulting flow stress is rejected. Road speed in km/h is not strain rate. The caller must establish model applicability and parameter provenance; evaluating the equation does not validate a component failure prediction.
 
 ## Rejected input shortcuts
 
@@ -80,7 +80,7 @@ Prohibited:
 
 ## Relationship to existing code and product surface
 
-The legacy backend/app/physics/darci.py implementation contains heuristic fields and assumptions from an earlier model. It is not the v2 mechanics authority and must not be used to make structural, total-loss, routing, payment, or safety decisions. Existing physics-indicators-v1 remains its separate, documented advisory product surface; this v2 kernel does not silently alter the frozen M1 claims2car-12-v1 capture contract.
+The legacy backend/app/physics/darci.py implementation contains heuristic fields and assumptions from an earlier model. Its internal API route is marked deprecated and now returns explicit legacy/non-probability warnings. It is not the v2 mechanics authority and must not be used to make structural, total-loss, routing, payment, or safety decisions. Existing physics-indicators-v1 remains its separate, documented advisory product surface; this v2 kernel does not silently alter the frozen M1 claims2car-12-v1 capture contract.
 
 Integration must pass provenance-bearing inputs into v2 and preserve result lineage in the session-scoped physics side-car. Until that integration and device/field validation are complete, this kernel is an implemented calculation library, not an operationally qualified instrument.
 
