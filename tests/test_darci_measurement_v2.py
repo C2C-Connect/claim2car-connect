@@ -9,12 +9,16 @@ from backend.app.physics.darci_measurement_v2 import (
     MaterialModel,
     Measurement,
     average_work_equivalent_force_n,
+    average_work_equivalent_force_result,
     johnson_cook_flow_stress_mpa,
     mechanics_result,
     nominal_stress_mpa,
+    nominal_stress_result,
     two_body_relative_kinetic_energy_j,
     vehicle_kinetic_energy_j,
+    vehicle_kinetic_energy_result,
     yield_ratio,
+    yield_ratio_result,
 )
 
 
@@ -110,3 +114,40 @@ def test_mechanics_result_preserves_source_lineage(source):
 def test_invalid_physical_inputs_are_rejected(fn, args):
     with pytest.raises(ValueError):
         fn(*args)
+
+
+def test_provenance_result_propagates_uncertainty_and_all_sources(source):
+    mass = Measurement(1500.0, "kg", "scale-v1", (source,), 2.0)
+    speed = Measurement(10.0, "m/s", "speed-reconstruction-v1", (source,), 0.2)
+    result = vehicle_kinetic_energy_result(mass, speed)
+    assert result.value == pytest.approx(75_000.0)
+    assert result.unit == "J"
+    assert result.sources[0].sha256 == source.sha256
+    assert result.standard_uncertainty > 0
+    assert "independent" in " ".join(result.assumptions)
+
+
+def test_provenance_stress_and_yield_results_keep_input_lineage(source):
+    force = Measurement(150_000.0, "N", "force-method-v1", (source,), 100.0)
+    area = Measurement(0.01, "m^2", "area-method-v1", (source,), 0.0001)
+    stress = nominal_stress_result(force, area)
+    assert stress.value == pytest.approx(15.0)
+    strength = Measurement(300.0, "MPa", "material-test-v1", (source,), 5.0)
+    ratio = yield_ratio_result(
+        Measurement(stress.value, "MPa", "nominal-stress-v2", stress.sources,
+                    stress.standard_uncertainty),
+        strength,
+    )
+    assert ratio.value == pytest.approx(0.05)
+    assert ratio.sources[0].sha256 == source.sha256
+
+
+def test_provenance_work_force_requires_component_work_and_units(source):
+    work = Measurement(75_000.0, "J", "component-work-balance-v1", (source,), 500.0)
+    distance = Measurement(0.5, "m", "crush-measurement-v1", (source,), 0.005)
+    result = average_work_equivalent_force_result(work, distance)
+    assert result.value == pytest.approx(150_000.0)
+    assert "allocated" in " ".join(result.assumptions)
+    wrong_unit = Measurement(50.0, "cm", "crush-measurement-v1", (source,), 1.0)
+    with pytest.raises(ValueError):
+        average_work_equivalent_force_result(work, wrong_unit)
