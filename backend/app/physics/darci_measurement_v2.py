@@ -56,6 +56,7 @@ class Measurement:
     sources: Tuple[EvidenceReference, ...]
     standard_uncertainty: float
     component_id: str | None = None
+    reference_frame: str | None = None
 
     def __post_init__(self) -> None:
         if not math.isfinite(float(self.value)):
@@ -240,6 +241,8 @@ def vehicle_kinetic_energy_result(mass: Measurement, speed: Measurement) -> Mech
     """Provenance-preserving E_k result; first-order uncertainty assumes independent inputs."""
     _require_unit(mass, "kg", "mass")
     _require_unit(speed, "m/s", "speed")
+    if not speed.reference_frame or not speed.reference_frame.strip():
+        raise ValueError("speed measurement must declare its reference_frame")
     value = vehicle_kinetic_energy_j(mass.value, speed.value)
     uncertainty = math.sqrt(
         (0.5 * speed.value * speed.value * mass.standard_uncertainty) ** 2
@@ -249,7 +252,7 @@ def vehicle_kinetic_energy_result(mass: Measurement, speed: Measurement) -> Mech
         value=value, unit="J", quantity="vehicle_translational_kinetic_energy",
         method_id="darci-ke-v2", sources=_merge_sources(mass, speed),
         standard_uncertainty=uncertainty,
-        assumptions=("speed is expressed in the declared reference frame",
+        assumptions=(f"reference_frame={speed.reference_frame}",
                      "input uncertainties treated as independent"),
     )
 
