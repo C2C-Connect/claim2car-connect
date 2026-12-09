@@ -130,8 +130,8 @@ def test_provenance_result_propagates_uncertainty_and_all_sources(source):
 
 
 def test_provenance_stress_and_yield_results_keep_input_lineage(source):
-    force = Measurement(150_000.0, "N", "force-method-v1", (source,), 100.0)
-    area = Measurement(0.01, "m^2", "area-method-v1", (source,), 0.0001)
+    force = Measurement(150_000.0, "N", "force-method-v1", (source,), 100.0, "front-rail-left")
+    area = Measurement(0.01, "m^2", "area-method-v1", (source,), 0.0001, "front-rail-left")
     stress = nominal_stress_result(force, area)
     assert stress.value == pytest.approx(15.0)
     strength = Measurement(300.0, "MPa", "material-test-v1", (source,), 5.0)
@@ -145,12 +145,12 @@ def test_provenance_stress_and_yield_results_keep_input_lineage(source):
 
 
 def test_provenance_work_force_requires_component_work_and_units(source):
-    work = Measurement(75_000.0, "J", "component-work-balance-v1", (source,), 500.0)
-    distance = Measurement(0.5, "m", "crush-measurement-v1", (source,), 0.005)
+    work = Measurement(75_000.0, "J", "component-work-balance-v1", (source,), 500.0, "front-rail-left")
+    distance = Measurement(0.5, "m", "crush-measurement-v1", (source,), 0.005, "front-rail-left")
     result = average_work_equivalent_force_result(work, distance)
     assert result.value == pytest.approx(150_000.0)
     assert "allocated" in " ".join(result.assumptions)
-    wrong_unit = Measurement(50.0, "cm", "crush-measurement-v1", (source,), 1.0)
+    wrong_unit = Measurement(50.0, "cm", "crush-measurement-v1", (source,), 1.0, "front-rail-left")
     with pytest.raises(ValueError):
         average_work_equivalent_force_result(work, wrong_unit)
 
