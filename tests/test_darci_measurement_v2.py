@@ -202,7 +202,7 @@ def test_two_body_result_propagates_uncertainty_and_retains_distinct_sources(sou
     assert result.unit == "J"
     assert result.standard_uncertainty > 0
     assert {item.artifact_id for item in result.sources} == {"artifact-001", "artifact-002"}
-    assert "not allocation" in " ".join(result.assumptions)
+    assert "no allocation" in " ".join(result.assumptions)
 
 
 def test_two_body_result_requires_closing_speed_reference_frame(source):
