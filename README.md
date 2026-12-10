@@ -2,10 +2,12 @@
 
 **Working product mandate:** deliver a functioning, recoverable, demonstrable product. No vaporware, placeholders presented as features, or status-only milestones.
 
-## Current execution authority — 7 December 2026
+## Current execution authority — 10 December 2026
 
 - **Canonical repository:** `C2C-Connect/claim2car-connect`; `main` is the product line.
-- **Latest product implementation merge:** PR #224 — `b1ce23dc8fc8156ce3a219012c870eb6fa1fc5f1`.
+- **Latest product implementation merge:** PR #239 — `5645ab269e16dd47e42ead666d56b2258589a1e0`.
+- **Current main baseline:** `5645ab269e16dd47e42ead666d56b2258589a1e0`.
+- **Latest acceptance-document increment:** PR #240 — merged; M1 evidence register and OCI deployment runbook added.
 - **M1 disposition:** **NOT ACCEPTED**.
 - **Immediate delivery objective:** publish and deploy the exact integrated ARM64 application image to protected persistent OCI staging, then demonstrate the same incident through the complete `claims2car-12-v1` journey and qualify it on the target iPad.
 - **Execution status:** [Execution Status](docs/EXECUTION_STATUS.md).
@@ -20,6 +22,9 @@
 | #220 | `85a3d5928c17ac4e0f059f753ba3c35d154cc9db` | Public NHTSA vPIC VIN decode, VIN validation, and canonical VIN retention |
 | #222 | `32234dc36f2959f39ab71914105e503a406c7fd5` | Full `claims2car-12-v1` session manifest/sealing path, separately labeled single-artifact seal, explicit consent enforcement, reviewer retrieval/decision path, migration 0040, staging acceptance harness |
 | #224 | `b1ce23dc8fc8156ce3a219012c870eb6fa1fc5f1` | iPad/Safari shell metadata, Web App Manifest endpoint and icon, safe-area/touch-first styling, integrated-runtime route tests |
+| #238 | `a8c3049a9c6ae2bb37ab400e8a89f18b86e52deb` | DARCI mechanics v2: provenance-bound, unit-explicit physical calculations; not field-calibrated or M1 decision authority |
+| #239 | `5645ab269e16dd47e42ead666d56b2258589a1e0` | DARCI v2 provenance-bearing result envelopes and explicit uncertainty/reference-frame requirements; not sensor or field validation |
+| #240 | `0fe01676cfe336b1096624db0e2745b934a936c6` | M1 acceptance evidence matrix/register, pilot-readiness scorecard, OCI deployment acceptance runbook, knowledge-transfer checklist |
 
 PR #223 was closed as superseded by #224 because its branch was based on the pre-#222 application tree.
 
@@ -56,14 +61,14 @@ Non-negotiable invariants:
 
 ## What the latest verification proves
 
-PR #224 candidate `2172e88ac5694c057665314b4af8a1fdc4addc80` passed all 13 exact-head GitHub Actions workflow types:
+Current main baseline: **5645ab269e16dd47e42ead666d56b2258589a1e0** (PR #239 merge). The push-triggered verification for this exact SHA completed all **13 listed workflow runs successfully**.
 
-- Full suite: **1,170 passed, 7 deselected, 250 subtests passed**; 61 warnings.
-- Database authority cutover: **434/434 tests passed**, zero errors/failures/skips; all 14 technical database criteria passed in an isolated synthetic PostgreSQL 16.4 + PostGIS 3.4.3 environment.
-- Integrated runtime container smoke: passed, including the ARM64 build.
-- Browser IndexedDB, guided capture, VIN, FastAPI, restricted-container, and controlled synthetic demonstration lanes: passed.
+- Full suite: **1,194 passed, 7 deselected, 250 subtests passed, 61 warnings** in 95.51 seconds. [Exact-head full-suite run](https://github.com/C2C-Connect/claim2car-connect/actions/runs/48413654770).
+- Database authority cutover, integrated runtime container smoke, restricted-container checks, browser IndexedDB, offline guided capture, VIN integration, FastAPI, and controlled synthetic demonstration workflows all completed successfully.
+- PR #238/#239 tests establish software behavior and provenance contracts for the DARCI mechanics v2 kernel. They do not establish sensor qualification, material-model applicability, field accuracy, or production adjudication authority.
+- PR #240 adds the acceptance evidence framework and operational runbooks. Its register entries remain open until evidence is actually retained.
 
-These are software and synthetic-environment verification results. They do **not** establish persistent OCI deployment, physical iPad qualification, real-participant readiness, or Gavel M1 acceptance. Database technical-gate acceptance is not overall product acceptance.
+These are exact-main CI and synthetic-environment results. They do **not** establish persistent OCI deployment, physical iPad qualification, realistic-image load performance, legal approval, real-participant readiness, backup/restore, or Gavel M1 acceptance. Database technical-gate acceptance is not overall product acceptance.
 
 The PWA `manifest.webmanifest` is the browser-installation manifest; it is distinct from the forensic 12-v1 evidence manifest.
 
