@@ -1,49 +1,70 @@
-# Claim2Car Execution Status — 8 December 2026 (physics-indicators-v1)
+# Claim2Car Execution Status — 10 December 2026
 
-**Authority:** [Tangible Execution Charter & Thread Handoff](TANGIBLE_EXECUTION_CHARTER_2026-12-02.md)  
-**Canonical repository:** `C2C-Connect/claim2car-connect`  
-**Overall Gavel M1:** **NOT ACCEPTED**.
+**Canonical repository:** C2C-Connect/claim2car-connect  
+**Current main SHA:** 5645ab269e16dd47e42ead666d56b2258589a1e0  
+**Latest merged product PR:** #239 (DARCI mechanics v2 provenance result contract).  
+**Latest acceptance-document PR:** #240 (M1 evidence framework and OCI deployment runbook).  
+**Overall Gavel M1:** **NOT ACCEPTED**.  
+**Pilot authorization:** **RED / NOT APPROVED**.
 
-## Mainline implementation record (recent)
+## Mainline implementation record
 
-- **PR #220** — NHTSA vPIC VIN decode, validation, canonical retention.
-- **PR #222** — 12-v1 full-session manifest/sealing, partial seal, consent binding, reviewer path.
-- **PR #224** — iPad/Safari PWA shell, manifest route, safe-area/touch styling.
-- **physics-indicators-v1** — pure offline advisory structural indicators (this increment): banded/inverted Δv, interval-ready tables, quantized hash helpers, SW shell v3 offline cache, advisory operator panel, contract doc. **Advisory only. Not adjudication.**
+- **PR #220** — NHTSA vPIC VIN decode, validation, and canonical VIN retention.
+- **PR #222** — full 12-v1 session manifest/sealing, partial single-artifact seal, consent binding, reviewer retrieval/decision path, migration 0040, staging acceptance harness.
+- **PR #224** — iPad/Safari PWA shell metadata, manifest endpoint/icon, safe-area/touch styling, integrated-runtime route tests.
+- **PR #238** — DARCI mechanics v2: unit-explicit physical calculations, source/measurement provenance, uncertainty requirements and propagation, strict input guards; legacy heuristic API explicitly deprecated/non-authoritative.
+- **PR #239** — provenance-bearing result envelopes for two-body relative kinetic energy and Johnson–Cook flow stress, explicit reference-frame and uncertainty requirements.
+- **PR #240** — M1 acceptance evidence matrix/register, pilot-readiness scorecard, OCI deployment acceptance runbook, and operational knowledge-transfer checklist.
 
-## Capability status (selected)
+PR #238/#239 do not change the frozen M1 capture contract and do not qualify M5 sensors, validate material-model applicability, or authorize automated adjudication. Existing physics-indicators-v1 remains advisory; human review remains authoritative.
 
-| Capability | Implemented | CI / synthetic verified | Persistent staging | Physical iPad | Accepted |
-|---|---:|---:|---:|---:|---:|
-| NHTSA VIN / canonical VIN retention | Yes | Yes | No | No | No |
-| 12-v1 manifest/seal + consent binding | Yes | Yes | No | No | No |
-| iPad/Safari PWA shell | Yes | Yes | No | No | No |
-| physics-indicators-v1 (advisory, offline) | Yes | Pending full suite on merge | No | No | No |
-| Metric residual crush (Phase 1) | No | — | — | — | No |
-| Reduced-order + JC (Phases 2–3) | No (research isolation) | — | — | — | No |
-| Overall Gavel M1 | — | — | — | — | **NOT ACCEPTED** |
+## Exact-main software verification
 
-## Physics layer boundary
+The push-triggered verification for main SHA 5645ab269e16dd47e42ead666d56b2258589a1e0 completed all **13 listed workflow runs successfully**.
 
-- Product surface: `physics-indicators-v1` only (energy → force → zone proxy stress → ry + guards).
-- Speed is banded or inverted; never treated as measured roadside truth.
-- Dense depth fusion, volumetric crush, Johnson–Cook element evaluation, Shannon entropy, and commercial auto-routing remain **out of product authority** until named validation packets pass.
-- See [PHYSICS_INDICATORS_V1.md](architecture/PHYSICS_INDICATORS_V1.md).
+- Full suite: **1,194 passed, 7 deselected, 250 subtests passed, 61 warnings** in 95.51 seconds.
+- [Exact-head full-suite run](https://github.com/C2C-Connect/claim2car-connect/actions/runs/48413654770).
+- Database authority cutover, integrated runtime container smoke, restricted-container checks, browser IndexedDB, offline guided capture, VIN integration, FastAPI, and controlled synthetic demonstration workflows completed successfully.
 
-## Remaining execution work — same M1 objective
+These results establish the behavior exercised by those CI workflows only. They do not establish persistent deployment, realistic-image load behavior, physical-device qualification, backup/restore, legal approval, real-participant readiness, or overall M1 acceptance.
 
-1. Protect/merge path for physics-indicators-v1; confirm shell cache v3 and offline asset list on main.
-2. Publish exact `main` integrated ARM64 image to OCIR; deploy private OCI staging; staging acceptance runner.
-3. Physical iPad qualification (Safari install, camera, offline, sync, review).
-4. Formal M1 acceptance gates remain unmet until staging + device proof exist.
+## Capability and release status
 
-## Policy and safety boundaries
+| Capability | Source status | Exact-main CI | Persistent staging | Physical iPad | Accepted |
+|---|---|---|---|---|---|
+| Operator/case/session workflow | Implemented | Passed applicable lanes | Not evidenced | Not qualified | No |
+| Consent and VIN workflow | Implemented | Passed applicable lanes | Not evidenced | Not qualified | No |
+| Frozen claims2car-12-v1 capture and sealing | Implemented | Passed applicable lanes | Not evidenced | Not qualified | No |
+| Original-byte verification and reviewer decision | Implemented; server rejects invalid originals before decision | Passed applicable lanes | Not evidenced | Not qualified | No |
+| Encrypted offline queue and withdrawal handling | Implemented in browser software | Browser CI passed | Not evidenced | Not qualified | No |
+| DARCI mechanics v2 result contracts | Implemented | Exact-main full suite passed | Not applicable to M1 deployment proof | No qualified sensor inputs | No decision authority |
+| OCI image publication and persistent staging | Workflows/runbooks exist | Workflow code only | Not established | — | No |
+| Backup, restore and deletion reconciliation | Requirements/runbook defined; operational proof absent | Synthetic coverage is not a restore witness | Not established | — | No |
+| Gavel M1 overall | — | — | Not established | Not qualified | **NOT ACCEPTED** |
 
-- Frozen new-case protocol: `claims2car-12-v1`.
-- No live dispatch, live payment, payout activation, or automated fault/total-loss determination.
+## Remaining release blockers
+
+1. **Field ingress/TLS:** no verified HTTPS path from the target iPad over cellular to the integrated application.
+2. **Persistent OCI staging:** no retained publish/deploy evidence for the exact integrated image and protected staging environment.
+3. **Backup and restore:** no configured, witnessed database/evidence restore and deletion reconciliation.
+4. **VIN retention:** raw VIN is present in immutable journal events; withdrawal clears a projection but cannot erase those event values. The current disclosure does not clearly explain this retention limitation. Founder/counsel decision and a versioned remediation are required.
+5. **Identity and owner consent:** static pre-provisioned credentials do not provide a viable general roadside owner-onboarding flow.
+6. **Offline queue key lifecycle:** encryption key dependence on the operator bearer token and queue quarantine/recovery behavior need remediation and real-device proof.
+7. **Realistic image/load behavior:** current acceptance runner's 1×1 PNGs do not validate realistic payload size, memory, CPU, concurrency, or decompression defenses.
+8. **Physical iPad qualification:** no witnessed full 12-v1 run on the exact target hardware/iPadOS/Safari over realistic networks.
+9. **Legal, consent and commercial gates:** counsel-approved participant policy and retention language remain open. Live payment, payout, dispatch and partner distribution remain disabled/not authorized.
+
+## Policy and technical boundaries
+
+- Frozen new-case protocol: claims2car-12-v1; do not mutate it in place.
+- Do not edit frozen disclosure-v1; any retention/consent correction requires a new disclosure version and migration/workflow alignment.
+- No owner/accident-participant compensation in any form.
+- Commercial fee and tow-operation rules remain governed by the binding Founder Decision Register; no live settlement is activated.
+- No live dispatch or external partner distribution.
+- Hashes and hash chains establish byte consistency/tamper evidence within their stated threat model, not scene truth, identity, authenticity, or legal admissibility.
+- DARCI v2 calculations are provenance-bearing software calculations, not calibrated crash reconstruction or structural-failure verdicts.
 - Human review remains authoritative.
-- Advisory physics indicators do not certify vehicle condition or claim outcome.
 
-## Continuity instruction
+## Acceptance authority
 
-Continue from merged `main`. Next product physics increment after indicators finality is Phase 1 metric residual crush substrate (reference geometry + calibrated depth), still advisory. Do not promote JC or reduced-order outputs into disposition without validation packets.
+Use the repository's G1–G8 iPad field-readiness taxonomy and the M1 acceptance evidence register. An item is not accepted by CI alone. It must have evidence in the required environment, repeatable instructions, and authorized sign-off. Overall M1 remains **NOT ACCEPTED** until persistent staging, witnessed recovery, physical iPad qualification, and legal/consent gates are closed.
