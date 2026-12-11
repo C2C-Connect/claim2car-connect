@@ -57,13 +57,15 @@ def test_computes_signed_interval_and_expands_by_calibration_bound():
     result = compute_residual_crush(**setup_case())
     assert result.residual_crush_m.minimum == pytest.approx(0.092)
     assert result.residual_crush_m.maximum == pytest.approx(0.108)
-    assert result.metric_eligible is True
-    assert result.measurement_status == "CALIBRATION_ENVELOPE_BOUND"
+    assert result.calibration_envelope_declared_validated is True
+    assert result.metric_eligible is False
+    assert result.measurement_status == "ENVELOPE_BOUND_NOT_FIELD_QUALIFIED"
     assert len(result.source_artifacts) == 3
 
 
 def test_experimental_envelope_never_marks_result_metric_eligible():
     result = compute_residual_crush(**setup_case(status="experimental"))
+    assert result.calibration_envelope_declared_validated is False
     assert result.metric_eligible is False
     assert result.measurement_status == "EXPERIMENTAL_ONLY"
 
