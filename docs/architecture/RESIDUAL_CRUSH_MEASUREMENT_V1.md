@@ -25,8 +25,10 @@ density.
 Every result retains references to the damaged-surface artifact, reference
 artifact, and calibration artifact. An experimental calibration envelope
 produces `EXPERIMENTAL_ONLY` and `metric_eligible=false`. A caller-supplied
-validated envelope can produce `CALIBRATION_ENVELOPE_BOUND`; the code does
-not independently validate or certify the envelope.
+validated envelope produces `ENVELOPE_BOUND_NOT_FIELD_QUALIFIED`; the code does
+not independently validate or certify the envelope. `metric_eligible` remains
+false for every result until physical device qualification and independent
+acceptance occur outside this module.
 
 ## Explicit boundaries
 
