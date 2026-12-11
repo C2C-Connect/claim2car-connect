@@ -74,25 +74,21 @@ class TestBuildAndVerify:
         }
         seal = build_sequential_chain(session, protocol, slots, artifacts, photos)
 
-        # Tamper one photo
         tampered = dict(photos)
         tampered["art-b"] = _photo(32, 99)
         result = verify_sequential_chain(seal, tampered)
         assert result["valid"] is False
 
     def test_master_hash_helper(self):
-        digests = [
-            "a" * 64,
-            "b" * 64,
-        ]
-        # Just exercise the helper; values are synthetic
+        digests = ["a" * 64, "b" * 64]
         h = master_hash_from_sequential_digests(digests)
         assert len(h) == 64
 
     def test_missing_slot_fails(self):
+        photos = {"a1": _photo()}
         with pytest.raises(SequentialSealError, match="MISSING_SLOT"):
             build_sequential_chain(
                 "s", "p", ["front", "rear"],
-                {"front": {"artifact_id": "a1", "sha256_hex": "a" * 64}},
-                {"a1": _photo()},
+                {"front": {"artifact_id": "a1", "sha256_hex": edge_hash(photos["a1"])}},
+                photos,
             )
