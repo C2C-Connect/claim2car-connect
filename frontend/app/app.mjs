@@ -47,8 +47,8 @@ async function api(path, token, options={}) {
 }
 function setConnected(role){
   state.role=role;show("connect-panel",false);show("workspace",true);
-  show("operator-view",role==="operator");show("reviewer-view",role==="reviewer");
-  byId("workspace-role").textContent=role==="operator"?"Operator workspace":"Reviewer workspace";
+  show("operator-view",role==="operator");show("reviewer-view",role==="reviewer");show("owner-view",role==="owner");
+  byId("workspace-role").textContent=role==="operator"?"Operator workspace":role==="reviewer"?"Reviewer workspace":"Vehicle owner · independent destination choice";
   byId("connection-indicator").textContent="Connected · "+role;
   byId("connection-indicator").classList.add("connected");
   if(role==="reviewer")refreshQueue();
@@ -58,7 +58,7 @@ function disconnect(){
   state.token=null;state.role=null;state.actorId=null;state.tenantId=null;state.claimId=null;state.sessionId=null;state.captureProtocolVersion=DEFAULT_CAPTURE_PROTOCOL;state.captureProtocolSlots={};state.queueScopeVerified=false;state.consentRecorded=false;state.qualityRecorded=false;state.capturePaused=false;state.qualityResults={};state.activeExceptions=[];
   state.vehicleRecorded=false;state.vin=null;state.vinChecksumApplicability="AUTO";state.operatorBodyClass=null;state.vehicleProfile=null;state.vehicleRequestId=null;state.profileRequestId=null;state.sealed=false;state.artifacts.clear();
   state.previews.forEach((url)=>URL.revokeObjectURL(url));state.previews.clear();
-  byId("access-token").value="";byId("owner-token").value="";byId("vin-input").value="";byId("review-session-id").value="";message("review-session-status","");
+  byId("access-token").value="";byId("owner-token").value="";byId("vin-input").value="";byId("review-session-id").value="";byId("owner-claim-id").value="";byId("owner-destination-options").replaceChildren();show("owner-terms-panel",false);message("review-session-status","");
   show("workspace",false);show("connect-panel",true);
   byId("connection-indicator").textContent="Not connected";
   byId("connection-indicator").classList.remove("connected");
@@ -79,6 +79,91 @@ byId("connect-form").addEventListener("submit",async(event)=>{
   }catch(error){state.token=null;state.actorId=null;state.tenantId=null;message("connect-message",error.message,true);}
   finally{button.disabled=false;}
 });
+
+let selectedOwnerDestination=null;
+let ownerTerms=null;
+byId("load-owner-destinations").addEventListener("click",async()=>{
+  const claimId=byId("owner-claim-id").value.trim();
+  const status=byId("owner-directory-status");status.classList.remove("error");
+  if(!/^[0-9a-fA-F-]{36}$/.test(claimId)){status.textContent="Enter the claim ID provided at intake.";status.classList.add("error");return;}
+  const button=byId("load-owner-destinations");button.disabled=true;
+  try{
+    const [directory,terms]=await Promise.all([
+      api("/v1/claim-cases/"+encodeURIComponent(claimId)+"/destinations",state.token),
+      api("/v1/destination-terms",state.token)
+    ]);
+    ownerTerms=terms;selectedOwnerDestination=null;
+    const assessment=directory.assessment;
+    byId("owner-assessment").textContent=
+      "PRELIMINARY ASSESSMENT · "+assessment.category.replaceAll("_"," ")+
+      " · confidence "+Math.round(assessment.confidence*100)+"% · "+assessment.assessment_version+
+      "\n"+assessment.rationale+"\nLimitations: "+assessment.limitations;
+    show("owner-assessment");byId("owner-assessment").dataset.assessmentId=assessment.assessment_id;
+    const options=byId("owner-destination-options");options.replaceChildren();
+    const heading=document.createElement("h3");
+    heading.textContent=assessment.category==="TOTAL_LOSS_LIKELY"?"Participating dealerships":
+      assessment.category==="REPAIR_LIKELY"?"Participating repair shops":"Partner destinations require further review";
+    options.append(heading);
+    if(directory.partners.length===0){
+      const empty=document.createElement("p");empty.className="muted";
+      empty.textContent="No verified participating partners are currently available in this category. No unverified listings will be shown.";
+      options.append(empty);
+    }
+    directory.partners.forEach(partner=>{
+      const card=document.createElement("article");card.className="case-card";
+      const title=document.createElement("strong");title.textContent=partner.name;
+      const location=document.createElement("p");location.className="muted";location.textContent=partner.city+", "+partner.region+" "+partner.postal_code;
+      const choose=document.createElement("button");choose.type="button";choose.className="button secondary";choose.textContent="Choose this destination";
+      choose.addEventListener("click",()=>selectOwnerDestination({destination_kind:"PARTNER",partner_id:partner.partner_id,label:partner.name}));
+      card.append(title,location,choose);options.append(card);
+    });
+    const home=document.createElement("article");home.className="case-card";
+    const homeTitle=document.createElement("strong");homeTitle.textContent="Tow to home";
+    const homeDescription=document.createElement("p");homeDescription.className="muted";homeDescription.textContent="Have your vehicle towed to the home address you provide.";
+    const homeChoose=document.createElement("button");homeChoose.type="button";homeChoose.className="button secondary";homeChoose.textContent="Choose Tow to home";
+    homeChoose.addEventListener("click",()=>selectOwnerDestination({destination_kind:"TOW_TO_HOME",partner_id:null,label:"Tow to home"}));
+    home.append(homeTitle,homeDescription,homeChoose);options.append(home);
+    byId("owner-terms-text").textContent=terms.text+" (Terms "+terms.version+" · SHA-256 "+terms.sha256+")";
+    byId("owner-terms-accept").checked=false;byId("owner-home-address").value="";
+    show("owner-terms-panel");
+    status.textContent="Review the assessment and choose a destination. Your choice is made by you, not the tow operator.";
+  }catch(error){status.textContent=error.message;status.classList.add("error");}
+  finally{button.disabled=false;}
+});
+function selectOwnerDestination(destination){
+  selectedOwnerDestination=destination;
+  byId("owner-selection-status").textContent="Selected: "+destination.label+". Review and accept the terms below to confirm.";
+  byId("owner-selection-status").classList.remove("error");
+  byId("submit-owner-destination").disabled=!byId("owner-terms-accept").checked;
+}
+byId("owner-terms-accept").addEventListener("change",()=>{
+  byId("submit-owner-destination").disabled=!(byId("owner-terms-accept").checked&&selectedOwnerDestination);
+});
+byId("submit-owner-destination").addEventListener("click",async()=>{
+  if(!selectedOwnerDestination||!byId("owner-terms-accept").checked||!ownerTerms)return;
+  const claimId=byId("owner-claim-id").value.trim();
+  const address=byId("owner-home-address").value.trim();
+  if(selectedOwnerDestination.destination_kind==="TOW_TO_HOME"&&address.length<5){
+    message("owner-selection-status","Enter the destination address for Tow to home.",true);return;
+  }
+  const button=byId("submit-owner-destination");button.disabled=true;
+  try{
+    const result=await api("/v1/claim-cases/"+encodeURIComponent(claimId)+"/destination-selection",state.token,{
+      method:"POST",body:JSON.stringify({
+        selection_id:uuid(),request_id:uuid(),assessment_id:byId("owner-assessment").dataset.assessmentId,
+        destination_kind:selectedOwnerDestination.destination_kind,partner_id:selectedOwnerDestination.partner_id,
+        terms_version:ownerTerms.version,terms_sha256:ownerTerms.sha256,accepted_terms:true,
+        home_address:selectedOwnerDestination.destination_kind==="TOW_TO_HOME"?address:null
+      })
+    });
+    byId("owner-selection-status").textContent="Destination choice recorded at "+result.selected_at+". Selection ID: "+result.selection_id+". This records your platform choice only; tow authorization, partner acceptance, dispatch and payment are separate.";
+    byId("owner-selection-status").classList.remove("error");
+    byId("owner-destination-options").querySelectorAll("button").forEach(item=>item.disabled=true);
+    byId("owner-terms-accept").disabled=true;byId("owner-home-address").disabled=true;
+    button.textContent="Destination recorded";
+  }catch(error){byId("owner-selection-status").textContent=error.message;byId("owner-selection-status").classList.add("error");button.disabled=false;}
+});
+
 byId("disconnect-button").addEventListener("click",disconnect);
 byId("sync-queued-evidence").addEventListener("click",syncQueuedEvidence);
 window.addEventListener("online",()=>{void refreshOfflineQueueStatus();if(state.sessionId&&state.token)void syncQueuedEvidence();});
@@ -710,6 +795,35 @@ function renderDamageReportBuilder(item) {
   section.append(retrieveForm);
   return section;
 }
+
+function renderDestinationAssessmentForm(item){
+  const section=document.createElement("section");section.className="workflow-panel";
+  const heading=document.createElement("h4");heading.textContent="Preliminary destination assessment";
+  const note=document.createElement("p");note.className="muted";note.textContent="Reviewer classification controls which partner directory is shown. It is not a final total-loss, repairability, safety, or insurer determination.";
+  const form=document.createElement("form");form.className="review-form";
+  const category=document.createElement("select");
+  for(const [value,label] of [["TOTAL_LOSS_LIKELY","Likely total loss · show dealerships"],["REPAIR_LIKELY","Likely repairable · show repair shops"],["INDETERMINATE","Indeterminate · no partner category"]]){
+    const option=document.createElement("option");option.value=value;option.textContent=label;category.append(option);
+  }
+  const confidence=document.createElement("input");confidence.type="number";confidence.min="0";confidence.max="1";confidence.step="0.01";confidence.value="0.70";confidence.required=true;
+  const rationale=document.createElement("textarea");rationale.required=true;rationale.minLength=8;rationale.maxLength=2000;rationale.placeholder="Evidence-grounded reason for the preliminary category.";
+  const limitations=document.createElement("textarea");limitations.required=true;limitations.minLength=8;limitations.maxLength=2000;limitations.value="Preliminary evidence-based routing category only; not a final total-loss or repairability determination. Hidden damage and insurer valuation are not established.";
+  const submit=document.createElement("button");submit.type="submit";submit.className="button secondary";submit.textContent="Record preliminary assessment";
+  const status=document.createElement("div");status.className="inline-status";
+  form.append(reportField("Preliminary category",category),reportField("Reviewer confidence (0–1)",confidence),reportField("Rationale",rationale),reportField("Limitations",limitations),submit,status);
+  form.addEventListener("submit",async(event)=>{
+    event.preventDefault();submit.disabled=true;
+    try{
+      const result=await api("/v1/review-sessions/"+encodeURIComponent(item.session_id)+"/destination-assessment",state.token,{
+        method:"POST",body:JSON.stringify({assessment_id:uuid(),category:category.value,confidence:Number(confidence.value),rationale:rationale.value.trim(),limitations:limitations.value.trim(),assessment_version:"reviewer-routing-v1"})
+      });
+      status.textContent="Preliminary assessment recorded · "+result.category+" · "+result.assessment_id;
+      form.querySelectorAll("input,select,textarea,button").forEach(node=>node.disabled=true);
+    }catch(error){status.textContent=error.message;status.classList.add("error");submit.disabled=false;}
+  });
+  section.append(heading,note,form);return section;
+}
+
 function renderReviewCase(item){
   const card=document.createElement("article");card.className="review-card";
   const artifactCount=item.artifact_count??(item.artifacts||[]).length;
@@ -730,7 +844,7 @@ function renderReviewCase(item){
   if(item.review&&item.review.reviewed_at){
     const reviewSummary=document.createElement("p");reviewSummary.className="inline-status";
     reviewSummary.textContent="Human review recorded · "+(item.review.disposition||"Disposition recorded")+" · "+item.review.reviewed_at;
-    card.append(reviewSummary,renderDamageReportBuilder(item));return card;
+    card.append(reviewSummary,renderDestinationAssessmentForm(item),renderDamageReportBuilder(item));return card;
   }
   const form=document.createElement("form");form.className="review-form";
   const dispositionLabel=document.createElement("label");dispositionLabel.textContent="Human disposition";

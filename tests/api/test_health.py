@@ -72,7 +72,7 @@ class HealthTests(unittest.TestCase):
 
     def test_readiness_requires_persistent_claim_case_register_with_forced_rls(self):
         from app.main import READINESS_SQL
-        self.assertIn('count(*)=21',READINESS_SQL)
+        self.assertIn('count(*)=24',READINESS_SQL)
         self.assertIn("'claim_cases'",READINESS_SQL)
         self.assertIn("'claim_case_incident_intake'",READINESS_SQL)
         self.assertIn("'financial_ledger_entries'",READINESS_SQL)

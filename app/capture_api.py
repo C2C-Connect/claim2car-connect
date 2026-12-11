@@ -9,6 +9,7 @@ end-user sign-in; actor roles come from private config.
 from dataclasses import asdict, dataclass, field
 from decimal import Decimal
 from hashlib import sha256
+import base64
 import json
 import base64
 import binascii
@@ -26,6 +27,7 @@ from psycopg import ProgrammingError
 from psycopg.conninfo import conninfo_to_dict
 
 from app.identity import ActorBinding, AuthenticationError, Credential, CredentialResolver
+from database.destination_selection import DestinationSelectionStore, DestinationNotFound, DestinationConflict
 from app.main import Settings, create_app
 from database.claim_cases import ClaimCaseConflict, ClaimCaseNotFound, ClaimCaseStore
 from database.collision_lifecycle import CollisionLifecycleConflict, CollisionLifecycleNotFound, CollisionLifecycleStore
@@ -210,6 +212,30 @@ class HumanReviewRequest(BaseModel):
     reason: StrictStr = Field(min_length=1, max_length=1000)
     class Config:
         extra = 'forbid'
+
+class DestinationAssessmentRequest(BaseModel):
+    assessment_id: UUID
+    category: Literal["TOTAL_LOSS_LIKELY", "REPAIR_LIKELY", "INDETERMINATE"]
+    confidence: StrictFloat = Field(ge=0, le=1)
+    rationale: StrictStr = Field(min_length=8, max_length=2000)
+    limitations: StrictStr = Field(min_length=8, max_length=2000)
+    assessment_version: StrictStr = Field(min_length=1, max_length=64)
+    class Config:
+        extra = "forbid"
+
+class OwnerDestinationSelectionRequest(BaseModel):
+    selection_id: UUID
+    request_id: UUID
+    assessment_id: UUID
+    destination_kind: Literal["PARTNER", "TOW_TO_HOME"]
+    partner_id: UUID | None = None
+    terms_version: StrictStr = Field(min_length=1, max_length=64)
+    terms_sha256: StrictStr = Field(min_length=64, max_length=64, pattern=r"^[0-9a-f]{64}$")
+    accepted_terms: StrictBool
+    home_address: StrictStr | None = Field(default=None, min_length=5, max_length=500)
+    class Config:
+        extra = "forbid"
+
 
 
 class DamageFindingRequest(BaseModel):
@@ -436,6 +462,116 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
             _fail(422, 'INVALID_CLAIM_CASE_REQUEST')
         except Exception:
             _fail(500, 'CLAIM_CASE_OPERATION_FAILED')
+
+    destination_store = DestinationSelectionStore(runtime.store)
+    destination_terms = (
+        "I choose the destination shown for this incident. My choice is voluntary and is "
+        "not a tow authorization, repair authorization, insurer assignment, waiver, or "
+        "consent to disclose unrelated personal information. The preliminary assessment "
+        "is not a final total-loss or repairability determination. Tow to home remains "
+        "available. I understand that platform participation and any separate data-sharing "
+        "or dispatch authorization are governed by separate disclosures."
+    )
+    destination_terms_version = "destination-terms-v1"
+    destination_terms_sha256 = sha256(destination_terms.encode("utf-8")).hexdigest()
+
+    @api.get('/v1/destination-terms')
+    def get_destination_terms(authorization: str = Depends(authorize)):
+        return JSONResponse({
+            "version": destination_terms_version,
+            "sha256": destination_terms_sha256,
+            "text": destination_terms,
+        }, headers=dict(NO_STORE_HEADERS))
+
+    @api.get('/v1/claim-cases/{claim_id}/destinations')
+    def owner_destination_directory(claim_id: UUID, authorization: str = Depends(authorize)):
+        try:
+            result = destination_store.owner_directory(authorization, str(claim_id))
+            return JSONResponse(result, headers=dict(NO_STORE_HEADERS))
+        except AuthenticationError:
+            _fail(401, "UNAUTHORIZED")
+        except CaptureAuthorizationError:
+            _fail(403, "OWNER_DESTINATION_AUTHORITY_DENIED")
+        except DestinationNotFound:
+            _fail(404, "OWNER_DESTINATION_CASE_NOT_FOUND")
+        except DestinationConflict as error:
+            _fail(409, str(error))
+        except Exception:
+            _fail(500, "OWNER_DESTINATION_DIRECTORY_UNAVAILABLE")
+
+    @api.post('/v1/review-sessions/{session_id}/destination-assessment')
+    def record_destination_assessment(session_id: UUID, body: DestinationAssessmentRequest,
+                                       authorization: str = Depends(authorize)):
+        try:
+            result = destination_store.record_assessment(
+                authorization, str(session_id), assessment_id=str(body.assessment_id),
+                category=body.category, confidence=body.confidence, rationale=body.rationale,
+                limitations=body.limitations, assessment_version=body.assessment_version,
+            )
+            return JSONResponse(asdict(result), status_code=201, headers=dict(NO_STORE_HEADERS))
+        except AuthenticationError:
+            _fail(401, "UNAUTHORIZED")
+        except CaptureAuthorizationError:
+            _fail(403, "REVIEWER_DESTINATION_AUTHORITY_DENIED")
+        except DestinationNotFound:
+            _fail(404, "DESTINATION_CASE_NOT_FOUND")
+        except DestinationConflict as error:
+            _fail(409, str(error))
+        except ValueError:
+            _fail(422, "INVALID_DESTINATION_ASSESSMENT")
+        except Exception:
+            _fail(500, "DESTINATION_ASSESSMENT_UNAVAILABLE")
+
+    @api.post('/v1/claim-cases/{claim_id}/destination-selection')
+    def record_owner_destination_selection(claim_id: UUID, body: OwnerDestinationSelectionRequest,
+                                           authorization: str = Depends(authorize)):
+        if body.accepted_terms is not True:
+            _fail(422, "DESTINATION_TERMS_ACCEPTANCE_REQUIRED")
+        if body.terms_version != destination_terms_version or body.terms_sha256 != destination_terms_sha256:
+            _fail(409, "DESTINATION_TERMS_STALE")
+        home_ciphertext = home_nonce = home_key_version = None
+        if body.destination_kind == "TOW_TO_HOME":
+            if not body.home_address or not body.home_address.strip():
+                _fail(422, "HOME_ADDRESS_REQUIRED")
+            encoded_key = os.environ.get("C2C_DESTINATION_ADDRESS_KEY_BASE64", "")
+            home_key_version = os.environ.get("C2C_DESTINATION_ADDRESS_KEY_VERSION", "")
+            try:
+                key = base64.b64decode(encoded_key, validate=True)
+                if len(key) != 32 or not home_key_version:
+                    raise ValueError()
+                from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+                nonce = os.urandom(12)
+                aad = (str(claim_id) + ":" + str(body.selection_id)).encode("ascii")
+                home_ciphertext = AESGCM(key).encrypt(nonce, body.home_address.strip().encode("utf-8"), aad)
+                home_nonce = nonce
+            except Exception:
+                _fail(503, "HOME_DESTINATION_ENCRYPTION_UNAVAILABLE")
+        elif body.home_address is not None:
+            _fail(422, "PARTNER_DESTINATION_MUST_NOT_INCLUDE_HOME_ADDRESS")
+        try:
+            result = destination_store.record_owner_choice(
+                authorization, claim_id=str(claim_id), assessment_id=str(body.assessment_id),
+                selection_id=str(body.selection_id), request_id=str(body.request_id),
+                destination_kind=body.destination_kind,
+                partner_id=str(body.partner_id) if body.partner_id else None,
+                terms_version=body.terms_version, terms_sha256=body.terms_sha256,
+                home_ciphertext=home_ciphertext, home_nonce=home_nonce,
+                home_key_version=home_key_version,
+            )
+            return JSONResponse(result, status_code=201 if result["created"] else 200,
+                                headers=dict(NO_STORE_HEADERS))
+        except AuthenticationError:
+            _fail(401, "UNAUTHORIZED")
+        except CaptureAuthorizationError:
+            _fail(403, "OWNER_DESTINATION_AUTHORITY_DENIED")
+        except DestinationNotFound:
+            _fail(404, "OWNER_DESTINATION_CASE_NOT_FOUND")
+        except DestinationConflict as error:
+            _fail(409, str(error))
+        except ValueError:
+            _fail(422, "INVALID_DESTINATION_SELECTION")
+        except Exception:
+            _fail(500, "OWNER_DESTINATION_SELECTION_UNAVAILABLE")
 
     @api.get('/v1/capture-disclosure')
     def capture_disclosure(authorization: str = Depends(authorize)):
