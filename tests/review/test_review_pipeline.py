@@ -309,8 +309,9 @@ def test_controlled_demo_end_to_end(tmp_path):
     disposition = next(m for m in loaded["carrier_messages"] if m["message_type"] == "DISPOSITION")
     assert disposition["payload"]["actor"] == "synthetic-reviewer-01"
     # Quality gate ran before record_quality and the dataset row is labeled.
+    # Accept both v1 (legacy) and v2 (high-assurance path) gate versions.
     gate_steps = [s for s in record["steps"] if s["step"] == "quality_gate"]
-    assert gate_steps and gate_steps[0]["detail"]["gate_version"].startswith("quality-gate-v1")
+    assert gate_steps and gate_steps[0]["detail"]["gate_version"].startswith("quality-gate-v")
     assert "blur" in gate_steps[0]["detail"]["checks"]
     dataset_path = tmp_path / "demo" / "reviewer-dataset.json"
     assert dataset_path.is_file()
