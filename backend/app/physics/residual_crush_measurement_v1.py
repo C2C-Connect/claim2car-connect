@@ -5,8 +5,8 @@ This module computes a signed, interval-valued displacement:
 
 Both z values must be measured along the same local surface-normal coordinate,
 with positive direction defined as inward. Raw sensor range is not residual
-crush. Outputs remain experimental unless the supplied calibration envelope
-is explicitly marked validated; this code does not validate that envelope.
+crush. A declared validated envelope is retained as provenance metadata only;
+this module never grants field qualification or metric eligibility.
 """
 from __future__ import annotations
 
@@ -117,8 +117,8 @@ def compute_residual_crush(
 
     The calibration envelope must match the device, finish, lighting and
     standoff conditions. The confidence density gate is enforced before any
-    metric-eligible result is returned. Tier-3 mesh priors and manual estimates
-    are intentionally not accepted by this calibrated measurement function.
+    interval is emitted. This function always leaves metric_eligible false.
+    Tier-3 mesh priors and manual estimates are not accepted here.
     """
     if damaged_surface.coordinate_frame_id != reference_surface.coordinate_frame_id:
         raise ValueError("SURFACE_COORDINATE_FRAME_MISMATCH")
