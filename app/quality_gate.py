@@ -256,12 +256,6 @@ class HeuristicQualityGate:
                     )
                 )
 
-        # Luminance also enforces the upper bound explicitly
-        lum_check = checks[4]
-        if not (LUMINANCE_MEAN_MIN <= lum_check.metric <= LUMINANCE_MEAN_MAX):
-            # already reflected in passed, but keep detail accurate
-            pass
-
         all_passed = all(c.passed for c in checks)
         return SlotVerdict(
             slot,
@@ -324,7 +318,7 @@ class OnnxQualityGate:
             import onnxruntime  # noqa: F401
         except ImportError as exc:  # pragma: no cover - exercised only with the dep absent
             raise QualityGateError("ONNX_RUNTIME_UNAVAILABLE",
-                                   "onnxruntime is not installed; the heuristic gate is the reference") from exp
+                                   "onnxruntime is not installed; the heuristic gate is the reference") from exc
         from pathlib import Path
 
         path = Path(model_path)
