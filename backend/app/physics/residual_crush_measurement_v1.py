@@ -68,6 +68,8 @@ class ResidualCrushCalibrationEnvelope:
         if not all((self.envelope_id.strip(), self.device_sku.strip(),
                     self.surface_finish_class.strip(), self.lighting_class.strip())):
             raise ValueError("calibration identity and capture conditions are required")
+        if self.calibration_status not in ("experimental", "validated"):
+            raise ValueError("calibration_status must be experimental or validated")
         error = float(self.max_abs_error_m)
         density = float(self.minimum_confidence_map_density)
         if not math.isfinite(error) or error < 0:
@@ -82,6 +84,7 @@ class ResidualCrushCalibrationEnvelope:
 class ResidualCrushResult:
     version: str
     measurement_status: str
+    calibration_envelope_declared_validated: bool
     metric_eligible: bool
     residual_crush_m: MeasurementInterval
     calibration_error_bound_m: float
@@ -154,8 +157,11 @@ def compute_residual_crush(
     validated = calibration.calibration_status == "validated"
     return ResidualCrushResult(
         version="residual-crush-measurement-v1",
-        measurement_status="CALIBRATION_ENVELOPE_BOUND" if validated else "EXPERIMENTAL_ONLY",
-        metric_eligible=validated,
+        measurement_status=("ENVELOPE_BOUND_NOT_FIELD_QUALIFIED" if validated else "EXPERIMENTAL_ONLY"),
+        calibration_envelope_declared_validated=validated,
+        # Field qualification requires device testing and independent acceptance;
+        # a caller-supplied status string must never promote this output.
+        metric_eligible=False,
         residual_crush_m=residual,
         calibration_error_bound_m=calibration.max_abs_error_m,
         confidence_map_density=density,
