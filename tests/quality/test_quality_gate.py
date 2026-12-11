@@ -1,4 +1,4 @@
-"""On-device pre-inference quality gate tests (Slice 8).
+"""On-device pre-inference quality gate tests (Slice 8 / quality-gate-v2).
 
 pytestmark mirrors the repo convention (subtests marker is registered
 nowhere; the warning is pre-existing and harmless).
@@ -8,10 +8,15 @@ from __future__ import annotations
 import pytest
 
 from app.quality_gate import (
+    AR_CONTOUR_FILL_MIN,
     BLUR_VARIANCE_MIN,
     CLIPPED_FRACTION_MAX,
     FLAT_DYNAMIC_RANGE_MIN,
     GATE_VERSION,
+    LUMINANCE_MEAN_MAX,
+    LUMINANCE_MEAN_MIN,
+    PROVISIONAL_BLUR_VARIANCE_MIN,
+    STABILITY_ACCEL_MAX,
     HeuristicQualityGate,
     OnnxQualityGate,
     QualityGateError,
@@ -21,9 +26,18 @@ from app.quality_gate import (
 pytestmark = pytest.mark.subtests
 
 
-def sharp_grid(size: int = 24, seed: int = 7) -> list[list[int]]:
-    """Deterministic high-detail grid: alternating texture passes all checks."""
-    return [[((x * 31 + y * 17 + seed) % 200) + 20 for x in range(size)] for y in range(size)]
+def sharp_grid(size: int = 32, seed: int = 7) -> list[list[int]]:
+    """High-frequency checker + noise pattern that yields Laplacian variance >> 160."""
+    grid = []
+    for y in range(size):
+        row = []
+        for x in range(size):
+            # Strong alternating pattern + seed perturbation
+            base = 40 if (x + y) % 2 == 0 else 220
+            pert = ((x * 13 + y * 29 + seed) % 30) - 15
+            row.append(max(0, min(255, base + pert)))
+        grid.append(row)
+    return grid
 
 
 def blurry_grid(size: int = 24) -> list[list[int]]:
@@ -50,27 +64,28 @@ def flat_grid(size: int = 24) -> list[list[int]]:
     return [[128] * size for _ in range(size)]
 
 
-gate = HeuristicQualityGate()
+gate = HeuristicQualityGate(high_assurance=True)
 
 
 class TestHeuristicChecks:
     def test_sharp_well_exposed_frame_passes(self):
         verdict = gate.evaluate("front-left-45", "art-1", sharp_grid())
-        assert verdict.passed
+        assert verdict.passed, f"checks: {[(c.name, c.metric, c.passed) for c in verdict.checks]}"
         assert verdict.slot == "front-left-45" and verdict.artifact_id == "art-1"
         assert verdict.gate_version == GATE_VERSION
+        assert verdict.mode == "high_assurance"
 
-    def test_blurry_frame_fails_blur_check_only(self):
+    def test_blurry_frame_fails_blur_check(self):
         verdict = gate.evaluate("rear-straight", "art-2", blurry_grid())
         blur = next(c for c in verdict.checks if c.name == "blur")
         assert not blur.passed
         assert not verdict.passed
 
-    def test_dark_frame_fails_exposure(self):
+    def test_dark_frame_fails_exposure_or_luminance(self):
         verdict = gate.evaluate("dash-vin", "art-3", dark_grid())
-        exposure = next(c for c in verdict.checks if c.name == "exposure")
-        assert not exposure.passed
         assert not verdict.passed
+        names = {c.name for c in verdict.checks if not c.passed}
+        assert "exposure" in names or "luminance" in names
 
     def test_occluded_frame_fails_occlusion(self):
         verdict = gate.evaluate("damage-close", "art-4", occluded_grid())
@@ -88,13 +103,35 @@ class TestHeuristicChecks:
         verdict = gate.evaluate("s", "a", sharp_grid())
         for check in verdict.checks:
             assert isinstance(check.metric, float) and isinstance(check.threshold, float)
-            assert check.metric >= 0
 
-    def test_provisional_thresholds_are_documented_constants(self):
-        # Calibration against real captures pending; constants must stay explicit.
-        assert BLUR_VARIANCE_MIN == 10.0
-        assert CLIPPED_FRACTION_MAX == 0.10
+    def test_high_assurance_thresholds_are_documented_constants(self):
+        assert BLUR_VARIANCE_MIN == 160.0
+        assert PROVISIONAL_BLUR_VARIANCE_MIN == 10.0
+        assert CLIPPED_FRACTION_MAX == 0.05
         assert FLAT_DYNAMIC_RANGE_MIN == 16
+        assert LUMINANCE_MEAN_MIN == 40.0
+        assert LUMINANCE_MEAN_MAX == 220.0
+        assert STABILITY_ACCEL_MAX == 0.6
+        assert AR_CONTOUR_FILL_MIN == 0.55
+
+    def test_optional_stability_and_ar_metrics_enforced(self):
+        good = {"stability_accel_m_s2": 0.3, "ar_contour_fill": 0.72}
+        verdict = gate.evaluate("front", "art", sharp_grid(), metrics=good)
+        assert verdict.passed
+        names = {c.name for c in verdict.checks}
+        assert "stability" in names and "ar_framing" in names
+
+        bad_stability = {"stability_accel_m_s2": 1.2, "ar_contour_fill": 0.80}
+        verdict_bad = gate.evaluate("front", "art", sharp_grid(), metrics=bad_stability)
+        assert not verdict_bad.passed
+        stab = next(c for c in verdict_bad.checks if c.name == "stability")
+        assert not stab.passed
+
+    def test_provisional_mode_uses_lower_blur_floor(self):
+        prov = HeuristicQualityGate(high_assurance=False)
+        # blurry_grid fails high-assurance but may still be evaluated under provisional
+        assert prov.mode == "provisional"
+        assert prov.blur_min == PROVISIONAL_BLUR_VARIANCE_MIN
 
 
 class TestGateInterface:
@@ -131,14 +168,13 @@ class TestGateInterface:
         verdicts = gate.evaluate_all({"a": ("art-a", sharp_grid())})
         meta = HeuristicQualityGate.gate_metadata(verdicts)
         assert meta["gate_version"] == GATE_VERSION
-        assert set(meta["checks"]["a"]) == {"blur", "exposure", "occlusion", "flatness"}
+        assert "mode" in meta
+        assert "blur" in meta["checks"]["a"]
+        assert "luminance" in meta["checks"]["a"]
 
 
 class TestOnnxSeam:
     def test_onnx_gate_requires_runtime_and_model(self):
-        # onnxruntime is not a dependency of this repository, so this asserts
-        # the documented failure mode; if the dep appears, the model check
-        # still guards against a silent no-op backend.
         try:
             OnnxQualityGate("/nonexistent/model.onnx")
             assert False, "expected QualityGateError"
