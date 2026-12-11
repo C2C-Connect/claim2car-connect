@@ -16,7 +16,7 @@ inward local-surface-normal convention. The result is interval-valued and uses
 conservative interval subtraction. The supplied calibration envelope's
 maximum absolute difference error expands both ends of the interval.
 
-The live calibrated path currently accepts Tier 1 local boundary plane or
+The calculation currently accepts Tier 1 local boundary plane or
 Tier 2 bilateral symmetry / ICP reference strategies. It rejects unsupported
 strategies, mismatched coordinate frames, mismatched device SKU, surface
 finish, lighting, out-of-range standoff, and insufficient depth-confidence
