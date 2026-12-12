@@ -77,9 +77,10 @@ The PWA `manifest.webmanifest` is the browser-installation manifest; it is disti
 
 1. **Persistent OCI staging:** run the protected manual workflow “Publish integrated Claim2Car image to OCIR” from `main` with `confirm_publish=yes`; retain the immutable image reference (commit tag plus digest).
 2. **OCI deployment:** run “Deploy integrated Claim2Car image to private OCI staging” from `main` with `confirm_deploy=yes` and the exact immutable image reference; complete the protected environment approval. Required OCI/OCIR secrets and variables must be present.
-3. **Staging proof:** run the 12-v1 staging acceptance runner against that deployed revision. Retain a real staging session ID, 12-slot manifest digest, server-side hashes, retrieved-original hash matches after application/server restart, reviewer decision event, and deletion/reconciliation evidence.
-4. **Physical iPad qualification:** verify Safari install, camera behavior, offline capture, reconnect, restart/recovery, and the full reviewer journey on the target device. Record device/iPadOS/Safari versions and retained proof.
-5. **Formal M1 acceptance:** close the outstanding legal, consent, reporting, dealer acceptance, and commercial obligation gates with their required artifacts.
+3. **Staging API proof:** run `scripts/oci_staging_capture_acceptance.py` against the deployed revision through the documented loopback/Bastion path. This synthetic-only runner verifies all 12 slots, manifest seal, reviewer retrieval/hash matches, attributable decision, application-container restart, tamper rejection, and consent-withdrawal deletion. Retain its JSON result and the synthetic session ID. It does not exercise the browser offline queue.
+4. **Staging offline/reconnect proof:** separately exercise the encrypted browser IndexedDB queue against the deployed revision: capture while disconnected, verify local persistence, reconnect, confirm server synchronization/idempotency, then restart and retrieve the original bytes. Retain browser/device versions, session and artifact IDs, queue/sync records, and post-restart hash matches. Automated queue CI alone is not staging or physical-iPad acceptance.
+5. **Physical iPad qualification:** verify Safari install, camera behavior, offline capture, reconnect, restart/recovery, and the full reviewer journey on the target device. Record device/iPadOS/Safari versions and retained proof.
+6. **Formal M1 acceptance:** close the outstanding legal, consent, reporting, dealer acceptance, and commercial obligation gates with their required artifacts.
 
 The integrated publish/deploy workflows are intentionally manual and protected. No OCI image has been published and no staging deployment is recorded as completed.
 
