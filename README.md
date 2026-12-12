@@ -2,24 +2,30 @@
 
 **Working product mandate:** deliver a functioning, recoverable, demonstrable product. No vaporware, placeholders presented as features, or status-only milestones.
 
-## Current execution authority — 7 December 2026
+## Current execution authority — 12 December 2026
 
 - **Canonical repository:** `C2C-Connect/claim2car-connect`; `main` is the product line.
-- **Latest product implementation merge:** PR #224 — `b1ce23dc8fc8156ce3a219012c870eb6fa1fc5f1`.
-- **M1 disposition:** **NOT ACCEPTED**.
-- **Immediate delivery objective:** publish and deploy the exact integrated ARM64 application image to protected persistent OCI staging, then demonstrate the same incident through the complete `claims2car-12-v1` journey and qualify it on the target iPad.
+- **Verified main baseline for this status update:** `82a9f40850ade13f1b7a72ee9583421b4a8dadf0`.
+- **Merged implementation increments:** PRs #220 (VIN/vPIC), #222 (12-v1 manifest, consent and reviewer path), #224 (iPad/Safari shell), #239 (DARCI provenance contract), #242 (image-quality gate), and #243 (sequential artifact hash chain and master-session seal).
+- **M1 disposition:** **NOT ACCEPTED**; pilot authorization remains RED.
+- **Immediate delivery objective:** publish and deploy the exact integrated ARM64 application image to protected persistent OCI staging, then prove the complete 12-v1 journey and qualify it on the physical M5 iPad.
 - **Execution status:** [Execution Status](docs/EXECUTION_STATUS.md).
+- **Pilot gate scorecard:** [Pilot Readiness Scorecard](docs/acceptance/PILOT_READINESS_SCORECARD.md).
+- **Acceptance evidence register:** [M1 Acceptance Evidence Register](docs/acceptance/M1_ACCEPTANCE_EVIDENCE_REGISTER.md).
 - **iPad gates:** [iPad Field Readiness](docs/IPAD_FIELD_READINESS.md).
 - **Execution charter:** [Tangible Execution Charter & Thread Handoff](docs/TANGIBLE_EXECUTION_CHARTER_2026-12-02.md).
 - **Founder decisions:** [Founder Decision Register](docs/FOUNDER_DECISIONS_2026-12-01.md).
 
 ## Mainline implementation milestones
 
-| PR | Merge commit | Delivered |
-|---|---|---|
-| #220 | `85a3d5928c17ac4e0f059f753ba3c35d154cc9db` | Public NHTSA vPIC VIN decode, VIN validation, and canonical VIN retention |
-| #222 | `32234dc36f2959f39ab71914105e503a406c7fd5` | Full `claims2car-12-v1` session manifest/sealing path, separately labeled single-artifact seal, explicit consent enforcement, reviewer retrieval/decision path, migration 0040, staging acceptance harness |
-| #224 | `b1ce23dc8fc8156ce3a219012c870eb6fa1fc5f1` | iPad/Safari shell metadata, Web App Manifest endpoint and icon, safe-area/touch-first styling, integrated-runtime route tests |
+| PR | Delivered |
+|---|---|
+| #220 | Public NHTSA vPIC VIN decode, VIN validation, and canonical VIN retention |
+| #222 | Full `claims2car-12-v1` session manifest/sealing path, separately labeled single-artifact seal, explicit consent enforcement, reviewer retrieval/decision path, migration 0040, staging acceptance harness |
+| #224 | iPad/Safari shell metadata, Web App Manifest endpoint and icon, safe-area/touch-first styling, integrated-runtime route tests |
+| #239 | DARCI mechanics v2 provenance-bearing result contract |
+| #242 | High-assurance image-quality gate implementation |
+| #243 | Sequential SHA-256 artifact chaining and master-session seal |
 
 PR #223 was closed as superseded by #224 because its branch was based on the pre-#222 application tree.
 
@@ -56,7 +62,7 @@ Non-negotiable invariants:
 
 ## What the latest verification proves
 
-PR #224 candidate `2172e88ac5694c057665314b4af8a1fdc4addc80` passed all 13 exact-head GitHub Actions workflow types:
+For the verified main baseline above, the inspected push-triggered GitHub Actions snapshot contained 13 completed workflow runs, all successful. The previously recorded PR #224 candidate metrics below are historical evidence for that candidate, not a substitute for exact-main or operational acceptance:
 
 - Full suite: **1,170 passed, 7 deselected, 250 subtests passed**; 61 warnings.
 - Database authority cutover: **434/434 tests passed**, zero errors/failures/skips; all 14 technical database criteria passed in an isolated synthetic PostgreSQL 16.4 + PostGIS 3.4.3 environment.
@@ -71,9 +77,10 @@ The PWA `manifest.webmanifest` is the browser-installation manifest; it is disti
 
 1. **Persistent OCI staging:** run the protected manual workflow “Publish integrated Claim2Car image to OCIR” from `main` with `confirm_publish=yes`; retain the immutable image reference (commit tag plus digest).
 2. **OCI deployment:** run “Deploy integrated Claim2Car image to private OCI staging” from `main` with `confirm_deploy=yes` and the exact immutable image reference; complete the protected environment approval. Required OCI/OCIR secrets and variables must be present.
-3. **Staging proof:** run the 12-v1 staging acceptance runner against that deployed revision. Retain a real staging session ID, 12-slot manifest digest, server-side hashes, retrieved-original hash matches after application/server restart, reviewer decision event, and deletion/reconciliation evidence.
-4. **Physical iPad qualification:** verify Safari install, camera behavior, offline capture, reconnect, restart/recovery, and the full reviewer journey on the target device. Record device/iPadOS/Safari versions and retained proof.
-5. **Formal M1 acceptance:** close the outstanding legal, consent, reporting, dealer acceptance, and commercial obligation gates with their required artifacts.
+3. **Staging API proof:** run `scripts/oci_staging_capture_acceptance.py` against the deployed revision through the documented loopback/Bastion path. This synthetic-only runner verifies all 12 slots, manifest seal, reviewer retrieval/hash matches, attributable decision, application-container restart, tamper rejection, and consent-withdrawal deletion. Retain its JSON result and the synthetic session ID. It does not exercise the browser offline queue.
+4. **Staging offline/reconnect proof:** separately exercise the encrypted browser IndexedDB queue against the deployed revision: capture while disconnected, verify local persistence, reconnect, confirm server synchronization/idempotency, then restart and retrieve the original bytes. Retain browser/device versions, session and artifact IDs, queue/sync records, and post-restart hash matches. Automated queue CI alone is not staging or physical-iPad acceptance.
+5. **Physical iPad qualification:** verify Safari install, camera behavior, offline capture, reconnect, restart/recovery, and the full reviewer journey on the target device. Record device/iPadOS/Safari versions and retained proof.
+6. **Formal M1 acceptance:** close the outstanding legal, consent, reporting, dealer acceptance, and commercial obligation gates with their required artifacts.
 
 The integrated publish/deploy workflows are intentionally manual and protected. No OCI image has been published and no staging deployment is recorded as completed.
 
@@ -95,6 +102,8 @@ Company-issued 11-inch iPad Pro with LiDAR; BYOD prohibited; device qualificatio
 - [Founder Decision Register](docs/FOUNDER_DECISIONS_2026-12-01.md)
 - [Tangible Execution Charter](docs/TANGIBLE_EXECUTION_CHARTER_2026-12-02.md)
 - [Acceptance Matrix](docs/acceptance/ACCEPTANCE_MATRIX.md)
+- [M1 Acceptance Evidence Register](docs/acceptance/M1_ACCEPTANCE_EVIDENCE_REGISTER.md)
+- [Pilot Readiness Scorecard](docs/acceptance/PILOT_READINESS_SCORECARD.md)
 - [Project Governance](docs/GOVERNANCE.md)
 
 Older dated checkpoints and historical audits are retained for traceability only; they do not override the current execution authority above.
