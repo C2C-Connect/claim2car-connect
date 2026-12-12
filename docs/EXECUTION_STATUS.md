@@ -36,6 +36,12 @@ For main commit `82a9f40850ade13f1b7a72ee9583421b4a8dadf0`, the latest inspected
 
 This is exact-main automated evidence only. It does not establish a persistent staging deployment, a complete retained operational journey, physical-device qualification, or M1 acceptance.
 
+## Staging runner scope — important acceptance boundary
+
+`scripts/oci_staging_capture_acceptance.py` is a synthetic, loopback-only API acceptance runner. It creates a synthetic case, uploads deterministic synthetic originals for all twelve `claims2car-12-v1` slots directly over HTTP, seals and checks the manifest, retrieves and hashes originals as a reviewer, records an attributable `NOTE_ONLY` decision, restarts the application container, repeats retrieval checks, verifies tamper rejection, and withdraws consent to verify deletion of the synthetic originals.
+
+**It does not exercise the browser's encrypted IndexedDB queue, airplane-mode capture, or reconnect synchronization.** Those behaviors have separate automated browser/queue test lanes, but they must also be exercised against the deployed staging revision before the operational offline/sync requirement can be accepted. Do not treat a PASS from the API runner as proof of offline-device recovery or physical iPad qualification.
+
 ## Open pull requests — do not count as installed
 
 - **PR #244 — high-assurance quality gate on the controlled demonstration path:** open; not merged. Its synthetic demonstration path is not field or physical-device qualification.
