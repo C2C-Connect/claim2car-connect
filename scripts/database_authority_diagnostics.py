@@ -149,7 +149,7 @@ def verify(report,admin,connections,fixture_connections,tenants,session):
             admin.execute('INSERT INTO faos.brands VALUES (%s,%s)',(ids[brand],'matrix-'+ids[brand]))
         shop_entries={}
         for tenant_index,tenant in enumerate(tenants):
-            admin.execute('INSERT INTO faos.claim_cases(tenant_id,claim_id,request_id,capture_session_id,created_by,owner_actor_id) VALUES (%s,%s,%s,%s,%s,%s)',(tenant,ids['claim'],ids['request'],session,'synthetic-matrix','synthetic-matrix'))
+            admin.execute('INSERT INTO faos.claim_cases(tenant_id,claim_id,request_id,capture_session_id,created_by,owner_actor_id) VALUES (%s,%s,%s,%s,%s,%s)',(tenant,ids['claim'],ids['request'],session,'synthetic-test','synthetic-matrix'))
             admin.execute('INSERT INTO faos.claim_case_incident_intake(tenant_id,claim_id,owner_actor_id,request_id,incident_occurred_at,incident_type,incident_city,incident_region,incident_postal_code) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)',(tenant,ids['claim'],'synthetic-matrix',ids['request'],'2026-01-01T00:00:00Z','collision','San Antonio','TX','78201'))
             admin.execute(
                 'INSERT INTO faos.claim_case_documents(tenant_id,session_id,claim_id,document_id,owner_actor_id,request_id,document_type,side,mime_type,source_sha256,source_byte_length,source_nonce,source_ciphertext,extraction_nonce,extraction_ciphertext,encryption_key_id,ocr_engine,ocr_status,review_status) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)',
