@@ -1,0 +1,11 @@
+{
+  "candidate_commit": "0382d062869f807214d5eef2c55c50ad30c79cca",
+  "run_id": "53103266675",
+  "run_attempt": "1",
+  "classification": "offline-vin-decoder-and-mocked-transport-not-browser-or-live-service-validation",
+  "event": "push",
+  "verification_job_result": "success",
+  "report_present": true,
+  "vpic_report_present": true,
+  "transport_report_present": true
+}
