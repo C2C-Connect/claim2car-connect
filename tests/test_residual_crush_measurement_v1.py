@@ -127,16 +127,16 @@ def test_component_is_exported_from_physics_package():
 
 def test_rejects_unknown_calibration_status():
     kwargs = setup_case()
-    kwargs["calibration"] = ResidualCrushCalibrationEnvelope(
-        envelope_id="CAL-TEST-002",
-        device_sku="iPad-Pro-11-M5",
-        surface_finish_class="glossy_white",
-        lighting_class="shade",
-        standoff_range_m=MeasurementInterval(0.3, 0.8),
-        max_abs_error_m=0.004,
-        minimum_confidence_map_density=0.75,
-        calibration_status="approved",
-        source=source("calibration-invalid", "d"),
-    )
     with pytest.raises(ValueError, match="calibration_status must be experimental or validated"):
+        kwargs["calibration"] = ResidualCrushCalibrationEnvelope(
+            envelope_id="CAL-TEST-002",
+            device_sku="iPad-Pro-11-M5",
+            surface_finish_class="glossy_white",
+            lighting_class="shade",
+            standoff_range_m=MeasurementInterval(0.3, 0.8),
+            max_abs_error_m=0.004,
+            minimum_confidence_map_density=0.75,
+            calibration_status="approved",
+            source=source("calibration-invalid", "d"),
+        )
         compute_residual_crush(**kwargs)
