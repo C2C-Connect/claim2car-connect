@@ -10,6 +10,9 @@ with the complete event history replayed through the frozen m1-v1 machine.
 Everything is synthetic and labeled. No live sends, no payments, no real
 vehicles or people. The retained evidence record is written as JSON so Gate A
 reviewers can inspect the exact inputs, digests, and decisions.
+
+Quality evaluation on this path is HIGH-ASSURANCE (Laplacian >=160, luminance,
+tighter glare). Provisional mode is not used here.
 """
 from __future__ import annotations
 
@@ -42,6 +45,24 @@ SYNTHETIC_VIN = "1HGCM82633A004352"  # public fixture; format check-digit only
 def synthetic_original(slot: str, salt: str = "") -> bytes:
     """Deterministic synthetic original bytes for one slot. Not a photograph."""
     return f"{DEMO_LABEL}:{slot}:{salt}".encode("utf-8")
+
+
+def high_assurance_pixels(slot: str, size: int = 32) -> list[list[int]]:
+    """High-frequency checker + noise pattern that yields Laplacian variance >> 160.
+
+    Used only by the controlled demonstration so the high-assurance path can be
+    exercised end-to-end without real photographs.
+    """
+    seed = sum(slot.encode("utf-8")) % 97
+    grid = []
+    for y in range(size):
+        row = []
+        for x in range(size):
+            base = 40 if (x + y) % 2 == 0 else 220
+            pert = ((x * 13 + y * 29 + seed) % 30) - 15
+            row.append(max(0, min(255, base + pert)))
+        grid.append(row)
+    return grid
 
 
 def run_demo(output_dir: Path, fixed_now: str = "2026-11-06T17:00:00+00:00") -> dict:
@@ -101,21 +122,24 @@ def run_demo(output_dir: Path, fixed_now: str = "2026-11-06T17:00:00+00:00") -> 
     assert len(sync["synced"]) == len(CANONICAL_SLOTS), "all slots must sync"
     step("capture_sync", "resumable-sync-complete", {"slots": len(CANONICAL_SLOTS), "revision": draft.revision()})
 
-    # 3. Pre-inference quality gate (Slice 8 InputGuard pattern) + recorded verdicts.
+    # 3. Pre-inference quality gate — HIGH-ASSURANCE path (mandatory for this
+    # production-intended demonstration). Client Boolean verdicts are not
+    # accepted as authoritative; the server runs the evaluator.
     from app.quality_gate import HeuristicQualityGate
 
-    def synthetic_pixels(slot: str, size: int = 24) -> list[list[int]]:
-        """Deterministic synthetic grayscale fixture per slot. Not a photograph."""
-        seed = sum(slot.encode("utf-8")) % 97
-        return [[((x * 31 + y * 17 + seed) % 200) + 20 for x in range(size)] for y in range(size)]
-
-    gate = HeuristicQualityGate()
+    gate = HeuristicQualityGate(high_assurance=True)
+    assert gate.mode == "high_assurance", "demo must force high-assurance mode"
     gate_verdicts = gate.evaluate_all(
-        {s: (f"demo-{s}", synthetic_pixels(s)) for s in CANONICAL_SLOTS}
+        {s: (f"demo-{s}", high_assurance_pixels(s)) for s in CANONICAL_SLOTS}
     )
-    assert all(v.passed for v in gate_verdicts), "synthetic fixtures must pass the reference gate"
+    assert all(v.passed for v in gate_verdicts), (
+        "high-assurance synthetic fixtures must pass; "
+        + str([(v.slot, [(c.name, c.metric, c.passed) for c in v.checks]) for v in gate_verdicts if not v.passed])
+    )
+    assert all(v.mode == "high_assurance" for v in gate_verdicts)
     step("quality_gate", "evaluated", {
         "gate_version": gate.gate_version,
+        "mode": gate.mode,
         "checks": sorted({c.name for v in gate_verdicts for c in v.checks}),
         "verdicts": HeuristicQualityGate.passed_verdicts(gate_verdicts),
     })
@@ -124,7 +148,7 @@ def run_demo(output_dir: Path, fixed_now: str = "2026-11-06T17:00:00+00:00") -> 
         HeuristicQualityGate.passed_verdicts(gate_verdicts),
         gate=HeuristicQualityGate.gate_metadata(gate_verdicts),
     )
-    step("quality", "passed", "all slots passed the on-device quality gate (recorded with gate metadata)")
+    step("quality", "passed", "all slots passed the high-assurance quality gate (recorded with gate metadata)")
 
     # 4. Durable original-byte storage (administrator-controlled local root).
     store_root = (output_dir / "originals").resolve()
