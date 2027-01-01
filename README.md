@@ -25,7 +25,7 @@
 | #238 | `a8c3049a9c6ae2bb37ab400e8a89f18b86e52deb` | DARCI mechanics v2: provenance-bound, unit-explicit physical calculations; not field-calibrated or M1 decision authority |
 | #239 | `5645ab269e16dd47e42ead666d56b2258589a1e0` | DARCI v2 provenance-bearing result envelopes and explicit uncertainty/reference-frame requirements; not sensor or field validation |
 | #240 | `0fe01676cfe336b1096624db0e2745b934a936c6` | M1 acceptance evidence matrix/register, pilot-readiness scorecard, OCI deployment acceptance runbook, knowledge-transfer checklist |
-| #243 | `82a9f40850ade13f1b7a72ee9583421b4a8dadf0` | Sequential SHA-256 artifact chaining and Master Session seal v1; tamper-evidence relative to the trusted server journal, not camera authenticity or trusted timestamping |
+| #243 | `82a9f40850ade13f1b7a72ee9583421b4a8dadf0` | Standalone sequential SHA-256 artifact-chain library and Master Session seal v1; not integrated into the M1 capture/seal path |
 
 PR #223 was closed as superseded by #224 because its branch was based on the pre-#222 application tree.
 
@@ -67,7 +67,7 @@ Current main baseline: **82a9f40850ade13f1b7a72ee9583421b4a8dadf0** (PR #243 mer
 - Full suite: **1,201 passed, 7 deselected, 250 subtests passed, 61 warnings** in 128.04 seconds. [Exact-head full-suite run](https://github.com/C2C-Connect/claim2car-connect/actions/runs/48698474569).
 - Database authority cutover, integrated runtime container smoke, restricted-container checks, browser IndexedDB, offline guided capture, VIN integration, FastAPI, and controlled synthetic demonstration workflows all completed successfully.
 - PR #238/#239 tests establish software behavior and provenance contracts for the DARCI mechanics v2 kernel. They do not establish sensor qualification, material-model applicability, field accuracy, or production adjudication authority.
-- PR #243 adds a deterministic sequential artifact chain and Master Session digest. Its unit tests use synthetic byte fixtures; this does not establish camera authenticity, trusted timestamps, external notarization, or physical-device capture provenance.
+- PR #243 adds a standalone deterministic sequential artifact-chain library and Master Session digest. Repository code search finds the implementation only in `app/sequential_seal.py` and its unit tests; it is not wired into the current M1 capture/seal path. Tests use synthetic byte fixtures and do not establish camera authenticity, trusted timestamps, external notarization, or physical-device capture provenance.
 - PR #240 adds the acceptance evidence framework and operational runbooks. Its register entries remain open until evidence is actually retained.
 
 These are exact-main CI and synthetic-environment results. They do **not** establish persistent OCI deployment, physical iPad qualification, realistic-image load performance, legal approval, real-participant readiness, backup/restore, or Gavel M1 acceptance. Database technical-gate acceptance is not overall product acceptance.
