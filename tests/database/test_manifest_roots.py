@@ -28,6 +28,9 @@ class ManifestRootTests(unittest.TestCase):
                 "WHERE table_schema='faos' AND table_name='tenant_login_bindings' "
                 "AND column_name IN ('actor_id','actor_role')"
             ).fetchone()[0]
+            self.tenant_binding_schema = schema_conn.execute(
+                "SELECT to_regclass('faos.tenant_login_bindings') IS NOT NULL"
+            ).fetchone()[0]
         with psycopg.connect(self.admin_url,autocommit=True) as admin:
             admin.execute('INSERT INTO faos.organizations(tenant_id,name) VALUES (%s,%s)',(self.tenant,'synthetic root fixture'))
             has_protocol_column=admin.execute("SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='faos' AND table_name='sessions' AND column_name='capture_protocol_version')").fetchone()[0]
@@ -39,7 +42,7 @@ class ManifestRootTests(unittest.TestCase):
         self.app_url=os.getenv('APP_DATABASE_URL','postgresql://faos_app:synthetic-app-only@127.0.0.1:55432/claim2car_test')
         self.fixture_role=None
         self.app_role=None
-        if self.authority_schema:
+        if self.authority_schema or self.tenant_binding_schema:
             suffix=uuid.uuid4().hex[:10]
             self.app_role='c2c_app_'+suffix
             self.fixture_role='c2c_fixture_'+suffix
@@ -50,16 +53,28 @@ class ManifestRootTests(unittest.TestCase):
                 admin.execute(sql.SQL('CREATE ROLE {} LOGIN PASSWORD {}').format(sql.Identifier(self.fixture_role),sql.Literal(self.fixture_password)))
                 admin.execute(sql.SQL('GRANT faos_app TO {}').format(sql.Identifier(self.app_role)))
                 admin.execute(sql.SQL('GRANT faos_fixture,faos_writer TO {}').format(sql.Identifier(self.fixture_role)))
-                admin.execute(
-                    'INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id,enabled,actor_id,actor_role) '
-                    'SELECT oid,rolname,%s,true,%s,%s FROM pg_catalog.pg_roles WHERE rolname=%s',
-                    (self.tenant,'synthetic-actor','owner',self.app_role),
-                )
-                admin.execute(
-                    'INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id,enabled,actor_id,actor_role) '
-                    'SELECT oid,rolname,%s,true,%s,%s FROM pg_catalog.pg_roles WHERE rolname=%s',
-                    (self.tenant,'synthetic-reviewer','reviewer',self.fixture_role),
-                )
+                if self.authority_schema:
+                    admin.execute(
+                        'INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id,enabled,actor_id,actor_role) '
+                        'SELECT oid,rolname,%s,true,%s,%s FROM pg_catalog.pg_roles WHERE rolname=%s',
+                        (self.tenant,'synthetic-actor','owner',self.app_role),
+                    )
+                    admin.execute(
+                        'INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id,enabled,actor_id,actor_role) '
+                        'SELECT oid,rolname,%s,true,%s,%s FROM pg_catalog.pg_roles WHERE rolname=%s',
+                        (self.tenant,'synthetic-reviewer','reviewer',self.fixture_role),
+                    )
+                else:
+                    admin.execute(
+                        'INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id,enabled) '
+                        'SELECT oid,rolname,%s,true FROM pg_catalog.pg_roles WHERE rolname=%s',
+                        (self.tenant,self.app_role),
+                    )
+                    admin.execute(
+                        'INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id,enabled) '
+                        'SELECT oid,rolname,%s,true FROM pg_catalog.pg_roles WHERE rolname=%s',
+                        (self.tenant,self.fixture_role),
+                    )
             self.addCleanup(self._drop_fixture_roles)
             self.app_url=make_conninfo(self.admin_url,dbname=dbname,user=self.app_role,password=self.app_password)
             fixture_url=make_conninfo(self.admin_url,dbname=dbname,user=self.fixture_role,password=self.fixture_password)
@@ -89,7 +104,7 @@ class ManifestRootTests(unittest.TestCase):
             admin.execute(sql.SQL('DROP ROLE IF EXISTS {}').format(sql.Identifier(self.fixture_role)))
 
     def register(self,values=None,context=True):
-        if self.authority_schema:
+        if self.authority_schema or self.tenant_binding_schema:
             if context:
                 with tenant_transaction(self.fixture_conn,self.tenant):
                     return self.fixture_conn.execute(REGISTER,values or self.values).fetchone()[0]

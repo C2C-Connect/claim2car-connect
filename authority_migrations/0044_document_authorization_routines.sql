@@ -308,7 +308,7 @@ CREATE FUNCTION faos.document_record_consent(
 ) RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,faos,pg_temp
 AS $consent$
 DECLARE owner_id text; disclosure faos.incident_document_disclosure_registry%ROWTYPE;
-        payload jsonb; event_id text; old faos.events%ROWTYPE; result text;
+        payload jsonb; v_event_id text; old faos.events%ROWTYPE; result text;
 BEGIN
  SELECT a.parent_owner_actor_id INTO owner_id
   FROM faos.document_assert_access(p_tenant,p_session,NULL,false) a;
@@ -323,19 +323,19 @@ BEGIN
     OR p_disclosure_sha256 IS DISTINCT FROM disclosure.disclosure_sha256) THEN
   RAISE EXCEPTION 'INCIDENT_DOCUMENT_DISCLOSURE_BINDING_MISMATCH';
  END IF;
- event_id:='incident-document-consent:'||p_request::text;
+ v_event_id:='incident-document-consent:'||p_request::text;
  payload:=jsonb_build_object('accepted',p_accepted,'owner_actor_id',owner_id,
   'document_type',p_document_type,'disclosure_version',disclosure.disclosure_version,
   'disclosure_sha256',disclosure.disclosure_sha256,
   'scope','incident_document:'||p_document_type,'request_id',p_request::text);
- SELECT * INTO old FROM faos.events e WHERE e.tenant_id=p_tenant AND e.session_id=p_session AND e.event_id=event_id;
+ SELECT * INTO old FROM faos.events e WHERE e.tenant_id=p_tenant AND e.session_id=p_session AND e.event_id=v_event_id;
  IF FOUND THEN
   IF old.kind IS DISTINCT FROM 'INCIDENT_DOCUMENT_CONSENT_RECORDED'
     OR old.actor IS DISTINCT FROM faos.actor_id()
     OR old.payload_json::jsonb IS DISTINCT FROM payload THEN RAISE EXCEPTION 'IDEMPOTENCY_CONFLICT'; END IF;
   RETURN 'DUPLICATE';
  END IF;
- result:=faos.document_append_event(p_tenant,p_session,event_id,'INCIDENT_DOCUMENT_CONSENT_RECORDED',
+ result:=faos.document_append_event(p_tenant,p_session,v_event_id,'INCIDENT_DOCUMENT_CONSENT_RECORDED',
   'owner recorded granular incident document processing consent',payload);
  RETURN result;
 END $consent$;
@@ -457,7 +457,7 @@ CREATE FUNCTION faos.document_retry_failure(
  p_tenant uuid,p_session text,p_document uuid,p_request uuid,p_source_sha256 text,p_failure_code text
 ) RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,faos,pg_temp
 AS $failure$
-DECLARE d faos.claim_case_documents%ROWTYPE; event_id text; payload jsonb; old faos.events%ROWTYPE;
+DECLARE d faos.claim_case_documents%ROWTYPE; v_event_id text; payload jsonb; old faos.events%ROWTYPE;
 BEGIN
  SELECT * INTO d FROM faos.claim_case_documents x WHERE x.tenant_id=p_tenant
   AND x.session_id=p_session AND x.document_id=p_document FOR UPDATE;
@@ -465,16 +465,16 @@ BEGIN
  PERFORM a.parent_claim_id FROM faos.document_assert_access(p_tenant,p_session,d.document_type,true) a;
  IF d.source_sha256 IS DISTINCT FROM p_source_sha256 THEN RAISE EXCEPTION 'DOCUMENT_SOURCE_CHANGED_DURING_OCR'; END IF;
  IF p_request IS NULL THEN RAISE EXCEPTION 'INVALID_DOCUMENT_RETRY_REQUEST'; END IF;
- event_id:='incident-document-ocr-retry-failed:'||p_request::text;
+ v_event_id:='incident-document-ocr-retry-failed:'||p_request::text;
  payload:=jsonb_build_object('document_id',p_document::text,'request_id',p_request::text,
   'source_sha256',p_source_sha256,'failure_code',left(p_failure_code,96));
- SELECT * INTO old FROM faos.events e WHERE e.tenant_id=p_tenant AND e.session_id=p_session AND e.event_id=event_id;
+ SELECT * INTO old FROM faos.events e WHERE e.tenant_id=p_tenant AND e.session_id=p_session AND e.event_id=v_event_id;
  IF FOUND THEN
   IF old.kind='INCIDENT_DOCUMENT_OCR_RETRY_FAILED' AND old.actor=faos.actor_id()
     AND old.payload_json::jsonb=payload THEN RETURN 'DUPLICATE'; END IF;
   RAISE EXCEPTION 'IDEMPOTENCY_CONFLICT';
  END IF;
- RETURN faos.document_append_event(p_tenant,p_session,event_id,'INCIDENT_DOCUMENT_OCR_RETRY_FAILED',
+ RETURN faos.document_append_event(p_tenant,p_session,v_event_id,'INCIDENT_DOCUMENT_OCR_RETRY_FAILED',
   'private OCR retry failed; encrypted original retained for a later retry',payload);
 END $failure$;
 
@@ -484,7 +484,7 @@ CREATE FUNCTION faos.document_retry_complete(
  p_encryption_key_id text,p_engine_version text
 ) RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,faos,pg_temp
 AS $retry$
-DECLARE d faos.claim_case_documents%ROWTYPE; event_id text; payload jsonb; old faos.events%ROWTYPE;
+DECLARE d faos.claim_case_documents%ROWTYPE; v_event_id text; payload jsonb; old faos.events%ROWTYPE;
 BEGIN
  SELECT * INTO d FROM faos.claim_case_documents x WHERE x.tenant_id=p_tenant
   AND x.session_id=p_session AND x.document_id=p_document FOR UPDATE;
@@ -493,11 +493,11 @@ BEGIN
  IF d.source_sha256 IS DISTINCT FROM p_source_sha256 THEN RAISE EXCEPTION 'DOCUMENT_SOURCE_CHANGED_DURING_OCR'; END IF;
  IF d.ocr_status='OCR_COMPLETED' THEN RETURN 'ALREADY_COMPLETED'; END IF;
  IF p_request IS NULL THEN RAISE EXCEPTION 'INVALID_DOCUMENT_RETRY_REQUEST'; END IF;
- event_id:='incident-document-ocr-retry:'||p_request::text;
+ v_event_id:='incident-document-ocr-retry:'||p_request::text;
  payload:=jsonb_build_object('document_id',p_document::text,'request_id',p_request::text,
   'source_sha256',p_source_sha256,'engine','PaddleOCR','engine_version',p_engine_version,
   'field_extraction_status','TEXT_BLOCKS_ONLY','identity_verification_status','NOT_PERFORMED','retry',true);
- SELECT * INTO old FROM faos.events e WHERE e.tenant_id=p_tenant AND e.session_id=p_session AND e.event_id=event_id;
+ SELECT * INTO old FROM faos.events e WHERE e.tenant_id=p_tenant AND e.session_id=p_session AND e.event_id=v_event_id;
  IF FOUND THEN
   IF old.kind='INCIDENT_DOCUMENT_OCR_COMPLETED' AND old.actor=faos.actor_id()
      AND old.payload_json::jsonb=payload THEN RETURN 'DUPLICATE'; END IF;
@@ -515,7 +515,7 @@ BEGIN
   ocr_status='OCR_COMPLETED',review_status='PENDING_HUMAN_REVIEW',reviewed_by=NULL,reviewed_at=NULL,
   updated_at=clock_timestamp()
  WHERE tenant_id=p_tenant AND session_id=p_session AND document_id=p_document;
- RETURN faos.document_append_event(p_tenant,p_session,event_id,'INCIDENT_DOCUMENT_OCR_COMPLETED',
+ RETURN faos.document_append_event(p_tenant,p_session,v_event_id,'INCIDENT_DOCUMENT_OCR_COMPLETED',
   'private OCR retry completed; prior confirmed values preserved and renewed human review required',payload);
 END $retry$;
 
@@ -525,7 +525,7 @@ CREATE FUNCTION faos.document_review(
  p_encryption_key_id text,p_reviewed_by text,p_field_names text[],p_field_digest_key_id text,p_fields_hmac text
 ) RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,faos,pg_temp
 AS $review$
-DECLARE d faos.claim_case_documents%ROWTYPE; event_id text; payload jsonb; old faos.events%ROWTYPE;
+DECLARE d faos.claim_case_documents%ROWTYPE; v_event_id text; payload jsonb; old faos.events%ROWTYPE;
 BEGIN
  SELECT * INTO d FROM faos.claim_case_documents x WHERE x.tenant_id=p_tenant
   AND x.session_id=p_session AND x.document_id=p_document FOR UPDATE;
@@ -546,12 +546,12 @@ BEGIN
       'registration_state','full_name','license_number','issuing_state','date_of_birth','address')) THEN
   RAISE EXCEPTION 'UNSUPPORTED_CONFIRMED_DOCUMENT_FIELD';
  END IF;
- event_id:='incident-document-reviewed:'||p_request::text;
+ v_event_id:='incident-document-reviewed:'||p_request::text;
  payload:=jsonb_build_object('document_id',p_document::text,'request_id',p_request::text,
   'document_type',d.document_type,'source_sha256',p_source_sha256,
   'field_names',to_jsonb(p_field_names),'field_digest_key_id',p_field_digest_key_id,
   'confirmed_fields_hmac',p_fields_hmac,'review_status','HUMAN_REVIEWED');
- SELECT * INTO old FROM faos.events e WHERE e.tenant_id=p_tenant AND e.session_id=p_session AND e.event_id=event_id;
+ SELECT * INTO old FROM faos.events e WHERE e.tenant_id=p_tenant AND e.session_id=p_session AND e.event_id=v_event_id;
  IF FOUND THEN
   IF old.kind='INCIDENT_DOCUMENT_REVIEWED' AND old.actor=faos.actor_id()
     AND old.payload_json::jsonb=payload THEN RETURN 'DUPLICATE'; END IF;
@@ -562,7 +562,7 @@ BEGIN
   encryption_key_id=p_encryption_key_id,review_status='HUMAN_REVIEWED',reviewed_by=faos.actor_id(),
   reviewed_at=clock_timestamp(),updated_at=clock_timestamp()
  WHERE tenant_id=p_tenant AND session_id=p_session AND document_id=p_document;
- RETURN faos.document_append_event(p_tenant,p_session,event_id,'INCIDENT_DOCUMENT_REVIEWED',
+ RETURN faos.document_append_event(p_tenant,p_session,v_event_id,'INCIDENT_DOCUMENT_REVIEWED',
   'human-confirmed incident document fields recorded encrypted',payload);
 END $review$;
 
