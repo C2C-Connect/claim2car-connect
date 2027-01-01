@@ -1,7 +1,7 @@
 FROM python:3.11-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 HOME=/opt/claim2car
 WORKDIR /srv/claim2car-ocr
-RUN apt-get update && apt-get install -y --no-install-recommends libgl1 \
+RUN apt-get update && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 claim2car \
     && useradd --uid 10001 --gid 10001 --no-create-home --home-dir /opt/claim2car --shell /usr/sbin/nologin claim2car \

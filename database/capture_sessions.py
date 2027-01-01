@@ -8,12 +8,15 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import json
+import logging
 from uuid import UUID
 import psycopg
 from psycopg.conninfo import conninfo_to_dict
 from app.identity import CredentialResolver
 from database.journal import tenant_transaction
 from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL, LEGACY_CAPTURE_PROTOCOL, validate_protocol_version
+
+logger = logging.getLogger(__name__)
 
 class CaptureAuthorizationError(PermissionError):
     pass
@@ -103,8 +106,12 @@ class CaptureSessionStore:
                 'UNSUPPORTED_CONFIRMED_DOCUMENT_FIELD','DOCUMENT_SOURCE_INTEGRITY_FAILURE',
             }:
                 raise CaptureSessionConflict(code) from None
+            logger.warning('capture database routine failed (sqlstate=%s,exception=%s)',
+                           error.sqlstate or 'UNKNOWN',type(error).__name__)
             raise CaptureStorageUnavailable('CAPTURE_STORAGE_UNAVAILABLE') from None
-        except psycopg.Error:
+        except psycopg.Error as error:
+            logger.warning('capture database operation failed (sqlstate=%s,exception=%s)',
+                           error.sqlstate or 'UNKNOWN',type(error).__name__)
             raise CaptureStorageUnavailable('CAPTURE_STORAGE_UNAVAILABLE') from None
 
     @staticmethod

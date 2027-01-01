@@ -24,7 +24,9 @@ class ManifestRootTests(unittest.TestCase):
         dbname = conninfo_to_dict(self.admin_url).get('dbname','claim2car_test')
         with psycopg.connect(self.admin_url) as schema_conn:
             self.authority_schema = schema_conn.execute(
-                "SELECT EXISTS(SELECT 1 FROM information_schema.tables WHERE table_schema='faos' AND table_name='tenant_login_bindings')"
+                "SELECT count(*)=2 FROM information_schema.columns "
+                "WHERE table_schema='faos' AND table_name='tenant_login_bindings' "
+                "AND column_name IN ('actor_id','actor_role')"
             ).fetchone()[0]
         with psycopg.connect(self.admin_url,autocommit=True) as admin:
             admin.execute('INSERT INTO faos.organizations(tenant_id,name) VALUES (%s,%s)',(self.tenant,'synthetic root fixture'))

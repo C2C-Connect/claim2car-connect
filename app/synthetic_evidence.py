@@ -116,8 +116,8 @@ def project_consent(actor,payload):
 
     bound_fields={'accepted','owner_actor_id','disclosure_version','scope','request_id'}
     binding_fields={'capture_protocol_version','disclosure_sha256','disclosure_acknowledgement'}
-    allowed={bound_fields,bound_fields|binding_fields,
-             bound_fields|{'schema_version'},bound_fields|binding_fields|{'schema_version'}}
+    allowed=(bound_fields,bound_fields|binding_fields,
+             bound_fields|{'schema_version'},bound_fields|binding_fields|{'schema_version'})
     if set(payload) not in allowed:
         raise ValueError('INVALID_RECORD_FIELDS')
     if ('schema_version' in payload and payload['schema_version']!=VERSION

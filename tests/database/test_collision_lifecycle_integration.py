@@ -40,7 +40,7 @@ class CollisionLifecycleIntegration(unittest.TestCase):
             )
             credentials.append(Credential(
                 hashlib.sha256(self.tokens[index].encode()).hexdigest(),
-                ActorBinding("clr-operator-" + str(index), uuid.UUID(self.f.tenants[index]), role),
+                ActorBinding(self.f.actors[index], uuid.UUID(self.f.tenants[index]), role),
                 int(time.time()) + 3600,
             ))
         for index in range(2):

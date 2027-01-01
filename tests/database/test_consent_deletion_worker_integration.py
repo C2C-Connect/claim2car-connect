@@ -46,7 +46,7 @@ class ConsentDeletionWorkerIntegration(unittest.TestCase):
             tenant_id = uuid.UUID(self.f.tenants[index])
             credentials.append(Credential(
                 hashlib.sha256(self.tokens[index].encode()).hexdigest(),
-                ActorBinding(f"capture-actor-{index}", tenant_id, role),
+                ActorBinding(self.f.actors[index], tenant_id, role),
                 int(time.time()) + 3600,
             ))
             owner_role = "consent_owner_" + uuid.uuid4().hex[:12]
