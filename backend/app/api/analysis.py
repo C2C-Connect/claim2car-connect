@@ -64,7 +64,7 @@ def analysis_health() -> Dict[str, Any]:
     }
 
 
-@router.post("/physics", dependencies=[Depends(require_internal_service)])
+@router.post("/physics", dependencies=[Depends(require_internal_service)], deprecated=True)
 def physics_only(body: PhysicsOnlyRequest) -> Dict[str, Any]:
     """Run DARCI only (no vision). Useful for unit tests and adjuster tools."""
     zones = [
@@ -103,6 +103,17 @@ def physics_only(body: PhysicsOnlyRequest) -> Dict[str, Any]:
         "formula_version": result.formula_version,
         "advisory_only": True,
         "not_a_vehicle_appraisal": True,
+        "model_status": "LEGACY_HEURISTIC_NOT_VALIDATED",
+        "legacy_heuristic_outputs": True,
+        "probability_fields_are_calibrated_probabilities": False,
+        "force_n_semantics": "Legacy work-energy proxy; not measured or peak impact force.",
+        "peak_g_semantics": "Legacy derived proxy; not a measured crash pulse or peak acceleration.",
+        "risk_field_semantics": "Legacy heuristic indicators; not calibrated probabilities or adjudication.",
+        "warnings": [
+            "Deprecated legacy DARCI endpoint; use the provenance-bound darci-mechanics-v2 calculation contract for new mechanics work.",
+            "Kinetic energy is not presumed absorbed by this vehicle or any damage zone.",
+            "Legacy force, peak_g, fracture, structural-risk and total-loss fields are not validated physical measurements or calibrated probabilities.",
+        ],
     }
 
 
@@ -166,4 +177,10 @@ def run_analysis(body: AnalyzeRequest) -> Dict[str, Any]:
         "segmentation_source": result.segmentation_source,
         "notes": result.notes,
         "formula_version": result.formula_version,
+        "physics_model_status": "LEGACY_HEURISTIC_NOT_VALIDATED",
+        "physics_fields_are_calibrated_probabilities": False,
+        "physics_warnings": [
+            "Physics fields are legacy heuristic outputs, not validated physical measurements or calibrated probabilities.",
+            "Synthetic image adapters are not real model inference; this route is not a vehicle appraisal.",
+        ],
     }

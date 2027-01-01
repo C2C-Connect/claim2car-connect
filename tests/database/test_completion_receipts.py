@@ -134,8 +134,9 @@ class CompletionReceiptTests(unittest.TestCase):
         f = self.fixture
         self.assertEqual(self.record(), 'RECORDED')
         note = replace(f.events[-1], event_id='review-note', sequence=len(f.events)+1, kind='REVIEW_RECORDED',
+                       actor='synthetic-reviewer',
                        payload_json='{"artifact_ids":["front"],"disposition":"NOTE_ONLY","schema_version":"0.1"}')
-        self.assertEqual(append(f.conn, f.tenant, note), 'ACCEPTED')
+        self.assertEqual(append(f.fixture_conn or f.conn, f.tenant, note), 'ACCEPTED')
         self.assert_rejected((f.tenant, f.session, self.request, f.seal, note.sequence), 'RECEIPT_CONFLICT')
         self.assertEqual(self.receipts(), [(self.request, f.seal, len(f.events), 'faos_writer')])
 

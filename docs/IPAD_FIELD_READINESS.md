@@ -1,6 +1,6 @@
 # Claim2Car — iPad Field Readiness
 
-**Effective:** 7 December 2026  
+**Effective:** 11 December 2026  
 **Canonical application:** `app/web`  
 **Target qualification device:** founder-owned 11-inch iPad Pro with LiDAR, 512 GB; record the exact hardware model identifier from the device or trusted MDM before qualification. Do not infer a model generation.  
 **Product protocol:** frozen `claims2car-12-v1`
@@ -10,6 +10,8 @@
 A code change is not field-qualified merely because it is implemented or CI passes. A capability is field-qualified only after it has been exercised on the identified physical device under realistic network and handling conditions, with retained evidence.
 
 Overall M1 remains **NOT ACCEPTED**. This document does not authorize real-participant evidence collection, live payments, or dispatch.
+
+**Current software baseline:** main 82a9f40850ade13f1b7a72ee9583421b4a8dadf0 (PR #243 merge; PR #240 acceptance/runbook documents also merged). Exact-main push verification completed all 13 listed workflows successfully; full suite: **1,201 passed, 7 deselected, 250 subtests, 61 warnings** ([run](https://github.com/C2C-Connect/claim2car-connect/actions/runs/48698474569)). PR #243 adds a standalone library that is not wired into the M1 capture/seal path; its tests use synthetic byte fixtures and do not establish physical capture authenticity or trusted timestamping. This is software verification only and does not change any physical-device gate below.
 
 ## Gate status
 

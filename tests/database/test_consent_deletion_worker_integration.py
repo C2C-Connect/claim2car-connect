@@ -91,10 +91,10 @@ class ConsentDeletionWorkerIntegration(unittest.TestCase):
         )
         self.f.seed.execute(
             """
-            INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id,enabled)
-            SELECT oid,rolname,%s::uuid,true FROM pg_roles WHERE rolname=%s
+            INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id,enabled,actor_id,actor_role)
+            SELECT oid,rolname,%s::uuid,true,%s,%s FROM pg_roles WHERE rolname=%s
             """,
-            (tenant_id, role),
+            (tenant_id, 'system:consent-deletion-worker', 'supervisor', role),
         )
         self.worker_roles.append(role)
         dsn = make_conninfo(self.f.admin.info.dsn, dbname=self.f.db, user=role, password=password)

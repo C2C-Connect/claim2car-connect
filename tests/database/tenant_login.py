@@ -14,8 +14,11 @@ class TenantLogin:
     a unique login role mapped to the requested tenant in the private registry.
     """
 
-    def __init__(self, tenant, *, memberships=("faos_app",), organization_name="synthetic tenant fixture"):
+    def __init__(self, tenant, *, memberships=("faos_app",), organization_name="synthetic tenant fixture",
+                 actor_id="synthetic-test", actor_role="operator"):
         self.tenant = str(tenant)
+        self.actor_id = actor_id
+        self.actor_role = actor_role
         self.admin_url = os.getenv(
             "MIGRATION_TEST_ADMIN_URL",
             "postgresql://postgres:synthetic-container-only@127.0.0.1:55432/claim2car_test",
@@ -52,16 +55,17 @@ class TenantLogin:
                         )
                     )
                 admin.execute(
-                    "INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id,enabled) "
-                    "SELECT oid,rolname,%s,true FROM pg_catalog.pg_roles WHERE rolname=%s",
-                    (self.tenant, self.role_name),
+                    "INSERT INTO faos.tenant_login_bindings"
+                    "(role_oid,role_name,tenant_id,enabled,actor_id,actor_role) "
+                    "SELECT oid,rolname,%s,true,%s,%s FROM pg_catalog.pg_roles WHERE rolname=%s",
+                    (self.tenant, actor_id, actor_role, self.role_name),
                 )
                 binding = admin.execute(
-                    "SELECT tenant_id::text,enabled FROM faos.tenant_login_bindings "
+                    "SELECT tenant_id::text,enabled,actor_id,actor_role FROM faos.tenant_login_bindings "
                     "WHERE role_name=%s",
                     (self.role_name,),
                 ).fetchone()
-                if binding != (self.tenant, True):
+                if binding != (self.tenant, True, actor_id, actor_role):
                     raise RuntimeError("TEST_LOGIN_TENANT_BINDING_FAILED")
                 self.url = make_conninfo(
                     self.app_url, user=self.role_name, password=self.password

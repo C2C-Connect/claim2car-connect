@@ -54,8 +54,9 @@ class ReceiptInspectionTests(unittest.TestCase):
     def test_new_note_changes_snapshot_without_implying_ineligibility(self):
         f = self.f
         note = replace(f.events[-1],event_id='inspection-note',sequence=len(f.events)+1,kind='REVIEW_RECORDED',
+                       actor='synthetic-reviewer' if f.fixture_conn is not None else f.events[-1].actor,
                        payload_json='{"artifact_ids":["front"],"disposition":"NOTE_ONLY","schema_version":"0.1"}')
-        self.assertEqual(append(f.conn, f.tenant, note), 'ACCEPTED')
+        self.assertEqual(append(f.fixture_conn or f.conn, f.tenant, note), 'ACCEPTED')
         self.assertFalse(self.inspect().snapshot_matches_current_history)
         self.assertEqual(check_registered_completion(f.conn, f.tenant, f.session, f.data).status, 'ELIGIBLE')
 

@@ -42,7 +42,7 @@ class TenantAuthorityVerticalSlice(unittest.TestCase):
         f.admin.execute(sql.SQL('CREATE ROLE {} LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD {}').format(sql.Identifier(role),sql.Literal(password)))
         self.addCleanup(f.drop_role,role)
         f.admin.execute(sql.SQL('GRANT faos_writer TO {}').format(sql.Identifier(role)))
-        self.assertEqual(f.seed.execute('INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id) SELECT oid,rolname,%s FROM pg_roles WHERE rolname=%s',(tenant,role)).rowcount,1)
+        self.assertEqual(f.seed.execute('INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id,actor_id,actor_role) SELECT oid,rolname,%s,%s,%s FROM pg_roles WHERE rolname=%s',(tenant,'synthetic-slice-writer','reviewer',role)).rowcount,1)
         url = os.getenv('MIGRATION_TEST_ADMIN_URL','postgresql://postgres:synthetic-container-only@127.0.0.1:55432/claim2car_test')
         writer = psycopg.connect(make_conninfo(url,dbname=f.db,user=role,password=password),autocommit=True,connect_timeout=5)
         self.addCleanup(writer.close)

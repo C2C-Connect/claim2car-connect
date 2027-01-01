@@ -3,7 +3,7 @@
  * Does NOT queue evidence uploads (that remains the IndexedDB evidence queue).
  * Does NOT claim field qualification.
  */
-const SHELL_CACHE = "claim2car-shell-v2";
+const SHELL_CACHE = "claim2car-shell-v4";
 const SHELL_URLS = [
   "/",
   "/manifest.webmanifest",
@@ -12,6 +12,13 @@ const SHELL_URLS = [
   "/assets/offline_evidence_queue.mjs",
   "/assets/field_ops_status.mjs",
   "/assets/icon.svg",
+  "/assets/physics/indicators.mjs",
+  "/assets/physics/materials-v1.json",
+  "/assets/physics/zones-v1.json",
+  "/assets/physics/physics_indicators_ui.mjs",
+  "/assets/physics/physics_result_sidecar.mjs",
+  "/assets/physics/golden_vectors_v1.json",
+  "/assets/physics/residual_crush_input_v0.json",
 ];
 
 self.addEventListener("install", (event) => {
@@ -35,7 +42,6 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Never cache or intercept API, health, or internal routes.
   if (
     url.pathname.startsWith("/api") ||
     url.pathname.startsWith("/health") ||
@@ -46,7 +52,6 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Navigation: network first, fall back to cached shell.
   if (request.mode === "navigate" || url.pathname === "/") {
     event.respondWith(
       fetch(request)
@@ -60,7 +65,6 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Static shell assets: cache first, then network.
   if (
     url.pathname.startsWith("/assets/") ||
     url.pathname === "/manifest.webmanifest" ||

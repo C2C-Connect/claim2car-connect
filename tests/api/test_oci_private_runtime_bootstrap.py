@@ -46,14 +46,14 @@ def test_bootstrap_credentials_and_permissions(tmp_path):
  assert tokens[0].startswith("SYNTHETIC STAGING ONLY.")
  token_by_role={line.split(": ",1)[0]:line.split(": ",1)[1] for line in tokens[1:]}
  assert set(token_by_role)=={"owner","operator","reviewer"}
- assert set(c["dsn_by_role"])=={"c2c_app"}
- assert {record["database_role"] for record in c["credentials"]}=={"c2c_app"}
- assert "APP_DATABASE_URL=postgresql://c2c_app:" in runtime_env
+ assert set(c["dsn_by_role"])=={"c2c_owner","c2c_operator","c2c_reviewer"}
+ assert {record["database_role"] for record in c["credentials"]}=={"c2c_owner","c2c_operator","c2c_reviewer"}
+ assert "APP_DATABASE_URL=postgresql://c2c_operator:" in runtime_env
  from app.capture_api import load_runtime
  runtime=load_runtime(configuration_json=json.dumps(c))
  for record in c["credentials"]:
   token=token_by_role[record["actor_role"]]
-  assert runtime.resolver.resolve("Bearer "+token).database_role=="c2c_app"
+  assert runtime.resolver.resolve("Bearer "+token).database_role=="c2c_"+record["actor_role"]
  assert all(len(token)>=40 for token in token_by_role.values())
  import hashlib,time
  for credential in c["credentials"]:
@@ -99,13 +99,14 @@ def test_generated_database_init_is_single_connect_and_postgis(tmp_path):
     assert next(line for line in sql.splitlines() if "connect claim2car" in line)=="\\connect claim2car"
     assert "CREATE EXTENSION IF NOT EXISTS postgis" in sql
     assert "CREATE ROLE faos_app NOLOGIN" in sql
-    assert "CREATE ROLE c2c_app LOGIN INHERIT" in sql
-    assert "GRANT faos_app TO c2c_app" in sql
+    assert all(f"CREATE ROLE c2c_{role} LOGIN INHERIT" in sql for role in ("owner","operator","reviewer"))
+    assert all(f"GRANT faos_app TO c2c_{role}" in sql for role in ("owner","operator","reviewer"))
     assert "CREATE ROLE faos_deletion_worker NOLOGIN" in sql
     assert "CREATE ROLE c2c_deletion_worker LOGIN INHERIT" in sql
     assert "GRANT faos_deletion_worker TO c2c_deletion_worker" in sql
     seed=(out/"seed-tenant.sql").read_text()
-    assert "role_name='c2c_app'" in seed
+    assert all(f"role_name='{role}'" in seed for role in ("c2c_owner","c2c_operator","c2c_reviewer"))
+    assert "actor_id" in seed and "actor_role" in seed
     assert "role_name='c2c_deletion_worker'" in seed
 
 def test_deploy_script_shell_syntax_and_expanded_variables():

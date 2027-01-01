@@ -48,11 +48,11 @@ class CredentialResolver:
             if binding.actor_role not in ('owner', 'operator', 'reviewer', 'supervisor'):
                 raise ValueError('INVALID_IDENTITY_CONFIGURATION')
             if (record.token_sha256 in digests or (binding.actor_id in actors and actors[binding.actor_id]!=binding)
-                or (binding.database_role in roles and roles[binding.database_role]!=binding.tenant_id)):
+                or (binding.database_role in roles and roles[binding.database_role]!=binding)):
                 raise ValueError('AMBIGUOUS_IDENTITY_CONFIGURATION')
             digests.add(record.token_sha256)
             actors[binding.actor_id]=binding
-            roles[binding.database_role]=binding.tenant_id
+            roles[binding.database_role]=binding
         self._credentials=records
 
     def resolve(self,authorization):

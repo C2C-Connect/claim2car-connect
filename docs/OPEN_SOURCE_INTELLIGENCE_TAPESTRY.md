@@ -38,7 +38,7 @@ The operator workbench exposes public VIN decode before consent, persists the ve
 
 ## Production prerequisites still open
 
-1. Apply authority migrations 0041 and 0042 to the target PostgreSQL/PostGIS environment, publish immutable API and ARM64 OCR images, and deploy them through the protected OCI staging workflow. The private sidecar wiring, startup readiness probe (which initializes PaddleOCR), internal-only network, resource limits and rollback path are implemented; no OCI deployment has yet been performed.
+1. On a target already migrated through 0040, apply authority migrations 0041–0044 in order (recall enrichment, encrypted incident documents, database-bound actor/destination terms, and document composite-key/authorization routines), then publish immutable API and ARM64 OCR images and deploy through the protected OCI staging workflow. The private sidecar wiring, startup readiness probe (which initializes PaddleOCR), internal-only network, resource limits and rollback path are implemented; no OCI deployment has yet been performed.
 2. Move the generated staging AES key and OCR service token from the root-only host environment file into OCI Vault-backed injection. Implement and qualify batch re-encryption/key retirement, backup/PITR cryptographic-erasure guarantees and restore-time withdrawal reconciliation before production PII.
 3. Obtain legal/privacy approval for the document-specific purpose, exact disclosure, retention, permitted fields and withdrawal behavior before real-participant OCR. The current disclosure is versioned and hash-bound but explicitly restricts the iPad prototype to synthetic documents.
 4. Deploy CVAT Community in a restricted internal environment with access controls, backups and a reviewed label taxonomy.

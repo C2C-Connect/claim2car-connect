@@ -24,6 +24,7 @@ class TenantAuthorityIntegration(unittest.TestCase):
         if self.admin.execute("SELECT 1 FROM pg_roles WHERE rolname='faos_deletion_worker'").fetchone() is None:
             self.admin.execute("CREATE ROLE faos_deletion_worker NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE")
         self.roles = ['tenant_integration_'+uuid.uuid4().hex for _ in range(2)]
+        self.actors = ['tenant-integration-'+str(index) for index in range(2)]
         passwords = [uuid.uuid4().hex for _ in self.roles]
         for role,password in zip(self.roles,passwords):
             self.admin.execute(sql.SQL('CREATE ROLE {} LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD {}').format(sql.Identifier(role),sql.Literal(password)))
@@ -43,7 +44,12 @@ class TenantAuthorityIntegration(unittest.TestCase):
         for role,tenant in zip(self.roles,self.tenants):
             self.seed.execute('INSERT INTO faos.organizations(tenant_id,name) VALUES (%s,%s)',(tenant,'synthetic authority integration'))
             self.seed.execute('INSERT INTO faos.sessions(tenant_id,session_id) VALUES (%s,%s)',(tenant,self.session))
-            self.assertEqual(self.seed.execute('INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id) SELECT oid,rolname,%s FROM pg_roles WHERE rolname=%s',(tenant,role)).rowcount,1)
+            actor=self.actors[self.roles.index(role)]
+            self.assertEqual(self.seed.execute(
+                'INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id,actor_id,actor_role) '
+                'SELECT oid,rolname,%s,%s,%s FROM pg_roles WHERE rolname=%s',
+                (tenant,actor,'operator',role),
+            ).rowcount,1)
         self.connections = []
         for role,password in zip(self.roles,passwords):
             conn = psycopg.connect(make_conninfo(url,dbname=self.db,user=role,password=password),autocommit=True,connect_timeout=5)
@@ -52,7 +58,9 @@ class TenantAuthorityIntegration(unittest.TestCase):
             self.connections.append(conn)
         self.unbound = psycopg.connect(make_conninfo(url,dbname=self.db,user='faos_app',password='synthetic-app-only'),autocommit=True,connect_timeout=5)
         self.addCleanup(self.unbound.close)
-        self.event = DomainEvent(self.session,'event-1',1,'SESSION_CREATED','synthetic-test','2026-01-01T00:00:00Z','real schema authority integration','{}')
+        self.events = [DomainEvent(self.session,'event-1',1,'SESSION_CREATED',actor,
+                                   '2026-01-01T00:00:00Z','real schema authority integration','{}')
+                       for actor in self.actors]
 
     def drop_role(self,role):
         self.admin.execute(sql.SQL('DROP ROLE {}').format(sql.Identifier(role)))
@@ -61,10 +69,11 @@ class TenantAuthorityIntegration(unittest.TestCase):
         self.admin.execute(sql.SQL('DROP DATABASE {} WITH (FORCE)').format(sql.Identifier(self.db)))
 
     def test_bound_logins_append_retry_and_read_actual_journal(self):
-        for conn,tenant in zip(self.connections,self.tenants):
-            self.assertEqual(append(conn,tenant,self.event),'ACCEPTED')
-            self.assertEqual(append(conn,tenant,self.event),'DUPLICATE')
-            self.assertEqual(load_journal(conn,tenant,self.session).events,(self.event,))
+        for index,(conn,tenant) in enumerate(zip(self.connections,self.tenants)):
+            event=self.events[index]
+            self.assertEqual(append(conn,tenant,event),'ACCEPTED')
+            self.assertEqual(append(conn,tenant,event),'DUPLICATE')
+            self.assertEqual(load_journal(conn,tenant,self.session).events,(event,))
 
     def assert_no_authority(self,conn,tenant):
         with tenant_transaction(conn,tenant):
@@ -72,14 +81,15 @@ class TenantAuthorityIntegration(unittest.TestCase):
             self.assertEqual(conn.execute('SELECT tenant_id FROM faos.sessions').fetchall(),[])
             self.assertEqual(conn.execute('SELECT tenant_id FROM faos.events').fetchall(),[])
         with self.assertRaises(psycopg.errors.RaiseException) as caught:
-            append(conn,tenant,self.event)
+            append(conn,tenant,self.events[0])
         self.assertEqual(caught.exception.sqlstate,'P0001')
         self.assertEqual(caught.exception.diag.message_primary,'TENANT_CONTEXT_MISMATCH')
 
     def test_bound_login_cannot_impersonate_other_tenant(self):
-        self.assertEqual(append(self.connections[1],self.tenants[1],self.event),'ACCEPTED')
+        event=self.events[1]
+        self.assertEqual(append(self.connections[1],self.tenants[1],event),'ACCEPTED')
         self.assert_no_authority(self.connections[0],self.tenants[1])
-        self.assertEqual(load_journal(self.connections[1],self.tenants[1],self.session).events,(self.event,))
+        self.assertEqual(load_journal(self.connections[1],self.tenants[1],self.session).events,(event,))
 
     def test_unbound_shared_login_fails_closed(self):
         for tenant in self.tenants:
@@ -123,11 +133,11 @@ class TenantAuthorityIntegration(unittest.TestCase):
                 self.assertEqual(caught.exception.sqlstate,'42501')
 
     def test_binding_revocation_blocks_subsequent_transactions(self):
-        self.assertEqual(append(self.connections[0],self.tenants[0],self.event),'ACCEPTED')
+        self.assertEqual(append(self.connections[0],self.tenants[0],self.events[0]),'ACCEPTED')
         self.assertEqual(self.seed.execute('UPDATE faos.tenant_login_bindings SET enabled=false WHERE role_name=%s',(self.roles[0],)).rowcount,1)
         self.assert_no_authority(self.connections[0],self.tenants[0])
-        self.assertEqual(append(self.connections[1],self.tenants[1],self.event),'ACCEPTED')
-        self.assertEqual(load_journal(self.connections[1],self.tenants[1],self.session).events,(self.event,))
+        self.assertEqual(append(self.connections[1],self.tenants[1],self.events[1]),'ACCEPTED')
+        self.assertEqual(load_journal(self.connections[1],self.tenants[1],self.session).events,(self.events[1],))
 
 if __name__ == '__main__':
     unittest.main()

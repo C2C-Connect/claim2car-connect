@@ -47,25 +47,48 @@ class CaptureSessionIntegration(unittest.TestCase):
             password=uuid.uuid4().hex
             self.f.admin.execute(sql.SQL('ALTER ROLE {} PASSWORD {}').format(sql.Identifier(role),sql.Literal(password)))
             self.dsns[role]=make_conninfo(self.f.admin.info.dsn,dbname=self.f.db,user=role,password=password)
-            binding=ActorBinding('capture-actor-'+str(index),uuid.UUID(self.f.tenants[index]),role)
+            binding=ActorBinding('capture-actor-'+str(index),uuid.UUID(self.f.tenants[index]),role,'operator')
             self.credentials.append(Credential(hashlib.sha256(self.tokens[index].encode()).hexdigest(),binding,int(time.time())+3600))
+            self.f.seed.execute(
+                'UPDATE faos.tenant_login_bindings SET actor_id=%s,actor_role=%s WHERE role_name=%s',
+                (binding.actor_id,binding.actor_role,role),
+            )
         self.owner_token='C'*43
         self.other_owner_token='D'*43
         self.reviewer_token='E'*43
         self.other_operator_token='F'*43
-        self.credentials.extend([
-            Credential(hashlib.sha256(self.owner_token.encode()).hexdigest(),
-                ActorBinding('claim-owner-0',uuid.UUID(self.f.tenants[0]),self.f.roles[0],'owner'),int(time.time())+3600),
-            Credential(hashlib.sha256(self.other_owner_token.encode()).hexdigest(),
-                ActorBinding('claim-owner-1',uuid.UUID(self.f.tenants[0]),self.f.roles[0],'owner'),int(time.time())+3600),
-            Credential(hashlib.sha256(self.reviewer_token.encode()).hexdigest(),
-                ActorBinding('claim-reviewer-0',uuid.UUID(self.f.tenants[0]),self.f.roles[0],'reviewer'),int(time.time())+3600),
-        ])
-        self.credentials.append(Credential(hashlib.sha256(self.other_operator_token.encode()).hexdigest(),
-            ActorBinding('other-operator-0',uuid.UUID(self.f.tenants[0]),self.f.roles[0],'operator'),int(time.time())+3600))
+        actor_tokens=(
+            ('claim-owner-0','owner',self.owner_token),
+            ('claim-owner-1','owner',self.other_owner_token),
+            ('claim-reviewer-0','reviewer',self.reviewer_token),
+            ('other-operator-0','operator',self.other_operator_token),
+        )
+        for actor_id,actor_role,token in actor_tokens:
+            database_role='capture_'+actor_role+'_'+uuid.uuid4().hex[:12]
+            password=uuid.uuid4().hex
+            self.f.admin.execute(sql.SQL('CREATE ROLE {} LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD {}').format(
+                sql.Identifier(database_role),sql.Literal(password)))
+            self.f.admin.execute(sql.SQL('GRANT faos_app TO {}').format(sql.Identifier(database_role)))
+            self.f.seed.execute(
+                'INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id,enabled,actor_id,actor_role) '
+                'SELECT oid,rolname,%s,true,%s,%s FROM pg_roles WHERE rolname=%s',
+                (self.f.tenants[0],actor_id,actor_role,database_role),
+            )
+            self.dsns[database_role]=make_conninfo(
+                self.f.admin.info.dsn,dbname=self.f.db,user=database_role,password=password,
+            )
+            binding=ActorBinding(actor_id,uuid.UUID(self.f.tenants[0]),database_role,actor_role)
+            self.credentials.append(Credential(
+                hashlib.sha256(token.encode()).hexdigest(),binding,int(time.time())+3600,
+            ))
+            self.addCleanup(self.drop_actor_role,database_role)
         self.store=CaptureSessionStore(CredentialResolver(self.credentials),self.dsns)
         self.claim_cases=ClaimCaseStore(self.store)
         self.key=str(uuid.uuid4())
+
+    def drop_actor_role(self,role):
+        self.f.seed.execute('DELETE FROM faos.tenant_login_bindings WHERE role_name=%s',(role,))
+        self.f.admin.execute(sql.SQL('DROP ROLE IF EXISTS {}').format(sql.Identifier(role)))
 
     def auth(self,index=0):
         return 'Bearer '+self.tokens[index]

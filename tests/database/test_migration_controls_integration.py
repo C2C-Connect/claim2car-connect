@@ -78,7 +78,7 @@ class MigrationControlsIntegration(unittest.TestCase):
 
     def test_default_entry_point_clean_full_initialization_and_rerun(self):
         plan = self.authority_plan()
-        self.assertEqual(plan[-1].name,'0042_encrypted_incident_documents.sql')
+        self.assertEqual(plan[-1].name,'0044_document_authorization_routines.sql')
         with patch.dict(os.environ,{'MIGRATION_DATABASE_URL':self.url}):
             self.assertEqual(run_migrations(),tuple(item.name for item in plan))
             event_constraint = self.admin_db.execute(
@@ -92,8 +92,37 @@ class MigrationControlsIntegration(unittest.TestCase):
             self.assertTrue(self.admin_db.execute("SELECT c.relrowsecurity AND c.relforcerowsecurity FROM pg_class c WHERE c.oid='faos.claim_case_documents'::regclass").fetchone()[0])
             self.assertEqual(self.admin_db.execute("SELECT count(*) FROM pg_trigger WHERE tgrelid='faos.events'::regclass AND tgname='claim_case_documents_withdrawal_purge' AND NOT tgisinternal").fetchone()[0],1)
             self.assertTrue(self.admin_db.execute("SELECT has_schema_privilege('faos_writer','faos','USAGE')").fetchone()[0])
-            self.assertFalse(self.admin_db.execute("SELECT has_table_privilege('faos_app','faos.claim_case_documents','DELETE')").fetchone()[0])
-            self.assertTrue(self.admin_db.execute("SELECT has_column_privilege('faos_app','faos.claim_case_documents','extraction_ciphertext','UPDATE')").fetchone()[0])
+            self.assertEqual(self.admin_db.execute(
+                "SELECT has_table_privilege('faos_app','faos.claim_case_documents','SELECT'),"
+                "has_table_privilege('faos_app','faos.claim_case_documents','INSERT'),"
+                "has_table_privilege('faos_app','faos.claim_case_documents','UPDATE'),"
+                "has_table_privilege('faos_app','faos.claim_case_documents','DELETE')"
+            ).fetchone(),(False,False,False,False))
+            self.assertEqual(self.admin_db.execute(
+                "SELECT has_schema_privilege('faos_app','public','CREATE'),"
+                "has_schema_privilege('faos_writer','public','CREATE')"
+            ).fetchone(),(False,False))
+            append_event_path = self.admin_db.execute(
+                "SELECT array_to_string(proconfig,',') FROM pg_proc "
+                "WHERE oid='faos.append_event(uuid,text,text,bigint,text,text,text,text,text,text)'::regprocedure"
+            ).fetchone()[0]
+            self.assertIn('pg_catalog',append_event_path)
+            self.assertIn('faos',append_event_path)
+            self.assertIn('pg_temp',append_event_path)
+            self.assertNotIn('public',append_event_path)
+            self.assertFalse(self.admin_db.execute(
+                "SELECT has_column_privilege('faos_app','faos.claim_case_documents','extraction_ciphertext','UPDATE')"
+            ).fetchone()[0])
+            document_routines = self.admin_db.execute(
+                "SELECT count(*)=11 AND bool_and(p.prosecdef AND r.rolname='faos_writer' "
+                "AND CASE WHEN p.proname IN ('document_assert_access','document_append_event') "
+                "THEN NOT has_function_privilege('faos_app',p.oid,'EXECUTE') "
+                "ELSE has_function_privilege('faos_app',p.oid,'EXECUTE') END) "
+                "FROM pg_proc p JOIN pg_roles r ON r.oid=p.proowner "
+                "JOIN pg_namespace n ON n.oid=p.pronamespace "
+                "WHERE n.nspname='faos' AND p.proname LIKE 'document_%'"
+            ).fetchone()[0]
+            self.assertTrue(document_routines,'DOCUMENT_AUTHORITY_ROUTINES_NOT_PRIVATE')
             vpic_snapshot_function = self.admin_db.execute(
                 "SELECT pg_get_functiondef('faos.record_vehicle_decode_snapshot(uuid,uuid,text,uuid,text,text,timestamptz,text,text,text,jsonb,text,text)'::regprocedure)"
             ).fetchone()[0]
@@ -196,7 +225,12 @@ class MigrationControlsIntegration(unittest.TestCase):
 
     def test_manifest_binding_migration_backfills_existing_root_and_restores_rls(self):
         plan=self.authority_plan()
-        apply(self.conn,plan[:-10])
+        migration_0033_index=next(
+            index for index,item in enumerate(plan)
+            if item.name=='0033_damage_assessment_report_and_deletion.sql'
+        )
+        expected_pending=tuple(item.name for item in plan[migration_0033_index:])
+        apply(self.conn,plan[:migration_0033_index])
         from test_manifest_roots import ManifestRootTests
         admin_base=os.getenv('MIGRATION_TEST_ADMIN_URL','postgresql://postgres:synthetic-container-only@127.0.0.1:55432/claim2car_test')
         app_base=os.getenv('APP_DATABASE_URL','postgresql://faos_app:synthetic-app-only@127.0.0.1:55432/claim2car_test')
@@ -211,17 +245,7 @@ class MigrationControlsIntegration(unittest.TestCase):
             fixture.setUp()
             try:
                 self.assertEqual(fixture.register(),'REGISTERED')
-                self.assertEqual(run_migrations(),(
-                    '0033_damage_assessment_report_and_deletion.sql',
-                    '0034_gavel_12_v1_default.sql',
-                    '0035_consent_withdrawal_queue_ack.sql',
-                    '0036_consent_deletion_worker.sql',
-                    '0037_damage_assessment_reports_and_derived_deletion.sql',
-                    '0038_derived_report_event_kind_compatibility.sql',
-                    '0039_public_vpic_and_vin_retention.sql','0040_single_artifact_evidence_spine.sql',
-                    '0041_vehicle_recall_enrichment_event.sql',
-                    '0042_encrypted_incident_documents.sql',
-                ))
+                self.assertEqual(run_migrations(),expected_pending)
                 with patch.dict(os.environ,env):
                     with tenant_transaction(fixture.conn,fixture.tenant):
                         privileges=fixture.conn.execute(
@@ -262,7 +286,7 @@ class MigrationControlsIntegration(unittest.TestCase):
         apply(self.conn,legacy)
         self.assertIsNone(self.conn.execute("SELECT to_regclass('faos.tenant_login_bindings')").fetchone()[0])
         with patch.dict(os.environ,{'MIGRATION_DATABASE_URL':self.url}):
-            self.assertEqual(run_migrations(),('0008_tenant_login_authority.sql','0009_integer_financial_ledger.sql','0010_claim_case_registry.sql','0011_claim_case_idempotency_conflicts.sql','0012_claim_case_retry_without_update_lock.sql','0013_claim_case_capture_session.sql','0014_claim_case_incident_intake.sql','0015_incident_event_kinds.sql','0016_claim_case_incident_read_boundary.sql','0017_event_contract_parity.sql','0018_capture_protocol_session_binding.sql','0019_manifest_root_protocol_binding.sql','0020_collision_lifecycle_record.sql','0021_collision_claim_link.sql','0022_collision_vehicle_capture_link.sql','0023_consented_vehicle_profile.sql','0024_audited_capture_exceptions_pause_resume.sql','0025_square_sandbox_payment_intents.sql','0026_square_sandbox_webhook_reconciliation.sql','0027_capture_protocol_16_v2.sql','0028_persistent_event_hash_chain.sql','0029_manifest_root_chain_context_binding.sql','0030_runtime_manifest_registration.sql','0031_faos_v2_manifest_root_protocol.sql','0032_original_artifact_deletion_outbox.sql','0033_damage_assessment_report_and_deletion.sql','0034_gavel_12_v1_default.sql','0035_consent_withdrawal_queue_ack.sql','0036_consent_deletion_worker.sql','0037_damage_assessment_reports_and_derived_deletion.sql','0038_derived_report_event_kind_compatibility.sql','0039_public_vpic_and_vin_retention.sql','0040_single_artifact_evidence_spine.sql','0041_vehicle_recall_enrichment_event.sql','0042_encrypted_incident_documents.sql'))
+            self.assertEqual(run_migrations(),tuple(item.name for item in self.authority_plan()))
             self.assertEqual(run_migrations(),())
         self.assertEqual(self.history(),[(item.name,item.sha256) for item in self.authority_plan()])
 
@@ -372,9 +396,9 @@ class MigrationControlsIntegration(unittest.TestCase):
              '2026-01-01T00:00:00Z', 'synthetic 16-v2 manifest root', payload, '0.1'),
         )
         self.admin_db.execute(
-            'INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id,enabled) '
-            'SELECT oid,rolname,%s,true FROM pg_roles WHERE rolname=session_user',
-            (tenant,),
+            'INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id,enabled,actor_id,actor_role) '
+            'SELECT oid,rolname,%s,true,%s,%s FROM pg_roles WHERE rolname=session_user',
+            (tenant,'synthetic-manifest-fixture','reviewer'),
         )
 
         def register(version):
@@ -449,9 +473,9 @@ class MigrationControlsIntegration(unittest.TestCase):
                 (tenant, session),
             )
             admin.execute(
-                'INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id,enabled) '
-                'SELECT oid,rolname,%s,true FROM pg_roles WHERE rolname=%s',
-                (tenant, 'faos_app'),
+                'INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id,enabled,actor_id,actor_role) '
+                'SELECT oid,rolname,%s,true,%s,%s FROM pg_roles WHERE rolname=%s',
+                (tenant, 'synthetic-contract-test','operator','faos_app'),
             )
             with tenant_transaction(app, tenant):
                 self.assertEqual(append(
@@ -514,7 +538,11 @@ class MigrationControlsIntegration(unittest.TestCase):
 
             sequence = 3
             with tenant_transaction(app, tenant):
-                for kind in sorted(KINDS - {'SESSION_CREATED', 'QUALITY_RECORDED'}):
+                policy_gated = {
+                    'CONSENT_RECORDED', 'INCIDENT_DOCUMENT_CONSENT_RECORDED',
+                    'REVIEW_RECORDED',
+                }
+                for kind in sorted(KINDS - {'SESSION_CREATED', 'QUALITY_RECORDED'} - policy_gated):
                     self.assertEqual(append(
                         'kind-' + str(sequence), sequence, kind, '2026-01-01T00:00:00Z', '{}'
                     ), 'ACCEPTED')
@@ -523,7 +551,8 @@ class MigrationControlsIntegration(unittest.TestCase):
                     'SELECT kind FROM faos.events WHERE tenant_id=%s AND session_id=%s ORDER BY sequence',
                     (tenant, session),
                 ).fetchall()
-                self.assertEqual({row[0] for row in kinds}, set(KINDS))
+                self.assertEqual({row[0] for row in kinds},
+                                 set(KINDS) - {'CONSENT_RECORDED', 'INCIDENT_DOCUMENT_CONSENT_RECORDED', 'REVIEW_RECORDED'})
 
     def test_parity_migration_preserves_existing_event_payload_bytes(self):
         plan = self.authority_plan()

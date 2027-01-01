@@ -1,0 +1,80 @@
+{
+  "version": "physics-indicators-golden-vectors-v1",
+  "notes": "Fixed inputs and expected quantized outputs for physics-indicators-v1. Recompute with HASH_DECIMAL_PLACES=6. Not field validation.",
+  "materials_version": "materials-v1",
+  "zones_version": "zones-v1",
+  "cases": [
+    {
+      "id": "mild_low_speed_small_d",
+      "input": {
+        "mass_kg": 1500,
+        "v_kph": 15,
+        "d_m": 0.05,
+        "zone": "front",
+        "materialClass": "mild_steel",
+        "depthSource": "manual"
+      },
+      "expect": {
+        "elasticPlastic": "elastic",
+        "structuralConcern": false,
+        "ry_max": 0.5
+      }
+    },
+    {
+      "id": "boron_severe_large_d",
+      "input": {
+        "mass_kg": 1800,
+        "v_kph": 70,
+        "d_m": 0.45,
+        "zone": "front",
+        "materialClass": "boron_steel",
+        "depthSource": "estimate"
+      },
+      "expect": {
+        "elasticPlastic": "plastic",
+        "structuralConcern": true,
+        "guardsIncludes": "severe_impact_sanity"
+      }
+    },
+    {
+      "id": "depth_floor_applied",
+      "input": {
+        "mass_kg": 1500,
+        "v_kph": 40,
+        "d_m": 0,
+        "zone": "side",
+        "materialClass": "ahss",
+        "depthSource": "unknown"
+      },
+      "expect": {
+        "d_eff_m": 0.005
+      }
+    },
+    {
+      "id": "mass_out_of_bounds",
+      "input": {
+        "mass_kg": 100,
+        "v_kph": 40,
+        "d_m": 0.1,
+        "zone": "front",
+        "materialClass": "mild_steel"
+      },
+      "expect": {
+        "throws": "MASS_OUT_OF_BOUNDS"
+      }
+    },
+    {
+      "id": "unknown_zone",
+      "input": {
+        "mass_kg": 1500,
+        "v_kph": 40,
+        "d_m": 0.1,
+        "zone": "quarter_panel",
+        "materialClass": "mild_steel"
+      },
+      "expect": {
+        "throws": "UNKNOWN_ZONE"
+      }
+    }
+  ]
+}

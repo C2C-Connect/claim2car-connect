@@ -30,7 +30,7 @@ class EventHashChainIntegration(unittest.TestCase):
         self.session="chain-integration-"+uuid.uuid4().hex
         self.admin.execute("INSERT INTO faos.sessions(tenant_id,session_id) VALUES (%s,%s)",(self.tenant,self.session))
         self.event=DomainEvent(
-            self.session,"chain-event-1",1,"SESSION_CREATED","synthetic-test",
+            self.session,"chain-event-1",1,"SESSION_CREATED",self.fixture.actors[0],
             "2026-11-23T12:34:56.123456Z","chain integration test",'{"synthetic":true}'
         )
 
@@ -68,7 +68,7 @@ class EventHashChainIntegration(unittest.TestCase):
             self.append(changed)
         self.assertEqual(raised.exception.diag.message_primary,"CONFLICTING_EVENT_DUPLICATE")
 
-        second=DomainEvent(self.session,"chain-event-2",2,"CONSENT_RECORDED","synthetic-test",
+        second=DomainEvent(self.session,"chain-event-2",2,"ARTIFACT_REGISTERED",self.fixture.actors[0],
             "2026-11-23T12:35:00Z","second event",'{"consent":true}')
         self.assertEqual(self.append(second),"ACCEPTED")
         rows=self.rows()
@@ -95,7 +95,7 @@ class EventHashChainIntegration(unittest.TestCase):
                 (self.tenant,self.session,second.event_id))
         finally:
             self.admin.execute("ALTER TABLE faos.events ENABLE TRIGGER faos_event_chain_guard_mutation")
-        fourth=DomainEvent(self.session,"chain-event-4",4,"CONSENT_RECORDED","synthetic-test",
+        fourth=DomainEvent(self.session,"chain-event-4",4,"SESSION_CREATED",self.fixture.actors[0],
             "2026-11-23T12:36:00Z","append after tamper",'{"consent":false}')
         with self.assertRaises(psycopg.errors.RaiseException) as raised:
             self.append(fourth)

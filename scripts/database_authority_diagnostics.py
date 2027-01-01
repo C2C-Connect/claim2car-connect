@@ -17,6 +17,13 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tests' / 'database'))
 from verify_gates import run_all_gate_verifiers
 
+REVIEWED_AUTHORITY_MIGRATIONS_AFTER_0040 = (
+    '0041_vehicle_recall_enrichment_event.sql',
+    '0042_encrypted_incident_documents.sql',
+    '0043_owner_destination_selection.sql',
+    '0044_document_authorization_routines.sql',
+)
+
 APPEND = 'SELECT faos.append_event(%s::uuid,%s::text,%s::text,%s::bigint,%s::text,%s::text,%s::text,%s::text,%s::text,%s::text)'
 
 def expect(value, message):
@@ -54,7 +61,10 @@ def validate_authority_migration_inventory(inventory):
         '0038_derived_report_event_kind_compatibility.sql',
         '0039_public_vpic_and_vin_retention.sql',
         '0040_single_artifact_evidence_spine.sql',
-        '0041_vehicle_recall_enrichment_event.sql','0042_encrypted_incident_documents.sql',
+        '0041_vehicle_recall_enrichment_event.sql',
+        '0042_encrypted_incident_documents.sql',
+        '0043_owner_destination_selection.sql',
+        '0044_document_authorization_routines.sql',
     )
     present_order = [name for name in authority_order if name in names]
     expect([names.index(name) for name in present_order] == sorted(names.index(name) for name in present_order),
@@ -77,7 +87,8 @@ def validate_authority_migration_inventory(inventory):
     expect('0040_single_artifact_evidence_spine.sql' in names,'SINGLE_ARTIFACT_EVIDENCE_SPINE_MIGRATION_REQUIRED')
     expect('0041_vehicle_recall_enrichment_event.sql' in names,'VEHICLE_RECALL_ENRICHMENT_MIGRATION_REQUIRED')
     expect('0042_encrypted_incident_documents.sql' in names,'INCIDENT_DOCUMENT_MIGRATION_REQUIRED')
-    expect(names.index('0038_derived_report_event_kind_compatibility.sql') < names.index('0039_public_vpic_and_vin_retention.sql') < names.index('0040_single_artifact_evidence_spine.sql') < names.index('0041_vehicle_recall_enrichment_event.sql') < names.index('0042_encrypted_incident_documents.sql'),'EVIDENCE_SPINE_MIGRATION_ORDER_INVALID')
+    expect('0043_owner_destination_selection.sql' in names,'OWNER_DESTINATION_SELECTION_MIGRATION_REQUIRED')
+    expect('0044_document_authorization_routines.sql' in names,'DOCUMENT_AUTHORIZATION_ROUTINES_MIGRATION_REQUIRED')
     expect('0033_damage_assessment_report_and_deletion.sql' in names,'DAMAGE_ASSESSMENT_REPORT_MIGRATION_REQUIRED')
     expect('0034_gavel_12_v1_default.sql' in names,'GAVEL_12_V1_DEFAULT_MIGRATION_REQUIRED')
     expect('0035_consent_withdrawal_queue_ack.sql' in names,'CONSENT_WITHDRAWAL_QUEUE_ACK_MIGRATION_REQUIRED')
@@ -86,8 +97,18 @@ def validate_authority_migration_inventory(inventory):
            'AUTHORITY_MIGRATION_ORDER_INVALID')
     expect(names.index('0024_audited_capture_exceptions_pause_resume.sql') < names.index('0025_square_sandbox_payment_intents.sql') < names.index('0026_square_sandbox_webhook_reconciliation.sql') < names.index('0027_capture_protocol_16_v2.sql'),
            'AUTHORITY_MIGRATION_ORDER_INVALID')
-    expect(names.index('0027_capture_protocol_16_v2.sql') < names.index('0028_persistent_event_hash_chain.sql') < names.index('0029_manifest_root_chain_context_binding.sql') < names.index('0030_runtime_manifest_registration.sql') < names.index('0031_faos_v2_manifest_root_protocol.sql') < names.index('0032_original_artifact_deletion_outbox.sql') < names.index('0033_damage_assessment_report_and_deletion.sql') < names.index('0034_gavel_12_v1_default.sql') < names.index('0035_consent_withdrawal_queue_ack.sql') < names.index('0036_consent_deletion_worker.sql') < names.index('0037_damage_assessment_reports_and_derived_deletion.sql') < names.index('0038_derived_report_event_kind_compatibility.sql') < names.index('0039_public_vpic_and_vin_retention.sql') < names.index('0040_single_artifact_evidence_spine.sql') < names.index('0041_vehicle_recall_enrichment_event.sql') < names.index('0042_encrypted_incident_documents.sql'),'AUTHORITY_MIGRATION_ORDER_INVALID')
-    expect(names[-1]=='0042_encrypted_incident_documents.sql','UNEXPECTED_AUTHORITY_MIGRATION_AFTER_0042')
+    expect(names.index('0027_capture_protocol_16_v2.sql') < names.index('0028_persistent_event_hash_chain.sql') < names.index('0029_manifest_root_chain_context_binding.sql') < names.index('0030_runtime_manifest_registration.sql') < names.index('0031_faos_v2_manifest_root_protocol.sql') < names.index('0032_original_artifact_deletion_outbox.sql') < names.index('0033_damage_assessment_report_and_deletion.sql') < names.index('0034_gavel_12_v1_default.sql') < names.index('0035_consent_withdrawal_queue_ack.sql') < names.index('0036_consent_deletion_worker.sql') < names.index('0037_damage_assessment_reports_and_derived_deletion.sql') < names.index('0038_derived_report_event_kind_compatibility.sql') < names.index('0039_public_vpic_and_vin_retention.sql') < names.index('0040_single_artifact_evidence_spine.sql'),'AUTHORITY_MIGRATION_ORDER_INVALID')
+    post_0040 = tuple(name for name in names
+                      if name[:4].isdigit() and int(name[:4]) > 40)
+    expect(post_0040 in ((), REVIEWED_AUTHORITY_MIGRATIONS_AFTER_0040),
+           'UNEXPECTED_AUTHORITY_MIGRATION_AFTER_0040')
+    if post_0040:
+        expect(names.index('0040_single_artifact_evidence_spine.sql')
+               < names.index('0041_vehicle_recall_enrichment_event.sql')
+               < names.index('0042_encrypted_incident_documents.sql')
+               < names.index('0043_owner_destination_selection.sql')
+               < names.index('0044_document_authorization_routines.sql'),
+               'AUTHORITY_MIGRATION_ORDER_INVALID')
 
 def denied(conn,tenant,event):
     with tenant_transaction(conn,tenant):
@@ -118,7 +139,7 @@ def verify(report,admin,connections,fixture_connections,tenants,session):
               'fixture_classification':'admin-provisioned storage-isolation fixtures; not evidence evaluation or accepted completion',
               'results':[]}
     report['checks'].append(matrix)
-    actual = admin.execute("SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_attribute a ON a.attrelid=c.oid WHERE n.nspname='faos' AND c.relkind IN ('r','p') AND a.attname='tenant_id' AND NOT a.attisdropped AND c.relname<>'tenant_login_bindings' AND c.relname NOT IN ('collision_lifecycle_records','vehicles','collision_vehicle_links','collision_participants','collision_claim_links','collision_events','collision_outbox','vehicle_identity_sources','vehicle_decode_snapshots','square_sandbox_payment_order_map')").fetchall()
+    actual = admin.execute("SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_attribute a ON a.attrelid=c.oid WHERE n.nspname='faos' AND c.relkind IN ('r','p') AND a.attname='tenant_id' AND NOT a.attisdropped AND c.relname<>'tenant_login_bindings' AND c.relname NOT IN ('collision_lifecycle_records','vehicles','collision_vehicle_links','collision_participants','collision_claim_links','collision_events','collision_outbox','vehicle_identity_sources','vehicle_decode_snapshots','square_sandbox_payment_order_map','destination_partners','destination_assessments','owner_destination_selections')").fetchall()
     expect({row[0] for row in actual}==set(TABLES),'TENANT_TABLE_SCOPE_CHANGED')
     ids = {key:str(uuid.uuid4()) for key in ('user','membership','group','location','brand','extra_brand','request','claim','shop_partner','shop_acceptance','shop_intent')}
     seal = 'matrix-seal-'+uuid.uuid4().hex
@@ -128,7 +149,7 @@ def verify(report,admin,connections,fixture_connections,tenants,session):
             admin.execute('INSERT INTO faos.brands VALUES (%s,%s)',(ids[brand],'matrix-'+ids[brand]))
         shop_entries={}
         for tenant_index,tenant in enumerate(tenants):
-            admin.execute('INSERT INTO faos.claim_cases(tenant_id,claim_id,request_id,created_by,owner_actor_id) VALUES (%s,%s,%s,%s,%s)',(tenant,ids['claim'],ids['request'],'synthetic-matrix','synthetic-matrix'))
+            admin.execute('INSERT INTO faos.claim_cases(tenant_id,claim_id,request_id,capture_session_id,created_by,owner_actor_id) VALUES (%s,%s,%s,%s,%s,%s)',(tenant,ids['claim'],ids['request'],session,'synthetic-matrix','synthetic-matrix'))
             admin.execute('INSERT INTO faos.claim_case_incident_intake(tenant_id,claim_id,owner_actor_id,request_id,incident_occurred_at,incident_type,incident_city,incident_region,incident_postal_code) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)',(tenant,ids['claim'],'synthetic-matrix',ids['request'],'2026-01-01T00:00:00Z','collision','San Antonio','TX','78201'))
             admin.execute(
                 'INSERT INTO faos.claim_case_documents(tenant_id,session_id,claim_id,document_id,owner_actor_id,request_id,document_type,side,mime_type,source_sha256,source_byte_length,source_nonce,source_ciphertext,extraction_nonce,extraction_ciphertext,encryption_key_id,ocr_engine,ocr_status,review_status) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)',
@@ -348,7 +369,7 @@ def run(report):
                 admin.execute(sql.SQL('CREATE ROLE {} LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD {}').format(sql.Identifier(role),sql.Literal(password)))
                 roles.append(role)
                 admin.execute(sql.SQL('GRANT faos_app TO {}').format(sql.Identifier(role)))
-                expect(admin.execute('INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id) SELECT oid,rolname,%s FROM pg_roles WHERE rolname=%s',(tenant,role)).rowcount==1,'BINDING_NOT_CREATED')
+                expect(admin.execute('INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id,actor_id,actor_role) SELECT oid,rolname,%s,%s,%s FROM pg_roles WHERE rolname=%s',(tenant,'synthetic-test','operator',role)).rowcount==1,'BINDING_NOT_CREATED')
                 conn = psycopg.connect(make_conninfo(admin_url,user=role,password=password),autocommit=True,connect_timeout=5)
                 connections.append(conn)
                 expect(conn.execute('SELECT session_user,current_user,rolsuper,rolbypassrls FROM pg_roles WHERE rolname=current_user').fetchone()==(role,role,False,False),'RESTRICTED_BOUND_ROLE_REQUIRED')
@@ -358,7 +379,7 @@ def run(report):
                 admin.execute(sql.SQL('CREATE ROLE {} LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD {}').format(sql.Identifier(fixture_role),sql.Literal(fixture_password)))
                 roles.append(fixture_role)
                 admin.execute(sql.SQL('GRANT faos_fixture,faos_writer TO {}').format(sql.Identifier(fixture_role)))
-                expect(admin.execute('INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id) SELECT oid,rolname,%s FROM pg_roles WHERE rolname=%s',(tenant,fixture_role)).rowcount==1,'FIXTURE_BINDING_NOT_CREATED')
+                expect(admin.execute('INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id,actor_id,actor_role) SELECT oid,rolname,%s,%s,%s FROM pg_roles WHERE rolname=%s',(tenant,'synthetic-fixture-'+uuid.uuid4().hex[:12],'reviewer',fixture_role)).rowcount==1,'FIXTURE_BINDING_NOT_CREATED')
                 fixture_conn = psycopg.connect(make_conninfo(admin_url,user=fixture_role,password=fixture_password),autocommit=True,connect_timeout=5)
                 fixture_connections.append(fixture_conn)
             event = DomainEvent(session,'event-1',1,'SESSION_CREATED','synthetic-test','2026-01-01T00:00:00Z','post-cutover diagnostic','{}')
