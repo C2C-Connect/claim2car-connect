@@ -95,6 +95,8 @@ REQUIRED += ['frontend/app/styles.css','.github/workflows/frontend-guided-captur
 
 REQUIRED += ['authority_migrations/0039_public_vpic_and_vin_retention.sql', 'authority_migrations/0040_single_artifact_evidence_spine.sql', 'database/capture_evidence.py', 'database/evidence_spine.py', 'database/collision_lifecycle.py', 'app/vehicle_intelligence/vpic.py', 'tests/database/test_capture_http_integration.py']
 
+REQUIRED += ['authority_migrations/0041_owner_destination_selection.sql', 'database/destination_selection.py', 'app/capture_api.py', 'app/identity.py', 'scripts/database_authority_diagnostics.py', 'tests/database/test_database_authority_diagnostics.py', 'tests/database/test_identity_boundary.py', 'tests/database/test_migration_controls_integration.py', 'docs/runbooks/DB_ACTOR_BINDING.md']
+
 REQUIRED += ['frontend/tests/public_vpic_m1_flow.test.mjs']
 
 if __name__ == '__main__':

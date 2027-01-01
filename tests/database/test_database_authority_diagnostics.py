@@ -1,4 +1,4 @@
-"""Regression tests for strict 0017-0040 inventory and DB-01/DB-02 acceptance diagnostics."""
+"""Regression tests for reviewed 0017+ inventory and DB-01/DB-02 acceptance diagnostics."""
 import unittest
 
 from scripts.database_authority_diagnostics import validate_authority_migration_inventory
@@ -35,6 +35,7 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
             '0038_derived_report_event_kind_compatibility.sql',
             '0039_public_vpic_and_vin_retention.sql',
             '0040_single_artifact_evidence_spine.sql',
+            '0041_owner_destination_selection.sql',
         ]))
 
     def test_requires_event_contract_parity_migration(self):
@@ -272,7 +273,7 @@ class AuthorityMigrationInventoryTests(unittest.TestCase):
                 '0038_derived_report_event_kind_compatibility.sql',
                 '0039_public_vpic_and_vin_retention.sql',
             '0040_single_artifact_evidence_spine.sql',
-                '0041_unreviewed.sql',
+                '0042_unreviewed.sql',
             ]))
 
 

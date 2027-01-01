@@ -17,6 +17,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tests' / 'database'))
 from verify_gates import run_all_gate_verifiers
 
+REVIEWED_AUTHORITY_MIGRATIONS_AFTER_0040 = (
+    '0041_owner_destination_selection.sql',
+)
+
 APPEND = 'SELECT faos.append_event(%s::uuid,%s::text,%s::text,%s::bigint,%s::text,%s::text,%s::text,%s::text,%s::text,%s::text)'
 
 def expect(value, message):
@@ -62,7 +66,14 @@ def validate_authority_migration_inventory(inventory):
     expect(names.index('0024_audited_capture_exceptions_pause_resume.sql') < names.index('0025_square_sandbox_payment_intents.sql') < names.index('0026_square_sandbox_webhook_reconciliation.sql') < names.index('0027_capture_protocol_16_v2.sql'),
            'AUTHORITY_MIGRATION_ORDER_INVALID')
     expect(names.index('0027_capture_protocol_16_v2.sql') < names.index('0028_persistent_event_hash_chain.sql') < names.index('0029_manifest_root_chain_context_binding.sql') < names.index('0030_runtime_manifest_registration.sql') < names.index('0031_faos_v2_manifest_root_protocol.sql') < names.index('0032_original_artifact_deletion_outbox.sql') < names.index('0033_damage_assessment_report_and_deletion.sql') < names.index('0034_gavel_12_v1_default.sql') < names.index('0035_consent_withdrawal_queue_ack.sql') < names.index('0036_consent_deletion_worker.sql') < names.index('0037_damage_assessment_reports_and_derived_deletion.sql') < names.index('0038_derived_report_event_kind_compatibility.sql') < names.index('0039_public_vpic_and_vin_retention.sql') < names.index('0040_single_artifact_evidence_spine.sql'),'AUTHORITY_MIGRATION_ORDER_INVALID')
-    expect(names[-1]=='0040_single_artifact_evidence_spine.sql','UNEXPECTED_AUTHORITY_MIGRATION_AFTER_0040')
+    post_0040 = tuple(name for name in names
+                      if name[:4].isdigit() and int(name[:4]) > 40)
+    expect(post_0040 in ((), REVIEWED_AUTHORITY_MIGRATIONS_AFTER_0040),
+           'UNEXPECTED_AUTHORITY_MIGRATION_AFTER_0040')
+    if post_0040:
+        expect(names.index('0040_single_artifact_evidence_spine.sql')
+               < names.index('0041_owner_destination_selection.sql'),
+               'AUTHORITY_MIGRATION_ORDER_INVALID')
 
 def denied(conn,tenant,event):
     with tenant_transaction(conn,tenant):

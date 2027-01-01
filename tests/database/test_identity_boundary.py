@@ -60,6 +60,11 @@ class IdentityBoundaryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'^AMBIGUOUS_IDENTITY_CONFIGURATION$'):
             CredentialResolver([self.record,replace(self.other,binding=replace(self.second,database_role='tenant_login_a'))])
 
+    def test_database_login_cannot_be_shared_by_different_actors_in_one_tenant(self):
+        same_tenant_other=replace(self.second,tenant_id=self.first.tenant_id,database_role=self.first.database_role)
+        with self.assertRaisesRegex(ValueError,'^AMBIGUOUS_IDENTITY_CONFIGURATION$'):
+            CredentialResolver([self.record,replace(self.other,binding=same_tenant_other)])
+
     def test_caller_list_mutation_cannot_change_active_configuration(self):
         values=[self.record]
         resolver=CredentialResolver(values)

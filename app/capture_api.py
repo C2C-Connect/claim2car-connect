@@ -9,6 +9,7 @@ end-user sign-in; actor roles come from private config.
 from dataclasses import asdict, dataclass, field
 from decimal import Decimal
 from hashlib import sha256
+import hmac
 import base64
 import json
 import base64
@@ -464,24 +465,19 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
             _fail(500, 'CLAIM_CASE_OPERATION_FAILED')
 
     destination_store = DestinationSelectionStore(runtime.store)
-    destination_terms = (
-        "I choose the destination shown for this incident. My choice is voluntary and is "
-        "not a tow authorization, repair authorization, insurer assignment, waiver, or "
-        "consent to disclose unrelated personal information. The preliminary assessment "
-        "is not a final total-loss or repairability determination. Tow to home remains "
-        "available. I understand that platform participation and any separate data-sharing "
-        "or dispatch authorization are governed by separate disclosures."
-    )
-    destination_terms_version = "destination-terms-v1"
-    destination_terms_sha256 = sha256(destination_terms.encode("utf-8")).hexdigest()
-
     @api.get('/v1/destination-terms')
     def get_destination_terms(authorization: str = Depends(authorize)):
-        return JSONResponse({
-            "version": destination_terms_version,
-            "sha256": destination_terms_sha256,
-            "text": destination_terms,
-        }, headers=dict(NO_STORE_HEADERS))
+        try:
+            return JSONResponse(destination_store.current_terms(authorization),
+                                headers=dict(NO_STORE_HEADERS))
+        except AuthenticationError:
+            _fail(401, "UNAUTHORIZED")
+        except CaptureAuthorizationError:
+            _fail(403, "DESTINATION_TERMS_AUTHORITY_DENIED")
+        except DestinationConflict as error:
+            _fail(503, str(error))
+        except Exception:
+            _fail(500, "DESTINATION_TERMS_UNAVAILABLE")
 
     @api.get('/v1/claim-cases/{claim_id}/destinations')
     def owner_destination_directory(claim_id: UUID, authorization: str = Depends(authorize)):
@@ -527,9 +523,8 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
                                            authorization: str = Depends(authorize)):
         if body.accepted_terms is not True:
             _fail(422, "DESTINATION_TERMS_ACCEPTANCE_REQUIRED")
-        if body.terms_version != destination_terms_version or body.terms_sha256 != destination_terms_sha256:
-            _fail(409, "DESTINATION_TERMS_STALE")
         home_ciphertext = home_nonce = home_key_version = None
+        request_fingerprint_key = None
         if body.destination_kind == "TOW_TO_HOME":
             if not body.home_address or not body.home_address.strip():
                 _fail(422, "HOME_ADDRESS_REQUIRED")
@@ -539,6 +534,7 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
                 key = base64.b64decode(encoded_key, validate=True)
                 if len(key) != 32 or not home_key_version:
                     raise ValueError()
+                request_fingerprint_key = key
                 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
                 nonce = os.urandom(12)
                 aad = (str(claim_id) + ":" + str(body.selection_id)).encode("ascii")
@@ -548,6 +544,26 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
                 _fail(503, "HOME_DESTINATION_ENCRYPTION_UNAVAILABLE")
         elif body.home_address is not None:
             _fail(422, "PARTNER_DESTINATION_MUST_NOT_INCLUDE_HOME_ADDRESS")
+        canonical_request = json.dumps({
+            "claim_id": str(claim_id),
+            "selection_id": str(body.selection_id),
+            "request_id": str(body.request_id),
+            "assessment_id": str(body.assessment_id),
+            "destination_kind": body.destination_kind,
+            "partner_id": str(body.partner_id) if body.partner_id else None,
+            "terms_version": body.terms_version,
+            "terms_sha256": body.terms_sha256,
+            "accepted_terms": body.accepted_terms,
+            "home_address": body.home_address.strip() if body.home_address else None,
+        }, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        if request_fingerprint_key is None:
+            request_digest = sha256(canonical_request).hexdigest()
+        else:
+            request_digest = hmac.new(
+                request_fingerprint_key,
+                b"c2c-destination-selection-request-v1\0" + canonical_request,
+                sha256,
+            ).hexdigest()
         try:
             result = destination_store.record_owner_choice(
                 authorization, claim_id=str(claim_id), assessment_id=str(body.assessment_id),
@@ -555,6 +571,7 @@ def create_capture_app(runtime=None, *, enable_evidence=False):
                 destination_kind=body.destination_kind,
                 partner_id=str(body.partner_id) if body.partner_id else None,
                 terms_version=body.terms_version, terms_sha256=body.terms_sha256,
+                accepted_terms=body.accepted_terms, request_digest=request_digest,
                 home_ciphertext=home_ciphertext, home_nonce=home_nonce,
                 home_key_version=home_key_version,
             )
