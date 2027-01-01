@@ -164,7 +164,7 @@ def verify(report,admin,connections,fixture_connections,tenants,session):
             admin.execute('INSERT INTO faos.location_brands VALUES (%s,%s,%s)',(tenant,ids['location'],ids['brand']))
             sequence = admin.execute('SELECT max(sequence)+1 FROM faos.events WHERE tenant_id=%s AND session_id=%s',(tenant,session)).fetchone()[0]
             payload = json.dumps({'schema_version':'0.1','manifest_digest':digest,'shot_list_version':'claims2car-12-v1'},sort_keys=True,separators=(',',':'))
-            seal_event = DomainEvent(session,seal,sequence,'MANIFEST_SEALED','synthetic-matrix',
+            seal_event = DomainEvent(session,seal,sequence,'MANIFEST_SEALED','synthetic-test',
                                      '2026-01-01T00:00:00Z','storage isolation fixture only',payload)
             expect(append(connections[tenant_index],tenant,seal_event)=='ACCEPTED','SYNTHETIC_SEAL_APPEND_FAILED')
             with tenant_transaction(fixture_connections[tenant_index],tenant):
