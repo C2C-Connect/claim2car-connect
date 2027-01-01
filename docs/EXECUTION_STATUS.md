@@ -15,9 +15,9 @@
 - **PR #238** — DARCI mechanics v2: unit-explicit physical calculations, source/measurement provenance, uncertainty requirements and propagation, strict input guards; legacy heuristic API explicitly deprecated/non-authoritative.
 - **PR #239** — provenance-bearing result envelopes for two-body relative kinetic energy and Johnson–Cook flow stress, explicit reference-frame and uncertainty requirements.
 - **PR #240** — M1 acceptance evidence matrix/register, pilot-readiness scorecard, OCI deployment acceptance runbook, and operational knowledge-transfer checklist.
-- **PR #243** — deterministic sequential SHA-256 artifact chaining and Master Session hash-of-hashes, with server-side recomputation and explicit limits on authenticity/timestamp claims.
+- **PR #243** — standalone deterministic sequential SHA-256 artifact-chain library and Master Session hash-of-hashes, with server-side recomputation and explicit limits on authenticity/timestamp claims; not integrated into the current M1 capture/seal path.
 
-PR #238/#239 do not change the frozen M1 capture contract and do not qualify M5 sensors, validate material-model applicability, or authorize automated adjudication. PR #243 adds a software hash-chain layer but does not establish capture authenticity, trusted timestamps, or external notarization. Existing physics-indicators-v1 remains advisory; human review remains authoritative.
+PR #238/#239 do not change the frozen M1 capture contract and do not qualify M5 sensors, validate material-model applicability, or authorize automated adjudication. PR #243 adds a standalone software hash-chain library; repository code search finds no call site in the M1 capture/seal path. Its synthetic unit tests do not establish capture authenticity, trusted timestamps, or external notarization. Existing physics-indicators-v1 remains advisory; human review remains authoritative.
 
 ## Exact-main software verification
 
@@ -39,7 +39,7 @@ These results establish the behavior exercised by those CI workflows only. They 
 | Original-byte verification and reviewer decision | Implemented; server rejects invalid originals before decision | Passed applicable lanes | Not evidenced | Not qualified | No |
 | Encrypted offline queue and withdrawal handling | Implemented in browser software | Browser CI passed | Not evidenced | Not qualified | No |
 | DARCI mechanics v2 result contracts | Implemented | Exact-main full suite passed | Not applicable to M1 deployment proof | No qualified sensor inputs | No decision authority |
-| Sequential SHA-256 artifact chain and Master Session seal | Implemented; deterministic server-side recomputation | Unit and exact-main CI passed using synthetic byte fixtures | Not evidenced in staging | Not physically qualified | Tamper-evidence only; no camera authenticity or trusted timestamp claim |
+| Sequential SHA-256 artifact-chain library | Standalone library present; not integrated into M1 capture/seal path | Unit and exact-main CI passed using synthetic byte fixtures | Not evidenced in staging | Not physically qualified | No M1 capture authority; tamper-evidence only |
 | OCI image publication and persistent staging | Workflows/runbooks exist | Workflow code only | Not established | — | No |
 | Backup, restore and deletion reconciliation | Requirements/runbook defined; operational proof absent | Synthetic coverage is not a restore witness | Not established | — | No |
 | Gavel M1 overall | — | — | Not established | Not qualified | **NOT ACCEPTED** |
