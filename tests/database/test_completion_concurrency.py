@@ -63,7 +63,7 @@ class CompletionConcurrencyTests(unittest.TestCase):
     def test_concurrent_revocation_has_only_serialized_outcomes(self):
         f = self.f
         revocation = replace(f.events[1], event_id='race-revocation', sequence=len(f.events)+1,
-                             payload_json='{"disclosure_version":"synthetic-v1","evidence_scope":false}')
+                             payload_json='{"accepted":false,"disclosure_version":"synthetic-v1","evidence_scope":false,"owner_actor_id":"synthetic-actor","scope":"capture_review"}')
         def complete(conn):
             try:
                 return ('RECORDED', self.complete(conn, self.storage.request))

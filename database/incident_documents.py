@@ -685,6 +685,8 @@ class IncidentDocumentService:
         extraction.pop("human_review", None)
         extraction["human_review_required"] = True
         persisted_extraction = {"ocr": extraction, "confirmed_fields": confirmed_fields}
+        if prior_review:
+            persisted_extraction["prior_human_review"] = prior_review
         aad_new = self._aad(actor.tenant_id, session_id, document_id, doc_type, side, source_sha, self._key_id)
         source_nonce, source_ciphertext = self._encrypt(source, aad_new + b"|source")
         extraction_nonce, extraction_ciphertext = self._encrypt(

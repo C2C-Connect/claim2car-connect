@@ -49,7 +49,7 @@ class AtomicCompletionTests(unittest.TestCase):
     def revoke(self):
         f = self.f
         event = replace(f.events[1], event_id='revoke-consent', sequence=len(f.events)+1,
-                        payload_json='{"disclosure_version":"synthetic-v1","evidence_scope":false}')
+                        payload_json='{"accepted":false,"disclosure_version":"synthetic-v1","evidence_scope":false,"owner_actor_id":"synthetic-actor","scope":"capture_review"}')
         self.assertEqual(append(f.conn, f.tenant, event), 'ACCEPTED')
 
     def test_valid_evaluation_records_and_retries_once(self):
