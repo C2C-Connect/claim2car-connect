@@ -2,7 +2,7 @@
 
 **Canonical repository:** C2C-Connect/claim2car-connect  
 **Current main SHA:** 82a9f40850ade13f1b7a72ee9583421b4a8dadf0  
-**Latest merged product PR:** #243 (sequential SHA-256 artifact chain and Master Session seal v1).  
+**Latest merged code increment:** #243 (standalone sequential SHA-256 artifact-chain library; not integrated into M1 capture/seal path).  
 **Latest acceptance-document PR:** #240 (M1 evidence framework and OCI deployment runbook).  
 **Overall Gavel M1:** **NOT ACCEPTED**.  
 **Pilot authorization:** **RED / NOT APPROVED**.
