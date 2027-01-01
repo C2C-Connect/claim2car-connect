@@ -190,12 +190,17 @@ BEGIN
   WHERE tenant_id=p_tenant AND session_id=p_session FOR UPDATE;
  IF NOT FOUND THEN RAISE EXCEPTION 'SESSION_NOT_FOUND'; END IF;
  SELECT e.actor,e.payload_json::jsonb INTO latest_actor,latest_payload
-  FROM faos.events e WHERE e.tenant_id=p_tenant AND e.session_id=p_session
-    AND e.kind='CONSENT_RECORDED' ORDER BY e.sequence DESC LIMIT 1;
- IF NOT FOUND OR latest_actor IS DISTINCT FROM
-      CASE WHEN pg_has_role(session_user,'faos_deletion_worker','MEMBER')
-           THEN latest_payload->>'owner_actor_id' ELSE trusted_actor END
-    OR latest_payload->>'accepted' IS DISTINCT FROM 'false'
+ FROM faos.events e WHERE e.tenant_id=p_tenant AND e.session_id=p_session
+   AND e.kind='CONSENT_RECORDED' ORDER BY e.sequence DESC LIMIT 1;
+ IF NOT FOUND THEN RAISE EXCEPTION 'CONSENT_NOT_INACTIVE'; END IF;
+ IF pg_has_role(session_user,'faos_deletion_worker','MEMBER') THEN
+  IF latest_actor IS DISTINCT FROM (latest_payload->>'owner_actor_id') THEN
+   RAISE EXCEPTION 'CONSENT_NOT_INACTIVE';
+  END IF;
+ ELSIF latest_actor IS DISTINCT FROM trusted_actor THEN
+  RAISE EXCEPTION 'CONSENT_NOT_INACTIVE';
+ END IF;
+ IF latest_payload->>'accepted' IS DISTINCT FROM 'false'
     OR latest_payload->>'owner_actor_id' IS DISTINCT FROM latest_actor
     OR latest_payload->>'scope' IS DISTINCT FROM 'capture_review' THEN
   RAISE EXCEPTION 'CONSENT_NOT_INACTIVE';
