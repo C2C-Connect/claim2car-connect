@@ -5,7 +5,7 @@
 ## Current execution authority — 11 December 2026
 
 - **Canonical repository:** `C2C-Connect/claim2car-connect`; `main` is the product line.
-- **Latest product implementation merge:** PR #243 — `82a9f40850ade13f1b7a72ee9583421b4a8dadf0`.
+- **Latest merged code increment:** PR #243 — standalone sequential-seal library; not integrated into the M1 capture/seal path (`82a9f40850ade13f1b7a72ee9583421b4a8dadf0`).
 - **Current main baseline:** `82a9f40850ade13f1b7a72ee9583421b4a8dadf0`.
 - **Latest acceptance-document increment:** PR #240 — merged; M1 evidence register and OCI deployment runbook added.
 - **M1 disposition:** **NOT ACCEPTED**.
