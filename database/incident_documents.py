@@ -678,16 +678,17 @@ class IncidentDocumentService:
             old_extraction_nonce, old_extraction_ciphertext,
             aad_old + b"|extraction", key_id,
         ).decode("utf-8"))
-        extraction["confirmed_fields"] = prior_extraction.get("confirmed_fields", {})
+        confirmed_fields = prior_extraction.get("confirmed_fields", {})
         prior_review = prior_extraction.get("human_review") or prior_extraction.get("prior_human_review")
         if prior_review:
             extraction["prior_human_review"] = prior_review
         extraction.pop("human_review", None)
         extraction["human_review_required"] = True
+        persisted_extraction = {"ocr": extraction, "confirmed_fields": confirmed_fields}
         aad_new = self._aad(actor.tenant_id, session_id, document_id, doc_type, side, source_sha, self._key_id)
         source_nonce, source_ciphertext = self._encrypt(source, aad_new + b"|source")
         extraction_nonce, extraction_ciphertext = self._encrypt(
-            json.dumps(extraction, ensure_ascii=False, sort_keys=True,
+            json.dumps(persisted_extraction, ensure_ascii=False, sort_keys=True,
                        separators=(",", ":"), allow_nan=False).encode("utf-8"),
             aad_new + b"|extraction",
         )
