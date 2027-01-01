@@ -229,6 +229,43 @@ def verify(report,admin,connections,fixture_connections,tenants,session):
                             (own,ids['claim'],'unrelated-actor')).fetchall()
                         expect(hidden==[],'UNAUTHORIZED_ACTOR_READ_ALLOWED')
                         results['cross_read'] = {'status':'PASS','path':'actor-filtered-function'}
+                    elif table=='claim_case_documents':
+                        direct_privileges = conn.execute(
+                            "SELECT has_table_privilege(current_user,'faos.claim_case_documents','SELECT'),"
+                            "has_table_privilege(current_user,'faos.claim_case_documents','INSERT'),"
+                            "has_table_privilege(current_user,'faos.claim_case_documents','UPDATE'),"
+                            "has_table_privilege(current_user,'faos.claim_case_documents','DELETE')"
+                        ).fetchone()
+                        expect(direct_privileges==(False,False,False,False),'DOCUMENT_TABLE_DIRECT_ACCESS_GRANTED')
+                        document_routines = conn.execute("""
+                            SELECT count(*)=2 AND bool_and(p.prosecdef AND r.rolname='faos_writer'
+                              AND has_function_privilege(current_user,p.oid,'EXECUTE'))
+                            FROM pg_proc p JOIN pg_roles r ON r.oid=p.proowner
+                            JOIN pg_namespace n ON n.oid=p.pronamespace
+                            WHERE n.nspname='faos' AND p.proname IN ('document_list','document_read')
+                        """).fetchone()[0]
+                        expect(document_routines,'DOCUMENT_READ_ROUTINES_NOT_PRIVATE')
+                        try:
+                            with conn.transaction():
+                                conn.execute(select,tenants).fetchall()
+                                raise AssertionError('DIRECT_DOCUMENT_TABLE_READ_ALLOWED')
+                        except psycopg.errors.InsufficientPrivilege as error:
+                            expect(error.sqlstate=='42501','WRONG_DOCUMENT_DIRECT_READ_DENIAL')
+                        try:
+                            with conn.transaction():
+                                conn.execute('SELECT * FROM faos.document_list(%s::uuid,%s::text)',(own,session)).fetchall()
+                                raise AssertionError('DOCUMENT_READ_WITHOUT_CAPTURE_CONSENT_ALLOWED')
+                        except psycopg.errors.RaiseException as error:
+                            expect(error.diag.message_primary=='ACTIVE_CAPTURE_OWNER_CONSENT_REQUIRED','WRONG_DOCUMENT_CONSENT_DENIAL')
+                        results['own_read'] = {'status':'PASS','path':'SECURITY DEFINER document_list','direct_table_select':'DENIED',
+                                               'without_capture_consent':'DENIED','routine_owner':'faos_writer'}
+                        try:
+                            with conn.transaction():
+                                conn.execute('SELECT * FROM faos.document_list(%s::uuid,%s::text)',(other,session)).fetchall()
+                                raise AssertionError('CROSS_TENANT_DOCUMENT_READ_ALLOWED')
+                        except psycopg.errors.RaiseException as error:
+                            expect(error.diag.message_primary=='TENANT_CONTEXT_MISMATCH','WRONG_DOCUMENT_TENANT_DENIAL')
+                        results['cross_read'] = {'status':'PASS','path':'SECURITY DEFINER document_list','cross_tenant':'DENIED'}
                     else:
                         visible = conn.execute(select,tenants).fetchall()
                         expect(expected>0 and len(visible)==expected and all(value[0]==own for value in visible),'AUTHORIZED_READ_CONTROL_FAILED')
@@ -277,6 +314,13 @@ def verify(report,admin,connections,fixture_connections,tenants,session):
                                 raise AssertionError('SPOOFED_CONTEXT_ALLOWED')
                         except psycopg.errors.RaiseException as error:
                             expect(error.diag.message_primary=='TENANT_CONTEXT_MISMATCH','WRONG_SPOOFED_CONTEXT_REJECTION')
+                    elif table=='claim_case_documents':
+                        try:
+                            with conn.transaction():
+                                conn.execute('SELECT * FROM faos.document_list(%s::uuid,%s::text)',(own,session)).fetchall()
+                                raise AssertionError('SPOOFED_DOCUMENT_CONTEXT_ALLOWED')
+                        except psycopg.errors.RaiseException as error:
+                            expect(error.diag.message_primary=='TENANT_CONTEXT_MISMATCH','WRONG_SPOOFED_DOCUMENT_CONTEXT_REJECTION')
                     else:
                         expect(conn.execute('SELECT faos.tenant_id()').fetchone()[0] is None and conn.execute(select,tenants).fetchall()==[],'SPOOFED_CONTEXT_ALLOWED')
                 results['spoofed_context'] = {'status':'PASS'}
@@ -290,6 +334,13 @@ def verify(report,admin,connections,fixture_connections,tenants,session):
                                 raise AssertionError('MISSING_CONTEXT_ALLOWED')
                         except psycopg.errors.RaiseException as error:
                             expect(error.diag.message_primary=='TENANT_CONTEXT_MISMATCH','WRONG_MISSING_CONTEXT_REJECTION')
+                    elif table=='claim_case_documents':
+                        try:
+                            with conn.transaction():
+                                conn.execute('SELECT * FROM faos.document_list(%s::uuid,%s::text)',(own,session)).fetchall()
+                                raise AssertionError('MISSING_DOCUMENT_CONTEXT_ALLOWED')
+                        except psycopg.errors.RaiseException as error:
+                            expect(error.diag.message_primary=='TENANT_CONTEXT_MISMATCH','WRONG_MISSING_DOCUMENT_CONTEXT_REJECTION')
                     else:
                         expect(conn.execute('SELECT faos.tenant_id()').fetchone()[0] is None and conn.execute(select,tenants).fetchall()==[],'MISSING_CONTEXT_ALLOWED')
                 results['missing_context'] = {'status':'PASS'}
@@ -299,6 +350,8 @@ def verify(report,admin,connections,fixture_connections,tenants,session):
                         if table=='claim_case_incident_intake':
                             conn.execute('SELECT * FROM faos.read_claim_case_incident(%s::uuid,%s::uuid,%s::text)',
                                 (own,ids['claim'],'synthetic-matrix')).fetchall()
+                        elif table=='claim_case_documents':
+                            conn.execute('SELECT * FROM faos.document_list(%s::uuid,%s::text)',(own,session)).fetchall()
                         else:
                             conn.execute(select,tenants).fetchall()
                         raise AssertionError('MALFORMED_CONTEXT_NOT_REJECTED')
