@@ -95,7 +95,33 @@ REQUIRED += ['frontend/app/styles.css','.github/workflows/frontend-guided-captur
 
 REQUIRED += ['authority_migrations/0039_public_vpic_and_vin_retention.sql', 'authority_migrations/0040_single_artifact_evidence_spine.sql', 'database/capture_evidence.py', 'database/evidence_spine.py', 'database/collision_lifecycle.py', 'app/vehicle_intelligence/vpic.py', 'tests/database/test_capture_http_integration.py']
 
+REQUIRED += ['authority_migrations/0043_owner_destination_selection.sql', 'database/destination_selection.py', 'app/capture_api.py', 'app/identity.py', 'scripts/database_authority_diagnostics.py', 'tests/database/test_database_authority_diagnostics.py', 'tests/database/test_identity_boundary.py', 'tests/database/test_migration_controls_integration.py', 'docs/runbooks/DB_ACTOR_BINDING.md']
+
 REQUIRED += ['frontend/tests/public_vpic_m1_flow.test.mjs']
+REQUIRED += ['authority_migrations/0041_vehicle_recall_enrichment_event.sql', 'app/vehicle_intelligence/recalls.py', 'tests/vehicle_intelligence/test_recalls.py']
+REQUIRED += [
+    'authority_migrations/0042_encrypted_incident_documents.sql',
+    'contracts/incident-document-disclosure-v1.json',
+    'database/incident_documents.py',
+    'tests/api/test_incident_documents.py','tests/database/test_incident_documents_integration.py','tests/api/test_capture_api.py','tests/api/test_health.py',
+    'tests/api/test_oci_runcommand_deploy.py','tests/api/test_oci_staging_runcommand_deploy.py',
+    'workers/document_ocr/main.py','workers/document_ocr/Dockerfile','workers/document_ocr/requirements.txt','tests/api/test_document_ocr_worker.py',
+    'app/capture_api.py','app/domain_events.py','app/main.py',
+    'app/web/index.html','app/web/assets/app.js','app/web/assets/app.css','tests/test_ipad_shell_assets.py',
+    'requirements-api.txt',
+    'scripts/oci_staging_runtime_deploy.sh','scripts/oci_staging_runcommand_deploy.py',
+    'infra/oci/staging/cloud-init.yaml',
+    '.github/workflows/oci-staging-runtime-deploy.yml',
+    '.github/workflows/oci-integrated-image-publish.yml',
+    '.github/workflows/oci-ocr-worker-build.yml',
+    'scripts/database_authority_diagnostics.py',
+    'tests/database/test_migration_controls_integration.py',
+    'tests/database/test_database_authority_diagnostics.py',
+    'tests/database/test_executable_gate_verifiers.py',
+    'docs/OPEN_SOURCE_INTELLIGENCE_TAPESTRY.md',
+]
+
+REQUIRED += ['authority_migrations/0044_document_authorization_routines.sql']
 
 if __name__ == '__main__':
     parser=argparse.ArgumentParser()

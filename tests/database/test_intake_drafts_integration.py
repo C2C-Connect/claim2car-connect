@@ -61,8 +61,30 @@ class IntakeDraftIntegration(unittest.TestCase):
         self.assertEqual(self.count(),1)
 
     def test_other_actor_in_same_tenant_denied(self):
+        from psycopg import sql
+        from psycopg.conninfo import make_conninfo
         first=self.base.credentials[0]
-        binding=ActorBinding('different-controlled-test-actor',first.binding.tenant_id,first.binding.database_role)
+        database_role='draft_actor_'+uuid.uuid4().hex[:12]
+        password=uuid.uuid4().hex
+        self.base.f.admin.execute(sql.SQL(
+            'CREATE ROLE {} LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD {}'
+        ).format(sql.Identifier(database_role),sql.Literal(password)))
+        self.base.f.admin.execute(sql.SQL('GRANT faos_app TO {}').format(sql.Identifier(database_role)))
+        self.base.f.seed.execute(
+            'INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id,enabled,actor_id,actor_role) '
+            'SELECT oid,rolname,%s::uuid,true,%s,\'operator\' FROM pg_roles WHERE rolname=%s',
+            (str(first.binding.tenant_id),'different-controlled-test-actor',database_role),
+        )
+        self.base.dsns[database_role]=make_conninfo(
+            self.base.f.admin.info.dsn,dbname=self.base.f.db,user=database_role,password=password,
+        )
+
+        def drop_actor_role():
+            self.base.f.seed.execute('DELETE FROM faos.tenant_login_bindings WHERE role_name=%s',(database_role,))
+            self.base.f.admin.execute(sql.SQL('DROP ROLE IF EXISTS {}').format(sql.Identifier(database_role)))
+
+        self.addCleanup(drop_actor_role)
+        binding=ActorBinding('different-controlled-test-actor',first.binding.tenant_id,database_role,'operator')
         sessions=CaptureSessionStore(CredentialResolver([replace(first,binding=binding)]),self.base.dsns)
         store=IntakeDraftStore(sessions)
         with self.assertRaises(DraftAccessDenied):store.get(self.base.auth(),self.base.key)

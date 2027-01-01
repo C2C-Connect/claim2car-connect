@@ -57,7 +57,7 @@ class RegisteredCompletionTests(unittest.TestCase):
         f = self.fixture
         self.assertEqual(f.register(), 'REGISTERED')
         revoked = replace(f.events[1], event_id='revoke-consent', sequence=len(f.events)+1,
-                          payload_json='{"disclosure_version":"synthetic-v1","evidence_scope":false}')
+                          payload_json='{"accepted":false,"disclosure_version":"synthetic-v1","evidence_scope":false,"owner_actor_id":"synthetic-actor","scope":"capture_review"}')
         self.assertEqual(append(f.conn, f.tenant, revoked), 'ACCEPTED')
         with self.assertRaisesRegex(ValueError, 'REQUIRED_CONSENT_MISSING'):
             self.check()

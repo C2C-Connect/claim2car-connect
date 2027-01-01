@@ -1,0 +1,37 @@
+name: Build private OCR worker image (no publish)
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "workers/document_ocr/**"
+      - "requirements-api.txt"
+      - ".github/workflows/oci-ocr-worker-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-arm64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up ARM64 emulation
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Build immutable private OCR worker image (no push)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: workers/document_ocr/Dockerfile
+          platforms: linux/arm64
+          push: false
+          provenance: true
+          sbom: true

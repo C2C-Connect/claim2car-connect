@@ -8,12 +8,15 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import json
+import logging
 from uuid import UUID
 import psycopg
 from psycopg.conninfo import conninfo_to_dict
 from app.identity import CredentialResolver
 from database.journal import tenant_transaction
 from app.capture_protocols import DEFAULT_CAPTURE_PROTOCOL, LEGACY_CAPTURE_PROTOCOL, validate_protocol_version
+
+logger = logging.getLogger(__name__)
 
 class CaptureAuthorizationError(PermissionError):
     pass
@@ -78,8 +81,37 @@ class CaptureSessionStore:
                 with tenant_transaction(conn,actor.tenant_id):
                     if conn.execute('SELECT faos.tenant_id()').fetchone()[0]!=actor.tenant_id:
                         raise CaptureAuthorizationError('CAPTURE_AUTHORITY_DENIED')
+                    database_actor=conn.execute('SELECT faos.actor_id(),faos.actor_role()').fetchone()
+                    if database_actor!=(actor.actor_id,actor.actor_role):
+                        raise CaptureAuthorizationError('DATABASE_ACTOR_BINDING_MISMATCH')
                     yield conn,actor
-        except psycopg.Error:
+        except psycopg.errors.RaiseException as error:
+            code=getattr(getattr(error,'diag',None),'message_primary',None) or 'DATABASE_AUTHORITY_ERROR'
+            if code in {
+                'TENANT_CONTEXT_MISMATCH','DATABASE_ACTOR_BINDING_REQUIRED','DATABASE_ACTOR_BINDING_MISMATCH',
+                'OWNER_IDENTITY_REQUIRED','OWNER_CLAIM_BINDING_REQUIRED','REVIEWER_IDENTITY_REQUIRED',
+                'INCIDENT_DOCUMENT_AUTHORITY_DENIED','DOCUMENT_OWNER_REQUIRED','DOCUMENT_OWNER_CONSENT_REQUIRED',
+                'ACTIVE_CAPTURE_OWNER_CONSENT_REQUIRED','ACTIVE_DOCUMENT_PROCESSING_CONSENT_REQUIRED',
+                'CAPTURE_AUTHORITY_DENIED',
+            }:
+                raise CaptureAuthorizationError(code) from None
+            if code in {'SESSION_NOT_FOUND','INCIDENT_DOCUMENT_NOT_FOUND'}:
+                raise CaptureSessionNotFound(code) from None
+            if code in {
+                'IDEMPOTENCY_CONFLICT','CONFLICTING_EVENT_DUPLICATE','SEQUENCE_CONFLICT',
+                'DOCUMENT_SOURCE_CHANGED_DURING_OCR','DOCUMENT_SOURCE_CHANGED_DURING_REVIEW',
+                'INCIDENT_DOCUMENT_DISCLOSURE_BINDING_MISMATCH','INCIDENT_DOCUMENT_DISCLOSURE_UNAVAILABLE',
+                'PERSISTENT_CLAIM_CASE_REQUIRED','DOCUMENT_ENCRYPTION_KEY_VERSION_UNAVAILABLE',
+                'INVALID_DOCUMENT_OCR_UPDATE','INVALID_CONFIRMED_DOCUMENT_FIELDS',
+                'UNSUPPORTED_CONFIRMED_DOCUMENT_FIELD','DOCUMENT_SOURCE_INTEGRITY_FAILURE',
+            }:
+                raise CaptureSessionConflict(code) from None
+            logger.warning('capture database routine failed (sqlstate=%s,exception=%s)',
+                           error.sqlstate or 'UNKNOWN',type(error).__name__)
+            raise CaptureStorageUnavailable('CAPTURE_STORAGE_UNAVAILABLE') from None
+        except psycopg.Error as error:
+            logger.warning('capture database operation failed (sqlstate=%s,exception=%s)',
+                           error.sqlstate or 'UNKNOWN',type(error).__name__)
             raise CaptureStorageUnavailable('CAPTURE_STORAGE_UNAVAILABLE') from None
 
     @staticmethod

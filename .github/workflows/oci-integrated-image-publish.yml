@@ -45,6 +45,8 @@ jobs:
           [[ -f Dockerfile.integrated ]] || { echo "Dockerfile.integrated is missing."; exit 1; }
           image="${OCIR_HOST}/${OCIR_NAMESPACE}/${OCIR_REPOSITORY}:sha-${GITHUB_SHA}"
           echo "image=${image}" >> "${GITHUB_OUTPUT}"
+          ocr_image="${OCIR_HOST}/${OCIR_NAMESPACE}/${OCIR_REPOSITORY}-ocr:sha-${GITHUB_SHA}-ocr"
+          echo "ocr_image=${ocr_image}" >> "${GITHUB_OUTPUT}"
           echo "Validated protected publish inputs; image tag is immutable commit SHA."
       - name: Set up ARM64 emulation
         uses: docker/setup-qemu-action@v3
@@ -69,6 +71,17 @@ jobs:
           tags: ${{ steps.validate.outputs.image }}
           provenance: true
           sbom: true
+      - name: Build and publish ARM64 private OCR worker image
+        id: ocr-build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: workers/document_ocr/Dockerfile
+          platforms: linux/arm64
+          push: true
+          tags: ${{ steps.validate.outputs.ocr_image }}
+          provenance: true
+          sbom: true
       - name: Record immutable image reference
         env:
           IMAGE: ${{ steps.validate.outputs.image }}
@@ -83,5 +96,11 @@ jobs:
             echo "- Digest: ${DIGEST}"
             echo "- **Immutable deploy reference:** ${IMAGE}@${DIGEST}"
             echo "- Platform: linux/arm64"
+            echo
+            echo "### Private OCR worker"
+            echo
+            echo "- Image: ${{ steps.validate.outputs.ocr_image }}"
+            echo "- Digest: ${{ steps.ocr-build.outputs.digest }}"
+            echo "- **Immutable OCR deploy reference:** ${{ steps.validate.outputs.ocr_image }}@${{ steps.ocr-build.outputs.digest }}"
             echo "- **Not deployed:** publishing does not change OCI compute or runtime services."
           } >> "${GITHUB_STEP_SUMMARY}"

@@ -34,6 +34,7 @@ class ConsentDeletionWorkerIntegration(unittest.TestCase):
         self.owner_tokens = ["C" * 43, "D" * 43]
         self.dsns = {}
         credentials = []
+        self.owner_roles = []
         for index, role in enumerate(self.f.roles):
             password = uuid.uuid4().hex
             self.f.admin.execute(
@@ -45,12 +46,32 @@ class ConsentDeletionWorkerIntegration(unittest.TestCase):
             tenant_id = uuid.UUID(self.f.tenants[index])
             credentials.append(Credential(
                 hashlib.sha256(self.tokens[index].encode()).hexdigest(),
-                ActorBinding(f"capture-actor-{index}", tenant_id, role),
+                ActorBinding(self.f.actors[index], tenant_id, role),
                 int(time.time()) + 3600,
             ))
+            owner_role = "consent_owner_" + uuid.uuid4().hex[:12]
+            owner_password = uuid.uuid4().hex
+            self.f.admin.execute(
+                sql.SQL(
+                    "CREATE ROLE {} LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE "
+                    "NOBYPASSRLS PASSWORD {}"
+                ).format(sql.Identifier(owner_role), sql.Literal(owner_password))
+            )
+            self.f.admin.execute(
+                sql.SQL("GRANT faos_app TO {}").format(sql.Identifier(owner_role))
+            )
+            self.f.seed.execute(
+                "INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id,enabled,actor_id,actor_role) "
+                "SELECT oid,rolname,%s::uuid,true,%s,'owner' FROM pg_roles WHERE rolname=%s",
+                (tenant_id, f"claim-owner-{index}", owner_role),
+            )
+            self.owner_roles.append(owner_role)
+            self.dsns[owner_role] = make_conninfo(
+                self.f.admin.info.dsn, dbname=self.f.db, user=owner_role, password=owner_password
+            )
             credentials.append(Credential(
                 hashlib.sha256(self.owner_tokens[index].encode()).hexdigest(),
-                ActorBinding(f"claim-owner-{index}", tenant_id, role, "owner"),
+                ActorBinding(f"claim-owner-{index}", tenant_id, owner_role, "owner"),
                 int(time.time()) + 3600,
             ))
         self.store = CaptureSessionStore(CredentialResolver(credentials), self.dsns)
@@ -67,6 +88,9 @@ class ConsentDeletionWorkerIntegration(unittest.TestCase):
         for role in self.worker_roles:
             self.f.seed.execute("DELETE FROM faos.tenant_login_bindings WHERE role_name=%s", (role,))
             self.f.admin.execute(sql.SQL("REVOKE faos_deletion_worker FROM {}").format(sql.Identifier(role)))
+            self.f.admin.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(sql.Identifier(role)))
+        for role in self.owner_roles:
+            self.f.seed.execute("DELETE FROM faos.tenant_login_bindings WHERE role_name=%s", (role,))
             self.f.admin.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(sql.Identifier(role)))
         for tempdir in self.tempdirs:
             tempdir.cleanup()
@@ -91,10 +115,10 @@ class ConsentDeletionWorkerIntegration(unittest.TestCase):
         )
         self.f.seed.execute(
             """
-            INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id,enabled)
-            SELECT oid,rolname,%s::uuid,true FROM pg_roles WHERE rolname=%s
+            INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id,enabled,actor_id,actor_role)
+            SELECT oid,rolname,%s::uuid,true,%s,%s FROM pg_roles WHERE rolname=%s
             """,
-            (tenant_id, role),
+            (tenant_id, 'system:consent-deletion-worker', 'supervisor', role),
         )
         self.worker_roles.append(role)
         dsn = make_conninfo(self.f.admin.info.dsn, dbname=self.f.db, user=role, password=password)

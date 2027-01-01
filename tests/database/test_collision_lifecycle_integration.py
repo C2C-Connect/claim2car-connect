@@ -28,6 +28,8 @@ class CollisionLifecycleIntegration(unittest.TestCase):
         self.reviewer_tokens = ["I" * 43, "J" * 43]
         credentials = []
         dsns = {}
+        self.reviewer_roles = []
+        self.addCleanup(self.drop_reviewer_roles)
         for index, role in enumerate(self.f.roles):
             password = uuid.uuid4().hex
             self.f.admin.execute(
@@ -38,19 +40,42 @@ class CollisionLifecycleIntegration(unittest.TestCase):
             )
             credentials.append(Credential(
                 hashlib.sha256(self.tokens[index].encode()).hexdigest(),
-                ActorBinding("clr-operator-" + str(index), uuid.UUID(self.f.tenants[index]), role),
+                ActorBinding(self.f.actors[index], uuid.UUID(self.f.tenants[index]), role),
                 int(time.time()) + 3600,
             ))
         for index in range(2):
+            reviewer_role = "clr_reviewer_" + uuid.uuid4().hex[:12]
+            reviewer_password = uuid.uuid4().hex
+            self.f.admin.execute(
+                sql.SQL("CREATE ROLE {} LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD {}")
+                .format(sql.Identifier(reviewer_role), sql.Literal(reviewer_password))
+            )
+            self.f.admin.execute(
+                sql.SQL("GRANT faos_app TO {}").format(sql.Identifier(reviewer_role))
+            )
+            self.f.seed.execute(
+                "INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id,enabled,actor_id,actor_role) "
+                "SELECT oid,rolname,%s::uuid,true,%s,'reviewer' FROM pg_roles WHERE rolname=%s",
+                (self.f.tenants[index], "clr-reviewer-" + str(index), reviewer_role),
+            )
+            self.reviewer_roles.append(reviewer_role)
+            dsns[reviewer_role] = make_conninfo(
+                self.f.admin.info.dsn, dbname=self.f.db, user=reviewer_role, password=reviewer_password
+            )
             credentials.append(Credential(
                 hashlib.sha256(self.reviewer_tokens[index].encode()).hexdigest(),
                 ActorBinding("clr-reviewer-" + str(index), uuid.UUID(self.f.tenants[index]),
-                             self.f.roles[index], "reviewer"),
+                             reviewer_role, "reviewer"),
                 int(time.time()) + 3600,
             ))
         sessions = CaptureSessionStore(CredentialResolver(credentials), dsns)
         self.store = CollisionLifecycleStore(sessions)
         self.claims = ClaimCaseStore(sessions)
+
+    def drop_reviewer_roles(self):
+        for role in self.reviewer_roles:
+            self.f.seed.execute("DELETE FROM faos.tenant_login_bindings WHERE role_name=%s", (role,))
+            self.f.admin.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(sql.Identifier(role)))
 
     def auth(self, index=0):
         return "Bearer " + self.tokens[index]

@@ -17,6 +17,13 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tests' / 'database'))
 from verify_gates import run_all_gate_verifiers
 
+REVIEWED_AUTHORITY_MIGRATIONS_AFTER_0040 = (
+    '0041_vehicle_recall_enrichment_event.sql',
+    '0042_encrypted_incident_documents.sql',
+    '0043_owner_destination_selection.sql',
+    '0044_document_authorization_routines.sql',
+)
+
 APPEND = 'SELECT faos.append_event(%s::uuid,%s::text,%s::text,%s::bigint,%s::text,%s::text,%s::text,%s::text,%s::text,%s::text)'
 
 def expect(value, message):
@@ -26,16 +33,42 @@ def expect(value, message):
 def validate_authority_migration_inventory(inventory):
     names = [row[0] for row in inventory]
     expect(len(names)==len(set(names)),'DUPLICATE_AUTHORITY_MIGRATION')
-    # Check relative order among present core migrations before required-file
-    # assertions, so malformed partial inventories report the ordering defect.
-    core_order = (
+    # Validate relative order among every known migration that is present
+    # before checking completeness. This preserves the most useful diagnosis
+    # for malformed partial inventories (ordering vs. a missing later file).
+    authority_order = (
+        '0017_event_contract_parity.sql',
+        '0018_capture_protocol_session_binding.sql',
+        '0019_manifest_root_protocol_binding.sql',
+        '0020_collision_lifecycle_record.sql',
+        '0021_collision_claim_link.sql',
+        '0022_collision_vehicle_capture_link.sql',
+        '0023_consented_vehicle_profile.sql',
+        '0024_audited_capture_exceptions_pause_resume.sql',
+        '0025_square_sandbox_payment_intents.sql',
+        '0026_square_sandbox_webhook_reconciliation.sql',
         '0027_capture_protocol_16_v2.sql',
         '0028_persistent_event_hash_chain.sql',
         '0029_manifest_root_chain_context_binding.sql',
+        '0030_runtime_manifest_registration.sql',
+        '0031_faos_v2_manifest_root_protocol.sql',
+        '0032_original_artifact_deletion_outbox.sql',
+        '0033_damage_assessment_report_and_deletion.sql',
+        '0034_gavel_12_v1_default.sql',
+        '0035_consent_withdrawal_queue_ack.sql',
+        '0036_consent_deletion_worker.sql',
+        '0037_damage_assessment_reports_and_derived_deletion.sql',
+        '0038_derived_report_event_kind_compatibility.sql',
+        '0039_public_vpic_and_vin_retention.sql',
+        '0040_single_artifact_evidence_spine.sql',
+        '0041_vehicle_recall_enrichment_event.sql',
+        '0042_encrypted_incident_documents.sql',
+        '0043_owner_destination_selection.sql',
+        '0044_document_authorization_routines.sql',
     )
-    if all(name in names for name in core_order):
-        expect([names.index(name) for name in core_order] == sorted(names.index(name) for name in core_order),
-               'AUTHORITY_MIGRATION_ORDER_INVALID')
+    present_order = [name for name in authority_order if name in names]
+    expect([names.index(name) for name in present_order] == sorted(names.index(name) for name in present_order),
+           'AUTHORITY_MIGRATION_ORDER_INVALID')
     expect('0017_event_contract_parity.sql' in names,'EVENT_CONTRACT_PARITY_MIGRATION_REQUIRED')
     expect('0018_capture_protocol_session_binding.sql' in names,'CAPTURE_PROTOCOL_SESSION_MIGRATION_REQUIRED')
     expect('0019_manifest_root_protocol_binding.sql' in names,'MANIFEST_ROOT_PROTOCOL_BINDING_MIGRATION_REQUIRED')
@@ -52,7 +85,10 @@ def validate_authority_migration_inventory(inventory):
     expect('0038_derived_report_event_kind_compatibility.sql' in names,'DERIVED_REPORT_EVENT_COMPATIBILITY_MIGRATION_REQUIRED')
     expect('0039_public_vpic_and_vin_retention.sql' in names,'PUBLIC_VPIC_AND_VIN_RETENTION_MIGRATION_REQUIRED')
     expect('0040_single_artifact_evidence_spine.sql' in names,'SINGLE_ARTIFACT_EVIDENCE_SPINE_MIGRATION_REQUIRED')
-    expect(names.index('0038_derived_report_event_kind_compatibility.sql') < names.index('0039_public_vpic_and_vin_retention.sql') < names.index('0040_single_artifact_evidence_spine.sql'),'EVIDENCE_SPINE_MIGRATION_ORDER_INVALID')
+    expect('0041_vehicle_recall_enrichment_event.sql' in names,'VEHICLE_RECALL_ENRICHMENT_MIGRATION_REQUIRED')
+    expect('0042_encrypted_incident_documents.sql' in names,'INCIDENT_DOCUMENT_MIGRATION_REQUIRED')
+    expect('0043_owner_destination_selection.sql' in names,'OWNER_DESTINATION_SELECTION_MIGRATION_REQUIRED')
+    expect('0044_document_authorization_routines.sql' in names,'DOCUMENT_AUTHORIZATION_ROUTINES_MIGRATION_REQUIRED')
     expect('0033_damage_assessment_report_and_deletion.sql' in names,'DAMAGE_ASSESSMENT_REPORT_MIGRATION_REQUIRED')
     expect('0034_gavel_12_v1_default.sql' in names,'GAVEL_12_V1_DEFAULT_MIGRATION_REQUIRED')
     expect('0035_consent_withdrawal_queue_ack.sql' in names,'CONSENT_WITHDRAWAL_QUEUE_ACK_MIGRATION_REQUIRED')
@@ -62,7 +98,17 @@ def validate_authority_migration_inventory(inventory):
     expect(names.index('0024_audited_capture_exceptions_pause_resume.sql') < names.index('0025_square_sandbox_payment_intents.sql') < names.index('0026_square_sandbox_webhook_reconciliation.sql') < names.index('0027_capture_protocol_16_v2.sql'),
            'AUTHORITY_MIGRATION_ORDER_INVALID')
     expect(names.index('0027_capture_protocol_16_v2.sql') < names.index('0028_persistent_event_hash_chain.sql') < names.index('0029_manifest_root_chain_context_binding.sql') < names.index('0030_runtime_manifest_registration.sql') < names.index('0031_faos_v2_manifest_root_protocol.sql') < names.index('0032_original_artifact_deletion_outbox.sql') < names.index('0033_damage_assessment_report_and_deletion.sql') < names.index('0034_gavel_12_v1_default.sql') < names.index('0035_consent_withdrawal_queue_ack.sql') < names.index('0036_consent_deletion_worker.sql') < names.index('0037_damage_assessment_reports_and_derived_deletion.sql') < names.index('0038_derived_report_event_kind_compatibility.sql') < names.index('0039_public_vpic_and_vin_retention.sql') < names.index('0040_single_artifact_evidence_spine.sql'),'AUTHORITY_MIGRATION_ORDER_INVALID')
-    expect(names[-1]=='0040_single_artifact_evidence_spine.sql','UNEXPECTED_AUTHORITY_MIGRATION_AFTER_0040')
+    post_0040 = tuple(name for name in names
+                      if name[:4].isdigit() and int(name[:4]) > 40)
+    expect(post_0040 in ((), REVIEWED_AUTHORITY_MIGRATIONS_AFTER_0040),
+           'UNEXPECTED_AUTHORITY_MIGRATION_AFTER_0040')
+    if post_0040:
+        expect(names.index('0040_single_artifact_evidence_spine.sql')
+               < names.index('0041_vehicle_recall_enrichment_event.sql')
+               < names.index('0042_encrypted_incident_documents.sql')
+               < names.index('0043_owner_destination_selection.sql')
+               < names.index('0044_document_authorization_routines.sql'),
+               'AUTHORITY_MIGRATION_ORDER_INVALID')
 
 def denied(conn,tenant,event):
     with tenant_transaction(conn,tenant):
@@ -76,7 +122,7 @@ def denied(conn,tenant,event):
     else:
         raise AssertionError('UNAUTHORIZED_APPEND_ALLOWED')
 
-TABLES = ('organizations','users','memberships','dealer_groups','dealer_locations','location_brands','sessions','events','manifest_roots','completion_receipts','financial_ledger_entries','financial_ledger_postings','claim_cases','claim_case_incident_intake','square_sandbox_payment_intents','square_sandbox_payment_reconciliations','square_sandbox_webhook_receipts','original_artifact_deletion_outbox','derived_artifact_deletion_outbox')
+TABLES = ('organizations','users','memberships','dealer_groups','dealer_locations','location_brands','sessions','events','manifest_roots','completion_receipts','financial_ledger_entries','financial_ledger_postings','claim_cases','claim_case_incident_intake','square_sandbox_payment_intents','square_sandbox_payment_reconciliations','square_sandbox_webhook_receipts','original_artifact_deletion_outbox','derived_artifact_deletion_outbox','claim_case_documents')
 CHECKS = ('rls_flags','own_read','cross_read','cross_insert','cross_update','cross_delete','tenant_reassignment','spoofed_context','missing_context','malformed_context')
 
 def reject_mutation(conn,tenant,statement,parameters):
@@ -93,7 +139,7 @@ def verify(report,admin,connections,fixture_connections,tenants,session):
               'fixture_classification':'admin-provisioned storage-isolation fixtures; not evidence evaluation or accepted completion',
               'results':[]}
     report['checks'].append(matrix)
-    actual = admin.execute("SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_attribute a ON a.attrelid=c.oid WHERE n.nspname='faos' AND c.relkind IN ('r','p') AND a.attname='tenant_id' AND NOT a.attisdropped AND c.relname<>'tenant_login_bindings' AND c.relname NOT IN ('collision_lifecycle_records','vehicles','collision_vehicle_links','collision_participants','collision_claim_links','collision_events','collision_outbox','vehicle_identity_sources','vehicle_decode_snapshots','square_sandbox_payment_order_map')").fetchall()
+    actual = admin.execute("SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_attribute a ON a.attrelid=c.oid WHERE n.nspname='faos' AND c.relkind IN ('r','p') AND a.attname='tenant_id' AND NOT a.attisdropped AND c.relname<>'tenant_login_bindings' AND c.relname NOT IN ('collision_lifecycle_records','vehicles','collision_vehicle_links','collision_participants','collision_claim_links','collision_events','collision_outbox','vehicle_identity_sources','vehicle_decode_snapshots','square_sandbox_payment_order_map','destination_partners','destination_assessments','owner_destination_selections')").fetchall()
     expect({row[0] for row in actual}==set(TABLES),'TENANT_TABLE_SCOPE_CHANGED')
     ids = {key:str(uuid.uuid4()) for key in ('user','membership','group','location','brand','extra_brand','request','claim','shop_partner','shop_acceptance','shop_intent')}
     seal = 'matrix-seal-'+uuid.uuid4().hex
@@ -103,8 +149,14 @@ def verify(report,admin,connections,fixture_connections,tenants,session):
             admin.execute('INSERT INTO faos.brands VALUES (%s,%s)',(ids[brand],'matrix-'+ids[brand]))
         shop_entries={}
         for tenant_index,tenant in enumerate(tenants):
-            admin.execute('INSERT INTO faos.claim_cases(tenant_id,claim_id,request_id,created_by,owner_actor_id) VALUES (%s,%s,%s,%s,%s)',(tenant,ids['claim'],ids['request'],'synthetic-matrix','synthetic-matrix'))
+            admin.execute('INSERT INTO faos.claim_cases(tenant_id,claim_id,request_id,capture_session_id,created_by,owner_actor_id) VALUES (%s,%s,%s,%s,%s,%s)',(tenant,ids['claim'],ids['request'],session,'synthetic-test','synthetic-matrix'))
             admin.execute('INSERT INTO faos.claim_case_incident_intake(tenant_id,claim_id,owner_actor_id,request_id,incident_occurred_at,incident_type,incident_city,incident_region,incident_postal_code) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)',(tenant,ids['claim'],'synthetic-matrix',ids['request'],'2026-01-01T00:00:00Z','collision','San Antonio','TX','78201'))
+            admin.execute(
+                'INSERT INTO faos.claim_case_documents(tenant_id,session_id,claim_id,document_id,owner_actor_id,request_id,document_type,side,mime_type,source_sha256,source_byte_length,source_nonce,source_ciphertext,extraction_nonce,extraction_ciphertext,encryption_key_id,ocr_engine,ocr_status,review_status) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)',
+                (tenant,session,ids['claim'],uuid.uuid4(),'synthetic-matrix',uuid.uuid4(),
+                 'insurance_card','single','image/jpeg',digest,10,b'0'*12,b'0'*26,
+                 b'1'*12,b'1'*26,'matrix-key','NONE','OCR_UNAVAILABLE','PENDING_HUMAN_REVIEW'))
+
             admin.execute('INSERT INTO faos.users VALUES (%s,%s,%s)',(tenant,ids['user'],'matrix-subject'))
             admin.execute('INSERT INTO faos.memberships VALUES (%s,%s,%s,%s)',(tenant,ids['user'],ids['membership'],'synthetic-matrix'))
             admin.execute('INSERT INTO faos.dealer_groups VALUES (%s,%s,%s)',(tenant,ids['group'],'synthetic matrix'))
@@ -112,7 +164,7 @@ def verify(report,admin,connections,fixture_connections,tenants,session):
             admin.execute('INSERT INTO faos.location_brands VALUES (%s,%s,%s)',(tenant,ids['location'],ids['brand']))
             sequence = admin.execute('SELECT max(sequence)+1 FROM faos.events WHERE tenant_id=%s AND session_id=%s',(tenant,session)).fetchone()[0]
             payload = json.dumps({'schema_version':'0.1','manifest_digest':digest,'shot_list_version':'claims2car-12-v1'},sort_keys=True,separators=(',',':'))
-            seal_event = DomainEvent(session,seal,sequence,'MANIFEST_SEALED','synthetic-matrix',
+            seal_event = DomainEvent(session,seal,sequence,'MANIFEST_SEALED','synthetic-test',
                                      '2026-01-01T00:00:00Z','storage isolation fixture only',payload)
             expect(append(connections[tenant_index],tenant,seal_event)=='ACCEPTED','SYNTHETIC_SEAL_APPEND_FAILED')
             with tenant_transaction(fixture_connections[tenant_index],tenant):
@@ -177,6 +229,43 @@ def verify(report,admin,connections,fixture_connections,tenants,session):
                             (own,ids['claim'],'unrelated-actor')).fetchall()
                         expect(hidden==[],'UNAUTHORIZED_ACTOR_READ_ALLOWED')
                         results['cross_read'] = {'status':'PASS','path':'actor-filtered-function'}
+                    elif table=='claim_case_documents':
+                        direct_privileges = conn.execute(
+                            "SELECT has_table_privilege(current_user,'faos.claim_case_documents','SELECT'),"
+                            "has_table_privilege(current_user,'faos.claim_case_documents','INSERT'),"
+                            "has_table_privilege(current_user,'faos.claim_case_documents','UPDATE'),"
+                            "has_table_privilege(current_user,'faos.claim_case_documents','DELETE')"
+                        ).fetchone()
+                        expect(direct_privileges==(False,False,False,False),'DOCUMENT_TABLE_DIRECT_ACCESS_GRANTED')
+                        document_routines = conn.execute("""
+                            SELECT count(*)=2 AND bool_and(p.prosecdef AND r.rolname='faos_writer'
+                              AND has_function_privilege(current_user,p.oid,'EXECUTE'))
+                            FROM pg_proc p JOIN pg_roles r ON r.oid=p.proowner
+                            JOIN pg_namespace n ON n.oid=p.pronamespace
+                            WHERE n.nspname='faos' AND p.proname IN ('document_list','document_read')
+                        """).fetchone()[0]
+                        expect(document_routines,'DOCUMENT_READ_ROUTINES_NOT_PRIVATE')
+                        try:
+                            with conn.transaction():
+                                conn.execute(select,tenants).fetchall()
+                                raise AssertionError('DIRECT_DOCUMENT_TABLE_READ_ALLOWED')
+                        except psycopg.errors.InsufficientPrivilege as error:
+                            expect(error.sqlstate=='42501','WRONG_DOCUMENT_DIRECT_READ_DENIAL')
+                        try:
+                            with conn.transaction():
+                                conn.execute('SELECT * FROM faos.document_list(%s::uuid,%s::text)',(own,session)).fetchall()
+                                raise AssertionError('DOCUMENT_READ_WITHOUT_CAPTURE_CONSENT_ALLOWED')
+                        except psycopg.errors.RaiseException as error:
+                            expect(error.diag.message_primary=='ACTIVE_CAPTURE_OWNER_CONSENT_REQUIRED','WRONG_DOCUMENT_CONSENT_DENIAL')
+                        results['own_read'] = {'status':'PASS','path':'SECURITY DEFINER document_list','direct_table_select':'DENIED',
+                                               'without_capture_consent':'DENIED','routine_owner':'faos_writer'}
+                        try:
+                            with conn.transaction():
+                                conn.execute('SELECT * FROM faos.document_list(%s::uuid,%s::text)',(other,session)).fetchall()
+                                raise AssertionError('CROSS_TENANT_DOCUMENT_READ_ALLOWED')
+                        except psycopg.errors.RaiseException as error:
+                            expect(error.diag.message_primary=='TENANT_CONTEXT_MISMATCH','WRONG_DOCUMENT_TENANT_DENIAL')
+                        results['cross_read'] = {'status':'PASS','path':'SECURITY DEFINER document_list','cross_tenant':'DENIED'}
                     else:
                         visible = conn.execute(select,tenants).fetchall()
                         expect(expected>0 and len(visible)==expected and all(value[0]==own for value in visible),'AUTHORIZED_READ_CONTROL_FAILED')
@@ -186,9 +275,11 @@ def verify(report,admin,connections,fixture_connections,tenants,session):
                 privileges = conn.execute("SELECT has_table_privilege(current_user,%s,'INSERT'),has_table_privilege(current_user,%s,'UPDATE'),has_table_privilege(current_user,%s,'DELETE')",('faos.'+table,)*3).fetchone()
                 cursor = admin.execute(sql.SQL('SELECT * FROM {} WHERE tenant_id=%s LIMIT 1').format(target),(other,))
                 values = dict(zip((column.name for column in cursor.description),cursor.fetchone()))
-                key = {'square_sandbox_payment_intents':'payment_intent_id','square_sandbox_payment_reconciliations':'payment_intent_id','square_sandbox_webhook_receipts':'provider_event_id','users':'user_id','memberships':'membership_id','dealer_groups':'group_id','dealer_locations':'location_id','sessions':'session_id','events':'event_id','completion_receipts':'request_id','claim_cases':'claim_id','claim_case_incident_intake':'request_id'}.get(table)
+                key = {'square_sandbox_payment_intents':'payment_intent_id','square_sandbox_payment_reconciliations':'payment_intent_id','square_sandbox_webhook_receipts':'provider_event_id','users':'user_id','memberships':'membership_id','dealer_groups':'group_id','dealer_locations':'location_id','sessions':'session_id','events':'event_id','completion_receipts':'request_id','claim_cases':'claim_id','claim_case_incident_intake':'request_id','claim_case_documents':'document_id'}.get(table)
                 if key:
                     values[key] = str(uuid.uuid4())
+                if table=='claim_case_documents':
+                    values['request_id'] = str(uuid.uuid4())
                 if table=='claim_case_incident_intake':
                     values['claim_id'] = ids['claim']
                     values['owner_actor_id'] = 'synthetic-matrix'
@@ -223,6 +314,13 @@ def verify(report,admin,connections,fixture_connections,tenants,session):
                                 raise AssertionError('SPOOFED_CONTEXT_ALLOWED')
                         except psycopg.errors.RaiseException as error:
                             expect(error.diag.message_primary=='TENANT_CONTEXT_MISMATCH','WRONG_SPOOFED_CONTEXT_REJECTION')
+                    elif table=='claim_case_documents':
+                        try:
+                            with conn.transaction():
+                                conn.execute('SELECT * FROM faos.document_list(%s::uuid,%s::text)',(own,session)).fetchall()
+                                raise AssertionError('SPOOFED_DOCUMENT_CONTEXT_ALLOWED')
+                        except psycopg.errors.RaiseException as error:
+                            expect(error.diag.message_primary=='TENANT_CONTEXT_MISMATCH','WRONG_SPOOFED_DOCUMENT_CONTEXT_REJECTION')
                     else:
                         expect(conn.execute('SELECT faos.tenant_id()').fetchone()[0] is None and conn.execute(select,tenants).fetchall()==[],'SPOOFED_CONTEXT_ALLOWED')
                 results['spoofed_context'] = {'status':'PASS'}
@@ -236,6 +334,13 @@ def verify(report,admin,connections,fixture_connections,tenants,session):
                                 raise AssertionError('MISSING_CONTEXT_ALLOWED')
                         except psycopg.errors.RaiseException as error:
                             expect(error.diag.message_primary=='TENANT_CONTEXT_MISMATCH','WRONG_MISSING_CONTEXT_REJECTION')
+                    elif table=='claim_case_documents':
+                        try:
+                            with conn.transaction():
+                                conn.execute('SELECT * FROM faos.document_list(%s::uuid,%s::text)',(own,session)).fetchall()
+                                raise AssertionError('MISSING_DOCUMENT_CONTEXT_ALLOWED')
+                        except psycopg.errors.RaiseException as error:
+                            expect(error.diag.message_primary=='TENANT_CONTEXT_MISMATCH','WRONG_MISSING_DOCUMENT_CONTEXT_REJECTION')
                     else:
                         expect(conn.execute('SELECT faos.tenant_id()').fetchone()[0] is None and conn.execute(select,tenants).fetchall()==[],'MISSING_CONTEXT_ALLOWED')
                 results['missing_context'] = {'status':'PASS'}
@@ -245,6 +350,8 @@ def verify(report,admin,connections,fixture_connections,tenants,session):
                         if table=='claim_case_incident_intake':
                             conn.execute('SELECT * FROM faos.read_claim_case_incident(%s::uuid,%s::uuid,%s::text)',
                                 (own,ids['claim'],'synthetic-matrix')).fetchall()
+                        elif table=='claim_case_documents':
+                            conn.execute('SELECT * FROM faos.document_list(%s::uuid,%s::text)',(own,session)).fetchall()
                         else:
                             conn.execute(select,tenants).fetchall()
                         raise AssertionError('MALFORMED_CONTEXT_NOT_REJECTED')
@@ -256,6 +363,7 @@ def verify(report,admin,connections,fixture_connections,tenants,session):
         matrix['status'] = 'PASS'
     finally:
         for tenant in tenants:
+            admin.execute('DELETE FROM faos.claim_case_documents WHERE tenant_id=%s AND owner_actor_id=%s',(tenant,'synthetic-matrix'))
             admin.execute('DELETE FROM faos.derived_artifact_deletion_outbox WHERE tenant_id=%s AND session_id=%s AND requested_by=%s',(tenant,session,'synthetic-matrix'))
             admin.execute('DELETE FROM faos.original_artifact_deletion_outbox WHERE tenant_id=%s AND session_id=%s AND requested_by=%s',(tenant,session,'synthetic-matrix'))
             admin.execute('DELETE FROM faos.square_sandbox_webhook_receipts WHERE tenant_id=%s AND provider_event_id LIKE %s',(tenant,'matrix-webhook-%'))
@@ -314,7 +422,7 @@ def run(report):
                 admin.execute(sql.SQL('CREATE ROLE {} LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD {}').format(sql.Identifier(role),sql.Literal(password)))
                 roles.append(role)
                 admin.execute(sql.SQL('GRANT faos_app TO {}').format(sql.Identifier(role)))
-                expect(admin.execute('INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id) SELECT oid,rolname,%s FROM pg_roles WHERE rolname=%s',(tenant,role)).rowcount==1,'BINDING_NOT_CREATED')
+                expect(admin.execute('INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id,actor_id,actor_role) SELECT oid,rolname,%s,%s,%s FROM pg_roles WHERE rolname=%s',(tenant,'synthetic-test','operator',role)).rowcount==1,'BINDING_NOT_CREATED')
                 conn = psycopg.connect(make_conninfo(admin_url,user=role,password=password),autocommit=True,connect_timeout=5)
                 connections.append(conn)
                 expect(conn.execute('SELECT session_user,current_user,rolsuper,rolbypassrls FROM pg_roles WHERE rolname=current_user').fetchone()==(role,role,False,False),'RESTRICTED_BOUND_ROLE_REQUIRED')
@@ -324,7 +432,7 @@ def run(report):
                 admin.execute(sql.SQL('CREATE ROLE {} LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD {}').format(sql.Identifier(fixture_role),sql.Literal(fixture_password)))
                 roles.append(fixture_role)
                 admin.execute(sql.SQL('GRANT faos_fixture,faos_writer TO {}').format(sql.Identifier(fixture_role)))
-                expect(admin.execute('INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id) SELECT oid,rolname,%s FROM pg_roles WHERE rolname=%s',(tenant,fixture_role)).rowcount==1,'FIXTURE_BINDING_NOT_CREATED')
+                expect(admin.execute('INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id,actor_id,actor_role) SELECT oid,rolname,%s,%s,%s FROM pg_roles WHERE rolname=%s',(tenant,'synthetic-fixture-'+uuid.uuid4().hex[:12],'reviewer',fixture_role)).rowcount==1,'FIXTURE_BINDING_NOT_CREATED')
                 fixture_conn = psycopg.connect(make_conninfo(admin_url,user=fixture_role,password=fixture_password),autocommit=True,connect_timeout=5)
                 fixture_connections.append(fixture_conn)
             event = DomainEvent(session,'event-1',1,'SESSION_CREATED','synthetic-test','2026-01-01T00:00:00Z','post-cutover diagnostic','{}')

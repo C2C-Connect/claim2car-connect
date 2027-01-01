@@ -20,6 +20,8 @@
 !authority_migrations/**
 !frontend/
 !frontend/**
+!workers/
+!workers/**
 **/__pycache__
 **/*.pyc
 **/.env*

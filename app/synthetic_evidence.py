@@ -5,6 +5,7 @@ Synthetic quality flags are fixture assertions, not an image-quality algorithm.
 from dataclasses import dataclass, replace
 from hashlib import sha256
 import re
+from uuid import UUID
 from app.domain_events import EventJournal, VERSION, nonempty
 from app.evidence_manifest import ManifestEntry, build_manifest, verify_manifest, load_shot_contract
 from app.capture_protocols import LEGACY_CAPTURE_PROTOCOL, require_implemented_protocol
@@ -88,6 +89,60 @@ def typed(cls,payload):
         raise ValueError('UNSUPPORTED_RECORD_SCHEMA')
     return item
 
+def project_consent(actor,payload):
+    """Project compatible legacy or owner-bound capture consent into evidence scope."""
+    if type(payload) is not dict:
+        raise ValueError('INVALID_CONSENT')
+    legacy_fields={'disclosure_version','evidence_scope'}
+    legacy_fields_with_schema=legacy_fields|{'schema_version'}
+    if set(payload) in (legacy_fields,legacy_fields_with_schema):
+        item=typed(Consent,payload)
+        if not nonempty(item.disclosure_version) or type(item.evidence_scope) is not bool:
+            raise ValueError('INVALID_CONSENT')
+        return item
+
+    legacy_bound_fields={'accepted','disclosure_version','evidence_scope','owner_actor_id','scope'}
+    if set(payload) in (legacy_bound_fields,legacy_bound_fields|{'schema_version'}):
+        if (('schema_version' in payload and payload['schema_version']!=VERSION)
+                or type(payload.get('accepted')) is not bool
+                or type(payload.get('evidence_scope')) is not bool
+                or payload['accepted'] is not payload['evidence_scope']
+                or not nonempty(payload.get('disclosure_version'))
+                or payload.get('scope')!='capture_review'
+                or not nonempty(actor)
+                or payload.get('owner_actor_id')!=actor):
+            raise ValueError('INVALID_CONSENT')
+        return Consent(payload['disclosure_version'],payload['accepted'])
+
+    bound_fields={'accepted','owner_actor_id','disclosure_version','scope','request_id'}
+    binding_fields={'capture_protocol_version','disclosure_sha256','disclosure_acknowledgement'}
+    allowed=(bound_fields,bound_fields|binding_fields,
+             bound_fields|{'schema_version'},bound_fields|binding_fields|{'schema_version'})
+    if set(payload) not in allowed:
+        raise ValueError('INVALID_RECORD_FIELDS')
+    if ('schema_version' in payload and payload['schema_version']!=VERSION
+            or type(payload.get('accepted')) is not bool
+            or not nonempty(payload.get('disclosure_version'))
+            or payload.get('scope')!='capture_review'
+            or not nonempty(actor)
+            or payload.get('owner_actor_id')!=actor):
+        raise ValueError('INVALID_CONSENT')
+    request_id=payload.get('request_id')
+    try:
+        if not isinstance(request_id,str) or str(UUID(request_id))!=request_id:
+            raise ValueError
+    except (ValueError,TypeError,AttributeError):
+        raise ValueError('INVALID_CONSENT') from None
+    if binding_fields.issubset(payload):
+        protocol=payload['capture_protocol_version']
+        digest=payload['disclosure_sha256']
+        acknowledgement=payload['disclosure_acknowledgement']
+        if (not nonempty(protocol) or not isinstance(digest,str)
+                or re.fullmatch(r'[0-9a-f]{64}',digest) is None
+                or acknowledgement not in ('CLIENT_ACKNOWLEDGED','SERVER_BOUND_UNCONFIRMED')):
+            raise ValueError('INVALID_CONSENT')
+    return Consent(payload['disclosure_version'],payload['accepted'])
+
 def reconstruct(session_id,events):
     journal=EventJournal.replay(session_id,events)
     state=EvidenceState(session_id)
@@ -108,9 +163,7 @@ def reconstruct(session_id,events):
         if not state.created:
             raise ValueError('SESSION_NOT_CREATED')
         if event.kind=='CONSENT_RECORDED':
-            item=typed(Consent,p)
-            if not nonempty(item.disclosure_version) or type(item.evidence_scope) is not bool:
-                raise ValueError('INVALID_CONSENT')
+            item=project_consent(event.actor,p)
             state=replace(state,consent=item)
         elif event.kind=='VEHICLE_RECORDED':
             item=typed(Vehicle,p)

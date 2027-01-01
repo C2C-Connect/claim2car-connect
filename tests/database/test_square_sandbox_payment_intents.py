@@ -40,7 +40,7 @@ class SquareSandboxPaymentIntentIntegration(unittest.TestCase):
         self.admin.execute(sql.SQL('CREATE ROLE {} LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD {}').format(sql.Identifier(self.role),sql.Literal(self.password)))
         self.addCleanup(self.drop_role)
         self.admin.execute(sql.SQL('GRANT faos_app TO {}').format(sql.Identifier(self.role)))
-        self.seed.execute('INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id) SELECT oid,rolname,%s FROM pg_roles WHERE rolname=%s',(self.tenant,self.role))
+        self.seed.execute('INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id,actor_id,actor_role) SELECT oid,rolname,%s,%s,%s FROM pg_roles WHERE rolname=%s',(self.tenant,'operator-1','operator',self.role))
         self.conn=psycopg.connect(make_conninfo(admin_url,dbname=self.db,user=self.role,password=self.password),autocommit=True,connect_timeout=5)
         self.addCleanup(self.conn.close)
         self.entry_id='payment-obligation-1'

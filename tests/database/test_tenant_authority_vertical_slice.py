@@ -35,15 +35,39 @@ class TenantAuthorityVerticalSlice(unittest.TestCase):
             f.seed.execute("INSERT INTO faos.sessions(tenant_id,session_id,capture_protocol_version) VALUES (%s,%s,'claims2car-12-v1') ON CONFLICT DO NOTHING",(tenant,session))
         else:
             f.seed.execute('INSERT INTO faos.sessions(tenant_id,session_id) VALUES (%s,%s) ON CONFLICT DO NOTHING',(tenant,session))
+        owner_actor = 'synthetic-slice-owner'
+        owner_role = 'slice_owner_' + uuid.uuid4().hex
+        owner_password = uuid.uuid4().hex
+        url = os.getenv('MIGRATION_TEST_ADMIN_URL','postgresql://postgres:synthetic-container-only@127.0.0.1:55432/claim2car_test')
+        f.admin.execute(sql.SQL('CREATE ROLE {} LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD {}').format(sql.Identifier(owner_role),sql.Literal(owner_password)))
+        self.addCleanup(f.drop_role,owner_role)
+        f.admin.execute(sql.SQL('GRANT faos_app TO {}').format(sql.Identifier(owner_role)))
+        self.assertEqual(f.seed.execute(
+            'INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id,actor_id,actor_role) '
+            'SELECT oid,rolname,%s,%s,\'owner\' FROM pg_roles WHERE rolname=%s',
+            (tenant,owner_actor,owner_role),
+        ).rowcount,1)
+        owner = psycopg.connect(make_conninfo(url,dbname=f.db,user=owner_role,password=owner_password),autocommit=True,connect_timeout=5)
+        self.addCleanup(owner.close)
+        bound_events = []
         for event in events:
-            self.assertEqual(append(app,tenant,event),'ACCEPTED')
+            payload_json = event.payload_json
+            if event.kind == 'CONSENT_RECORDED':
+                payload = event.payload
+                payload['owner_actor_id'] = owner_actor
+                payload_json = json.dumps(payload,sort_keys=True,separators=(',',':'))
+            bound_event = replace(event,actor=owner_actor,payload_json=payload_json)
+            self.assertEqual(append(owner,tenant,bound_event),'ACCEPTED')
+            bound_events.append(bound_event)
+        events = tuple(bound_events)
+        session = events[0].session_id
+        seal = events[-1].event_id
         role = 'slice_writer_'+uuid.uuid4().hex
         password = uuid.uuid4().hex
         f.admin.execute(sql.SQL('CREATE ROLE {} LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD {}').format(sql.Identifier(role),sql.Literal(password)))
         self.addCleanup(f.drop_role,role)
         f.admin.execute(sql.SQL('GRANT faos_writer TO {}').format(sql.Identifier(role)))
-        self.assertEqual(f.seed.execute('INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id) SELECT oid,rolname,%s FROM pg_roles WHERE rolname=%s',(tenant,role)).rowcount,1)
-        url = os.getenv('MIGRATION_TEST_ADMIN_URL','postgresql://postgres:synthetic-container-only@127.0.0.1:55432/claim2car_test')
+        self.assertEqual(f.seed.execute('INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id,actor_id,actor_role) SELECT oid,rolname,%s,%s,%s FROM pg_roles WHERE rolname=%s',(tenant,'synthetic-slice-writer','reviewer',role)).rowcount,1)
         writer = psycopg.connect(make_conninfo(url,dbname=f.db,user=role,password=password),autocommit=True,connect_timeout=5)
         self.addCleanup(writer.close)
         writer.execute('SET ROLE faos_writer')
@@ -83,9 +107,13 @@ print(json.dumps({'events':len(history.events),'sequence':receipt.event_sequence
         self.assertEqual(denied.exception.diag.message_primary,'TENANT_CONTEXT_MISMATCH')
         with self.assertRaisesRegex(ValueError,'INTEGRITY_NOT_VERIFIED'):
             check_registered_completion(app,tenant,session,dict(data,front=b'tampered'))
+        revoked_payload = json.dumps({
+            'accepted':False,'disclosure_version':'synthetic-v1','evidence_scope':False,
+            'owner_actor_id':owner_actor,'scope':'capture_review',
+        },sort_keys=True,separators=(',',':'))
         revoked = replace(events[1],event_id='slice-revocation',sequence=len(events)+1,
-                          payload_json='{"disclosure_version":"synthetic-v1","evidence_scope":false}')
-        self.assertEqual(append(app,tenant,revoked),'ACCEPTED')
+                          actor=owner_actor,payload_json=revoked_payload)
+        self.assertEqual(append(owner,tenant,revoked),'ACCEPTED')
         with self.assertRaisesRegex(ValueError,'REQUIRED_CONSENT_MISSING'):
             check_registered_completion(app,tenant,session,data)
         with self.assertRaisesRegex(ValueError,'REQUIRED_CONSENT_MISSING'):

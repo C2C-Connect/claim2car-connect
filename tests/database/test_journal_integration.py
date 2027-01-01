@@ -9,7 +9,7 @@ from tenant_login import TenantLogin
 class TestJournalIntegration(unittest.TestCase):
     def setUp(self):
         self.tenant = str(uuid.uuid4())
-        self.login = TenantLogin(self.tenant, organization_name='synthetic journal integration')
+        self.login = TenantLogin(self.tenant, organization_name='synthetic journal integration', actor_role='owner')
         self.addCleanup(self.login.close)
         self.conn = self.login.connect(autocommit=False)
         self.addCleanup(self.conn.close)
@@ -79,7 +79,7 @@ class TestConcurrentJournal(unittest.TestCase):
         from app.domain_events import DomainEvent
         from database.journal import tenant_transaction
         self.tenant = str(uuid.uuid4())
-        self.login = TenantLogin(self.tenant, organization_name='synthetic concurrency fixture')
+        self.login = TenantLogin(self.tenant, organization_name='synthetic concurrency fixture', actor_role='owner')
         self.addCleanup(self.login.close)
         self.url = self.login.url
         self.session = 'concurrent-' + uuid.uuid4().hex
@@ -129,7 +129,9 @@ class TestConcurrentJournal(unittest.TestCase):
             self.assertIn(before[0], (self.event, other))
             self.assertEqual([r[2] for r in results if r[0] == 'OK'], [before[0].reason])
             following = replace(self.event, event_id='event-next', sequence=2, kind='CONSENT_RECORDED',
-                                payload_json='{"disclosure_version":"synthetic-v1","evidence_scope":true}')
+                                payload_json='{"accepted":true,"disclosure_version":"synthetic-v1",'
+                                             '"evidence_scope":true,"owner_actor_id":"synthetic-test",'
+                                             '"scope":"capture_review"}')
             self.assertEqual(append(conn, self.tenant, following), 'ACCEPTED')
             self.assertEqual(load_journal(conn, self.tenant, self.session).events, before + (following,))
 

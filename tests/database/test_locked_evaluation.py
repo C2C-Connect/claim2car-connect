@@ -16,7 +16,8 @@ class LockedEvaluationTests(unittest.TestCase):
         self.events, self.data, self.digest = fixtures.CompletionCoverage().fixture()
         self.session = self.events[0].session_id
         self.tenant, self.other = str(uuid.uuid4()), str(uuid.uuid4())
-        self.login = TenantLogin(self.tenant, organization_name='synthetic locked evaluation')
+        self.login = TenantLogin(self.tenant, organization_name='synthetic locked evaluation',
+                                 actor_id='synthetic-actor', actor_role='owner')
         self.other_login = TenantLogin(self.other, organization_name='synthetic other tenant')
         self.addCleanup(self.login.close)
         self.addCleanup(self.other_login.close)
@@ -30,7 +31,7 @@ class LockedEvaluationTests(unittest.TestCase):
         for event in self.events:
             self.assertEqual(append(self.conn, self.tenant, event), 'ACCEPTED')
         self.revocation = replace(self.events[1], event_id='revoke-consent', sequence=len(self.events)+1,
-                                  payload_json='{"disclosure_version":"synthetic-v1","evidence_scope":false}')
+                                  payload_json='{"accepted":false,"disclosure_version":"synthetic-v1","evidence_scope":false,"owner_actor_id":"synthetic-actor","scope":"capture_review"}')
 
     def blocked_revocation(self):
         with psycopg.connect(self.url, autocommit=True, connect_timeout=5) as conn:

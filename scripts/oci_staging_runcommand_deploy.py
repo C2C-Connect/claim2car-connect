@@ -30,6 +30,7 @@ def validate_inputs(env: dict[str, str]) -> dict[str, str]:
         "OCIR_REPOSITORY",
         "OCI_OCIR_AUTH_SECRET_OCID",
         "C2C_IMAGE_REF",
+        "C2C_OCR_IMAGE_REF",
         "C2C_POSTGRES_IMAGE",
         "C2C_DEPLOY_SCRIPT_SHA256",
     )
@@ -56,6 +57,13 @@ def validate_inputs(env: dict[str, str]) -> dict[str, str]:
     if not match:
         raise ValueError("C2C_IMAGE_REF must match the configured OCIR repo, commit tag, and pinned digest.")
     values["C2C_IMAGE_COMMIT"] = match.group(1)
+    ocr_pattern = (
+        rf"^{re.escape(values['OCI_REGISTRY'])}/{re.escape(values['OCIR_NAMESPACE'])}/"
+        rf"{re.escape(values['OCIR_REPOSITORY'])}-ocr:sha-([a-f0-9]{{40}})-ocr@sha256:([a-f0-9]{{64}})$"
+    )
+    ocr_match = re.fullmatch(ocr_pattern, values["C2C_OCR_IMAGE_REF"])
+    if not ocr_match or ocr_match.group(1) != values["C2C_IMAGE_COMMIT"]:
+        raise ValueError("C2C_OCR_IMAGE_REF must be the matching commit's private OCR image, digest-pinned.")
     db_image = values["C2C_POSTGRES_IMAGE"]
     if not re.fullmatch(r"docker.io/postgis/postgis(?::[a-zA-Z0-9._-]+)?@sha256:[a-f0-9]{64}", db_image):
         raise ValueError("C2C_POSTGRES_IMAGE must be the official docker.io/postgis/postgis image pinned by digest (digest-pinned).")
@@ -66,6 +74,7 @@ def build_command_text(values: dict[str, str]) -> str:
     args = [
         values["C2C_IMAGE_COMMIT"],
         values["C2C_IMAGE_REF"],
+        values["C2C_OCR_IMAGE_REF"],
         values["C2C_DEPLOY_SCRIPT_SHA256"],
         values["C2C_POSTGRES_IMAGE"],
         values["OCI_REGISTRY"],
@@ -80,7 +89,7 @@ def build_command_text(values: dict[str, str]) -> str:
         f"payload='{encoded}'\n"
         'args_json="$(printf \'%s\' "$payload" | base64 --decode)"\n'
         "mapfile -t deploy_args < <(jq -r '.[]' <<<\"$args_json\")\n"
-        '[[ "${#deploy_args[@]}" -eq 8 ]] || { echo "Invalid deployment payload." >&2; exit 1; }\n'
+        '[[ "${#deploy_args[@]}" -eq 9 ]] || { echo "Invalid deployment payload." >&2; exit 1; }\n'
         'sudo -n /usr/local/sbin/claim2car-staging-deploy "${deploy_args[@]}"\n'
     )
     if len(text.encode("utf-8")) > 4096:

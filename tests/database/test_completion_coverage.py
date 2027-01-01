@@ -18,7 +18,8 @@ class CompletionCoverage(unittest.TestCase):
     def fixture(self,omit=None,seal=True):
         events=()
         events=self.append(events,'SESSION_CREATED',{'synthetic':True})
-        events=self.append(events,'CONSENT_RECORDED',{'disclosure_version':'synthetic-v1','evidence_scope':True})
+        events=self.append(events,'CONSENT_RECORDED',{'accepted':True,'disclosure_version':'synthetic-v1',
+            'evidence_scope':True,'owner_actor_id':'synthetic-actor','scope':'capture_review'})
         events=self.append(events,'VEHICLE_RECORDED',{'status':'AVAILABLE','reference':'synthetic-vehicle','unavailable_reason':None})
         data={}
         for slot in load_shot_contract(LEGACY_CAPTURE_PROTOCOL)[1]:

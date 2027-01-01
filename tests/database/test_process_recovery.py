@@ -70,7 +70,7 @@ class PersistedEvidenceRecovery(unittest.TestCase):
         from app.evidence_manifest import load_shot_contract
         from app.synthetic_evidence import manifest_for, reconstruct
         self.tenant = str(uuid.uuid4())
-        self.login = TenantLogin(self.tenant, organization_name='synthetic evidence recovery')
+        self.login = TenantLogin(self.tenant, organization_name='synthetic evidence recovery', actor_role='owner')
         self.addCleanup(self.login.close)
         self.url = self.login.url
         self.session = 'evidence-recovery-' + uuid.uuid4().hex
@@ -107,6 +107,9 @@ class PersistedEvidenceRecovery(unittest.TestCase):
 
     def add_event(self, kind, payload):
         n = len(self.events) + 1
+        if kind == 'CONSENT_RECORDED':
+            payload = {**payload, 'accepted': bool(payload.get('evidence_scope')),
+                       'owner_actor_id': self.login.actor_id, 'scope': 'capture_review'}
         self.events.append(DomainEvent(
             self.session, str(n), n, kind, 'synthetic-test',
             '2026-10-19T00:00:00Z', 'persisted evidence test',

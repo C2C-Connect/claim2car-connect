@@ -79,6 +79,10 @@ class CandidateManifestTests(unittest.TestCase):
             manifest = json.loads(output.read_text(encoding="utf-8"))
         paths = {row["path"] for row in manifest["files"]}
         self.assertTrue({
+            "authority_migrations/0041_vehicle_recall_enrichment_event.sql",
+            "authority_migrations/0042_encrypted_incident_documents.sql",
+            "authority_migrations/0043_owner_destination_selection.sql",
+            "authority_migrations/0044_document_authorization_routines.sql",
             "authority_migrations/0036_consent_deletion_worker.sql",
             "app/consent_deletion_worker.py",
             "tests/database/test_consent_deletion_worker_integration.py",
