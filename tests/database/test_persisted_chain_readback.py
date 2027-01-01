@@ -35,7 +35,7 @@ class PersistedChainReadbackIntegration(unittest.TestCase):
         self.session="readback-"+uuid.uuid4().hex
         self.admin.execute("INSERT INTO faos.sessions(tenant_id,session_id) VALUES (%s,%s)",(self.tenant,self.session))
         self.event=DomainEvent(
-            self.session,"readback-event-1",1,"SESSION_CREATED","synthetic-readback",
+            self.session,"readback-event-1",1,"SESSION_CREATED",self.fixture.actors[0],
             "2026-11-23T13:00:00Z","persisted readback test",'{"synthetic":true}'
         )
 

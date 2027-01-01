@@ -144,6 +144,69 @@ ALTER FUNCTION faos.append_event(uuid,text,text,bigint,text,text,text,text,text,
 REVOKE CREATE ON SCHEMA faos FROM faos_writer;
 GRANT EXECUTE ON FUNCTION faos.append_event(uuid,text,text,bigint,text,text,text,text,text,text) TO faos_app;
 
+-- Replace the legacy hard-coded deletion-worker actor. Owner retries are attributed
+-- to the bound owner login; background deletion events require the dedicated worker
+-- login to resolve to its explicitly provisioned supervisor identity.
+CREATE OR REPLACE FUNCTION faos.append_consent_deletion_event(
+ p_tenant uuid,p_session text,p_event_id text,p_kind text,p_reason text,p_payload text
+) RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,faos,pg_temp
+AS $deletion_event$
+DECLARE next_sequence bigint; event_time text; trusted_actor text; trusted_role text;
+        latest_actor text; latest_payload jsonb;
+BEGIN
+ IF faos.tenant_id() IS NULL OR p_tenant IS DISTINCT FROM faos.tenant_id() THEN
+  RAISE EXCEPTION 'TENANT_CONTEXT_MISMATCH';
+ END IF;
+ IF NOT (pg_has_role(session_user,'faos_app','MEMBER')
+         OR pg_has_role(session_user,'faos_deletion_worker','MEMBER')) THEN
+  RAISE EXCEPTION 'DELETION_EVENT_CALLER_REQUIRED';
+ END IF;
+ IF p_kind IS NULL OR p_kind NOT IN (
+   'CONSENT_ARTIFACT_DELETION_ATTEMPT_RECORDED',
+   'CONSENT_ARTIFACT_DELETION_COMPLETED',
+   'CONSENT_ARTIFACT_DELETION_RETRY_SCHEDULED',
+   'CONSENT_ARTIFACT_DELETION_ATTENTION_REQUIRED'
+ ) OR p_event_id IS NULL OR btrim(p_event_id)=''
+   OR p_reason IS NULL OR btrim(p_reason)=''
+   OR p_payload IS NULL OR jsonb_typeof(p_payload::jsonb)<>'object' THEN
+  RAISE EXCEPTION 'INVALID_CONSENT_DELETION_EVENT';
+ END IF;
+ trusted_actor:=faos.actor_id();
+ trusted_role:=faos.actor_role();
+ IF trusted_actor IS NULL OR trusted_role IS NULL THEN
+  RAISE EXCEPTION 'DATABASE_ACTOR_BINDING_REQUIRED';
+ END IF;
+ IF pg_has_role(session_user,'faos_deletion_worker','MEMBER') THEN
+  IF trusted_actor IS DISTINCT FROM 'system:consent-deletion-worker'
+     OR trusted_role IS DISTINCT FROM 'supervisor' THEN
+   RAISE EXCEPTION 'DELETION_WORKER_IDENTITY_REQUIRED';
+  END IF;
+ ELSE
+  IF trusted_role IS DISTINCT FROM 'owner' THEN
+   RAISE EXCEPTION 'OWNER_IDENTITY_REQUIRED';
+  END IF;
+ END IF;
+ PERFORM 1 FROM faos.sessions
+  WHERE tenant_id=p_tenant AND session_id=p_session FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'SESSION_NOT_FOUND'; END IF;
+ SELECT e.actor,e.payload_json::jsonb INTO latest_actor,latest_payload
+  FROM faos.events e WHERE e.tenant_id=p_tenant AND e.session_id=p_session
+    AND e.kind='CONSENT_RECORDED' ORDER BY e.sequence DESC LIMIT 1;
+ IF NOT FOUND OR latest_actor IS DISTINCT FROM
+      CASE WHEN pg_has_role(session_user,'faos_deletion_worker','MEMBER')
+           THEN latest_payload->>'owner_actor_id' ELSE trusted_actor END
+    OR latest_payload->>'accepted' IS DISTINCT FROM 'false'
+    OR latest_payload->>'owner_actor_id' IS DISTINCT FROM latest_actor
+    OR latest_payload->>'scope' IS DISTINCT FROM 'capture_review' THEN
+  RAISE EXCEPTION 'CONSENT_NOT_INACTIVE';
+ END IF;
+ SELECT COALESCE(max(e.sequence),0)+1 INTO next_sequence FROM faos.events e
+  WHERE e.tenant_id=p_tenant AND e.session_id=p_session;
+ event_time:=to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"');
+ RETURN faos.append_event(p_tenant,p_session,p_event_id,next_sequence,
+  p_kind,trusted_actor,event_time,p_reason,p_payload,'0.1');
+END $deletion_event$;
+
 -- Shared internal assertion is executable only by the non-login writer owner of
 -- the public routines. It checks canonical parentage, trusted actor/role, active
 -- capture consent, granular consent, and the active disclosure hash/version.

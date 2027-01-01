@@ -44,7 +44,7 @@ def main():
   write(root/"capture-runtime.json",json.dumps(cfg,indent=2)+"\n")
   if os.geteuid()==0: os.chown(root/"capture-runtime.json",0,10001)
   os.chmod(root/"capture-runtime.json",0o640)
-  write(root/"postgres-init.sql",textwrap.dedent(f"""
+  postgres_init_sql=textwrap.dedent(f"""
  CREATE ROLE faos_migrator LOGIN PASSWORD {lit(mig)};
  CREATE ROLE faos_app NOLOGIN;
  {actor_role_sql}
@@ -56,19 +56,22 @@ def main():
  CREATE DATABASE claim2car OWNER postgres;
  GRANT CONNECT ON DATABASE claim2car TO faos_app;
  GRANT CONNECT ON DATABASE claim2car TO faos_deletion_worker;
- \\connect claim2car
+ """).lstrip()+"\\connect claim2car\n"+textwrap.dedent(f"""
  CREATE EXTENSION IF NOT EXISTS postgis;
  GRANT USAGE, CREATE ON SCHEMA public TO faos_migrator;
  GRANT CONNECT, CREATE ON DATABASE claim2car TO faos_migrator;
  GRANT faos_writer TO faos_migrator;
- """).lstrip())
+ """).lstrip()
+  write(root/"postgres-init.sql",postgres_init_sql)
   write(root/"seed-tenant.sql",textwrap.dedent(f"""
  INSERT INTO faos.organizations(tenant_id,name) VALUES ({lit(tenant)}::uuid,'Claim2Car synthetic staging tenant') ON CONFLICT(tenant_id) DO NOTHING;
  {actor_binding_sql}
- INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id,enabled)
- SELECT oid,rolname,{lit(tenant)}::uuid,true FROM pg_roles WHERE rolname='c2c_deletion_worker'
- ON CONFLICT(role_oid) DO UPDATE SET enabled=EXCLUDED.enabled WHERE faos.tenant_login_bindings.role_name=EXCLUDED.role_name AND faos.tenant_login_bindings.tenant_id=EXCLUDED.tenant_id;
- DO $seed$ BEGIN IF NOT EXISTS(SELECT 1 FROM faos.tenant_login_bindings WHERE role_name='c2c_deletion_worker' AND tenant_id={lit(tenant)}::uuid AND enabled) THEN RAISE EXCEPTION 'DELETION_WORKER_ROLE_BINDING_CONFLICT'; END IF; END $seed$;
+ INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id,enabled,actor_id,actor_role)
+ SELECT oid,rolname,{lit(tenant)}::uuid,true,'system:consent-deletion-worker','supervisor'
+ FROM pg_roles WHERE rolname='c2c_deletion_worker'
+ ON CONFLICT(role_oid) DO UPDATE SET enabled=EXCLUDED.enabled,actor_id=EXCLUDED.actor_id,actor_role=EXCLUDED.actor_role
+ WHERE faos.tenant_login_bindings.role_name=EXCLUDED.role_name AND faos.tenant_login_bindings.tenant_id=EXCLUDED.tenant_id;
+ DO $seed$ BEGIN IF NOT EXISTS(SELECT 1 FROM faos.tenant_login_bindings WHERE role_name='c2c_deletion_worker' AND tenant_id={lit(tenant)}::uuid AND enabled AND actor_id='system:consent-deletion-worker' AND actor_role='supervisor') THEN RAISE EXCEPTION 'DELETION_WORKER_ROLE_BINDING_CONFLICT'; END IF; END $seed$;
  """).lstrip())
   env={"PG_ADMIN_PASSWORD":admin,"PG_MIGRATOR_PASSWORD":mig,"APP_DATABASE_URL":dsn_by_role[actor_roles["operator"]],"MIGRATION_DATABASE_URL":dsn("faos_migrator",mig),"C2C_INTERNAL_SERVICE_TOKEN":service,"C2C_VIN_HMAC_PEPPER":pepper,"C2C_STAGING_TENANT_ID":tenant,"C2C_INCIDENT_DOCUMENTS_ENABLED":"true","C2C_DOCUMENT_ENCRYPTION_KEY":document_key,"C2C_DOCUMENT_ENCRYPTION_KEY_ID":document_key_id,"C2C_DOCUMENT_ENCRYPTION_KEYS_JSON":document_keys_json,"C2C_OCR_SERVICE_URL":"http://claim2car-ocr:8081","C2C_OCR_SERVICE_TOKEN":ocr_token,"SQUARE_ENVIRONMENT":"","SQUARE_SANDBOX_ACCESS_TOKEN":"","SQUARE_SANDBOX_LOCATION_ID":"","SQUARE_SANDBOX_WEBHOOK_SIGNATURE_KEY":"","SQUARE_SANDBOX_WEBHOOK_URL":""}
   write(root/"runtime.env","\n".join("export "+k+"="+shlex.quote(v) for k,v in env.items())+"\n")

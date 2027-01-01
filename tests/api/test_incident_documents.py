@@ -53,7 +53,7 @@ class IncidentDocumentRouteCompositionTests(unittest.TestCase):
 
 class IncidentDocumentCryptoTests(unittest.TestCase):
     def setUp(self):
-        self.sessions = object.__new__(CaptureSessionStore)
+        self.sessions = CaptureSessionStore(CredentialResolver([]), {})
         self.ocr = PrivateOcrClient(
             "https://ocr.internal.example", "x" * 48
         )
@@ -92,15 +92,30 @@ class IncidentDocumentCryptoTests(unittest.TestCase):
         ))
 
     def test_document_consent_rejects_missing_or_stale_disclosure_digest(self):
+        actor = SimpleNamespace(
+            tenant_id="00000000-0000-0000-0000-000000000001",
+            actor_role="owner", actor_id="owner-1",
+        )
+        session = SimpleNamespace(
+            scope="persistent-claim-case", claim_id="00000000-0000-0000-0000-000000000003",
+            owner_actor_id="owner-1",
+        )
+        conn = Mock()
+        conn.execute.return_value.fetchone.return_value = (
+            "incident-document-v1",
+            "e8bf3dc25fa3f7497130480eb4bb93946ebabfbe8f229a44c009197bbf774489",
+        )
         for version,digest in ((None,None),("incident-document-v1","0"*64)):
             with self.subTest(version=version,digest=digest):
                 with self.assertRaisesRegex(CaptureSessionConflict,"INCIDENT_DOCUMENT_DISCLOSURE_BINDING_MISMATCH"):
-                    self.service.record_consent(
-                        "Bearer unused","00000000-0000-0000-0000-000000000001",
-                        request_id="00000000-0000-0000-0000-000000000002",
-                        document_type="drivers_license",accepted=True,
-                        disclosure_version=version,disclosure_sha256=digest,
-                    )
+                    with patch.object(self.sessions,"_authorized",return_value=nullcontext((conn,actor))), \
+                         patch.object(IncidentDocumentService,"_history",return_value=(session,[])):
+                        self.service.record_consent(
+                            "Bearer unused","00000000-0000-0000-0000-000000000001",
+                            request_id="00000000-0000-0000-0000-000000000002",
+                            document_type="drivers_license",accepted=True,
+                            disclosure_version=version,disclosure_sha256=digest,
+                        )
 
     def test_document_disclosure_is_versioned_and_hashes_exact_source_bytes(self):
         disclosure,digest = load_incident_document_disclosure()
@@ -146,14 +161,15 @@ class IncidentDocumentCryptoTests(unittest.TestCase):
             json.dumps({"ocr":{"text_blocks":[]},"confirmed_fields":{}}).encode(),
             aad + b"|extraction",
         )
-        document_row = ("drivers_license","front",source_sha,
-                        extraction_nonce,extraction_ciphertext,key_id)
-        source_row = (source_nonce,source_ciphertext,len(source))
+        document_row = (
+            "00000000-0000-0000-0000-000000000005", "owner-1", "drivers_license", "front",
+            "image/jpeg", source_sha, len(source), source_nonce, source_ciphertext,
+            extraction_nonce, extraction_ciphertext, key_id, "OCR_COMPLETED",
+            "PENDING_HUMAN_REVIEW", None, None,
+        )
         conn = Mock()
         conn.execute.side_effect = [
             Mock(fetchone=Mock(return_value=document_row)),
-            Mock(fetchone=Mock(return_value=source_row)),
-            Mock(),
             Mock(fetchone=Mock(return_value=("ACCEPTED",))),
         ]
         history = [
@@ -173,13 +189,16 @@ class IncidentDocumentCryptoTests(unittest.TestCase):
                 request_id=request_id,confirmed_fields=fields,
             )
         self.assertEqual(first["review_status"],"HUMAN_REVIEWED")
-        event_payload = json.loads(conn.execute.call_args_list[-1].args[1][8])
-        self.assertEqual(event_payload["field_digest_key_id"],key_id)
-        self.assertEqual(event_payload["confirmed_fields_hmac"],
-                         self.service._confirmed_fields_digest(fields))
-        self.assertNotIn("SYNTHETIC-123",json.dumps(event_payload))
+        review_call = conn.execute.call_args_list[-1]
+        self.assertIn("faos.document_review",review_call.args[0])
+        self.assertEqual(review_call.args[1][11],sorted(fields))
+        self.assertEqual(review_call.args[1][12],key_id)
+        self.assertEqual(review_call.args[1][13],self.service._confirmed_fields_digest(fields))
         replay_event = (
-            "INCIDENT_DOCUMENT_REVIEWED","owner-1",event_payload,
+            "INCIDENT_DOCUMENT_REVIEWED","owner-1",{
+                "confirmed_fields_hmac":self.service._confirmed_fields_digest(fields),
+                "field_digest_key_id":key_id,
+            },
             "incident-document-reviewed:"+request_id,
         )
         conn.execute.reset_mock()
@@ -216,16 +235,15 @@ class IncidentDocumentCryptoTests(unittest.TestCase):
             json.dumps(old_extraction).encode(),aad+b"|extraction"
         )
         reviewed_at = datetime(2026,12,8,tzinfo=timezone.utc)
-        initial_row = ("drivers_license","front","image/jpeg",source_sha,len(source),
-                       source_nonce,source_ciphertext,key_id,"OCR_UNAVAILABLE",
-                       "HUMAN_REVIEWED","owner-1",reviewed_at)
-        current_row = (source_sha,"OCR_UNAVAILABLE",extraction_nonce,
-                       extraction_ciphertext,key_id,"HUMAN_REVIEWED","owner-1",reviewed_at)
+        initial_row = (
+            "00000000-0000-0000-0000-000000000015", "owner-1", "drivers_license", "front",
+            "image/jpeg", source_sha, len(source), source_nonce, source_ciphertext,
+            extraction_nonce, extraction_ciphertext, key_id, "OCR_UNAVAILABLE",
+            "HUMAN_REVIEWED", reviewed_at, reviewed_at,
+        )
         conn = Mock()
         conn.execute.side_effect = [
             Mock(fetchone=Mock(return_value=initial_row)),
-            Mock(fetchone=Mock(return_value=current_row)),
-            Mock(),
             Mock(fetchone=Mock(return_value=("ACCEPTED",))),
         ]
         history = [
@@ -248,14 +266,14 @@ class IncidentDocumentCryptoTests(unittest.TestCase):
                 "Bearer synthetic",session_id,document_id,request_id=request_id
             )
         self.assertEqual(result["review_status"],"PENDING_HUMAN_REVIEW")
-        update_params = conn.execute.call_args_list[2].args[1]
-        self.assertEqual(update_params[6],"PENDING_HUMAN_REVIEW")
-        self.assertIsNone(update_params[7])
-        self.assertIsNone(update_params[8])
+        retry_call = conn.execute.call_args_list[-1]
+        self.assertIn("faos.document_retry_complete",retry_call.args[0])
+        update_params = retry_call.args[1]
+        self.assertEqual(update_params[10],"3.8.0")
         new_aad = self.service._aad(tenant_id,session_id,document_id,
                                     "drivers_license","front",source_sha,key_id)
         persisted = json.loads(self.service._decrypt(
-            update_params[2],update_params[3],new_aad+b"|extraction",key_id
+            update_params[7],update_params[8],new_aad+b"|extraction",key_id
         ).decode())
         self.assertEqual(persisted["confirmed_fields"],old_extraction["confirmed_fields"])
         self.assertEqual(persisted["prior_human_review"],old_extraction["human_review"])

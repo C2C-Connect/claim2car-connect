@@ -285,10 +285,12 @@ class MigrationControlsIntegration(unittest.TestCase):
         self.assertEqual(len(legacy),7)
         apply(self.conn,legacy)
         self.assertIsNone(self.conn.execute("SELECT to_regclass('faos.tenant_login_bindings')").fetchone()[0])
+        authority_plan=self.authority_plan()
+        expected_pending=tuple(item.name for item in authority_plan[len(legacy):])
         with patch.dict(os.environ,{'MIGRATION_DATABASE_URL':self.url}):
-            self.assertEqual(run_migrations(),tuple(item.name for item in self.authority_plan()))
+            self.assertEqual(run_migrations(),expected_pending)
             self.assertEqual(run_migrations(),())
-        self.assertEqual(self.history(),[(item.name,item.sha256) for item in self.authority_plan()])
+        self.assertEqual(self.history(),[(item.name,item.sha256) for item in authority_plan])
 
     def test_event_chain_backfill_gap_rolls_back_migration(self):
         plan=self.authority_plan()

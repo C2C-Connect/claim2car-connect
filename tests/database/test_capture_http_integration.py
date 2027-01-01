@@ -46,6 +46,34 @@ class CaptureHttpIntegration(unittest.TestCase):
             self.skipTest(f"HTTP integration dependencies unavailable in this test lane: {error.name}")
 
         cross_tenant_reviewer_token = "G" * 43
+        from psycopg import sql
+        from psycopg.conninfo import make_conninfo
+        cross_reviewer_role = "http_reviewer_" + uuid.uuid4().hex[:12]
+        cross_reviewer_password = uuid.uuid4().hex
+        self.db.f.admin.execute(
+            sql.SQL("CREATE ROLE {} LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD {}")
+            .format(sql.Identifier(cross_reviewer_role), sql.Literal(cross_reviewer_password))
+        )
+        self.db.f.admin.execute(sql.SQL("GRANT faos_app TO {}").format(sql.Identifier(cross_reviewer_role)))
+        self.db.f.seed.execute(
+            "INSERT INTO faos.tenant_login_bindings(role_oid,role_name,tenant_id,enabled,actor_id,actor_role) "
+            "SELECT oid,rolname,%s::uuid,true,'cross-tenant-reviewer','reviewer' FROM pg_roles WHERE rolname=%s",
+            (self.db.f.tenants[1], cross_reviewer_role),
+        )
+        self.db.dsns[cross_reviewer_role] = make_conninfo(
+            self.db.f.admin.info.dsn, dbname=self.db.f.db, user=cross_reviewer_role,
+            password=cross_reviewer_password,
+        )
+
+        def drop_cross_reviewer():
+            self.db.f.seed.execute("DELETE FROM faos.tenant_login_bindings WHERE role_name=%s", (cross_reviewer_role,))
+            self.db.f.admin.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(sql.Identifier(cross_reviewer_role)))
+
+        self.addCleanup(drop_cross_reviewer)
+        reviewer_role = next(
+            credential.binding.database_role for credential in self.db.credentials
+            if credential.binding.actor_id == "claim-reviewer-0"
+        )
         credentials = [
             *self.db.credentials,
             Credential(
@@ -53,7 +81,7 @@ class CaptureHttpIntegration(unittest.TestCase):
                 ActorBinding(
                     "cross-tenant-reviewer",
                     uuid.UUID(self.db.f.tenants[1]),
-                    self.db.f.roles[1],
+                    cross_reviewer_role,
                     "reviewer",
                 ),
                 int(time.time()) + 3600,
@@ -314,7 +342,7 @@ class CaptureHttpIntegration(unittest.TestCase):
                         **os.environ,
                         "C2C_TEST_DSNS": json.dumps(self.db.dsns),
                         "C2C_TEST_TENANT_ID": self.db.f.tenants[0],
-                        "C2C_TEST_REVIEWER_ROLE": self.db.f.roles[0],
+                        "C2C_TEST_REVIEWER_ROLE": reviewer_role,
                         "C2C_TEST_REVIEWER_TOKEN": self.db.reviewer_token,
                         "C2C_TEST_SESSION_ID": session_id,
                         "C2C_TEST_ARTIFACT_ID": first_mime_artifact_id,
@@ -546,7 +574,7 @@ with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
                         **os.environ,
                         "C2C_TEST_DSNS": json.dumps(self.db.dsns),
                         "C2C_TEST_TENANT_ID": self.db.f.tenants[0],
-                        "C2C_TEST_REVIEWER_ROLE": self.db.f.roles[0],
+                        "C2C_TEST_REVIEWER_ROLE": reviewer_role,
                         "C2C_TEST_REVIEWER_TOKEN": self.db.reviewer_token,
                         "C2C_TEST_SESSION_ID": session_id,
                         "C2C_TEST_ARTIFACT_ID": process_artifact_id,
@@ -808,7 +836,7 @@ with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
                         **os.environ,
                         "C2C_TEST_DSNS": json.dumps(self.db.dsns),
                         "C2C_TEST_TENANT_ID": self.db.f.tenants[0],
-                        "C2C_TEST_REVIEWER_ROLE": self.db.f.roles[0],
+                        "C2C_TEST_REVIEWER_ROLE": reviewer_role,
                         "C2C_TEST_REVIEWER_TOKEN": self.db.reviewer_token,
                         "C2C_TEST_SESSION_ID": session_id,
                         "C2C_TEST_REPORT_ID": report_artifact_id,
@@ -1035,7 +1063,7 @@ with TestClient(create_capture_app(runtime, enable_evidence=True)) as client:
                         **os.environ,
                         "C2C_TEST_DSNS": json.dumps(self.db.dsns),
                         "C2C_TEST_TENANT_ID": self.db.f.tenants[0],
-                        "C2C_TEST_REVIEWER_ROLE": self.db.f.roles[0],
+                        "C2C_TEST_REVIEWER_ROLE": reviewer_role,
                         "C2C_TEST_REVIEWER_TOKEN": self.db.reviewer_token,
                         "C2C_TEST_SESSION_ID": session_id,
                         "C2C_TEST_REPORT_ID": report_artifact_id,
